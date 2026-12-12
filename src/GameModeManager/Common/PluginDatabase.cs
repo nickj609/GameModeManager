@@ -16,6 +16,9 @@ namespace GameModeManager.Common
         // Define class properties
         public string ConnectionString { get; }
 
+        // Panel.DatabaseTls: no encryption, no connection (a plugin's own stricter setting is always kept)
+        public static bool RequireTls { get; set; }
+
         private PluginDatabase(string connectionString)
         {
             ConnectionString = connectionString;
@@ -100,6 +103,8 @@ namespace GameModeManager.Common
                     AllowUserVariables = false,
                     AllowLoadLocalInfile = false
                 };
+                if (RequireTls && builder.SslMode is MySqlSslMode.None or MySqlSslMode.Preferred)
+                    builder.SslMode = MySqlSslMode.Required;
                 return new PluginDatabase(builder.ConnectionString);
             }
             catch (ArgumentException)

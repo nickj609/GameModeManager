@@ -63,6 +63,7 @@ namespace GameModeManager.Panel
         public void OnConfigParsed(Config config)
         {
             _config = config;
+            PluginDatabase.RequireTls = config.Panel.DatabaseTls;
         }
 
         // Define class methods
@@ -99,7 +100,9 @@ namespace GameModeManager.Panel
                 }
                 catch (Exception error)
                 {
-                    item.Reason = $"{source.Name}'s settings couldn't be read: {error.Message}";
+                    // The reason may name hosts, users or paths: it stays in the server's log
+                    _logger.LogWarning("[Panel] Reading {Plugin}'s settings failed: {Error}", source.Name, error.Message);
+                    item.Reason = $"{source.Name}'s settings couldn't be read. The server's log says why.";
                 }
                 described.Add(item);
             }
@@ -154,7 +157,7 @@ namespace GameModeManager.Panel
                 {
                     // Logged without the connection string; the panel gets the reason only
                     _logger.LogWarning("[Panel] Reading {Plugin}'s {List} failed: {Error}", source.Name, command.Arg("list"), error.Message);
-                    result = PanelResult.Refused($"Couldn't read {source.Name}'s database: {error.Message}");
+                    result = PanelResult.Refused($"Couldn't read {source.Name}'s database. The server's log says why.");
                 }
                 reply(result);
             });

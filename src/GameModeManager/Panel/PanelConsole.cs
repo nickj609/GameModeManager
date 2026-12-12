@@ -41,8 +41,8 @@ namespace GameModeManager.Panel
                 return "Type a command.";
             if (trimmed.Length > 512 || trimmed.Contains('\n') || trimmed.Contains('\r'))
                 return "One command, up to 512 characters.";
-            string first = trimmed.Split(' ', ';')[0].ToLowerInvariant();
-            if (Blocked.Contains(first) || trimmed.Contains("rcon_password", StringComparison.OrdinalIgnoreCase))
+            // Anywhere in the line, as ; runs several commands. This stops slips: the console is full control of the server
+            if (trimmed.Split(new[] { ' ', ';', '"', '\t' }).Any(word => Blocked.Contains(word.ToLowerInvariant())) || trimmed.Contains("rcon_password", StringComparison.OrdinalIgnoreCase))
                 return "The panel doesn't send commands that show or change the server's passwords.";
             return null;
         }

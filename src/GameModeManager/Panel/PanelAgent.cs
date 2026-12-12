@@ -63,8 +63,13 @@ namespace GameModeManager.Panel
                 _logger.LogError("[Panel] Panel.Url must be the panel's wss:// agent address, like wss://agent.example.com/agent. The panel is off.");
                 return;
             }
+            if (url.Scheme == "ws" && !IsLocal(url))
+            {
+                _logger.LogError("[Panel] Panel.Url is ws://, so this server's token would cross the internet unencrypted. Use the panel's wss:// address. The panel is off.");
+                return;
+            }
             if (url.Scheme == "ws" && !url.IsLoopback)
-                _logger.LogWarning("[Panel] Panel.Url is ws://, not wss://: the link isn't encrypted. Use the tunnel's wss:// address.");
+                _logger.LogWarning("[Panel] Panel.Url is ws://, not wss://: the link isn't encrypted on your network.");
 
             string hello = JsonSerializer.Serialize(new
             {
@@ -126,6 +131,19 @@ namespace GameModeManager.Panel
                 _logger.LogError("[Panel] {File} isn't valid JSON ({Error}). The panel is off.", Path.GetFileName(path), error.Message);
                 return null;
             }
+        }
+
+        // This computer or the local network: an IP address from a private range, or a name with no dots (a Docker service)
+        private static bool IsLocal(Uri url)
+        {
+            if (url.IsLoopback)
+                return true;
+            if (!System.Net.IPAddress.TryParse(url.DnsSafeHost, out System.Net.IPAddress? ip))
+                return !url.DnsSafeHost.Contains('.');
+            if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6)
+                return ip.IsIPv6UniqueLocal || ip.IsIPv6LinkLocal;
+            byte[] b = ip.GetAddressBytes();
+            return b[0] == 10 || (b[0] == 172 && b[1] is >= 16 and <= 31) || (b[0] == 192 && b[1] == 168) || (b[0] == 169 && b[1] == 254);
         }
 
         // From the connection's task: straight to the game thread
