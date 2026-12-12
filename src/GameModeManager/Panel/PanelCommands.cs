@@ -102,7 +102,7 @@ namespace GameModeManager.Panel
                     "replay_last" => Replay(caller, 1),
                     "restore_round" => RestoreRound(command, caller),
                     "freeze" => Freeze(command, name),
-                    "end_round" => _settingMenus.EndRoundFromPanel(name, command.Arg("settings"))
+                    "end_round" => _settingMenus.EndRoundFromPanel(name, SettingNames(command))
                         ? PanelResult.Done("Round ended as a draw.")
                         : PanelResult.Refused(Plain("setting.round-end-failed")),
                     "restart_match" => RestartMatch(command, name),
@@ -120,7 +120,7 @@ namespace GameModeManager.Panel
             catch (Exception error)
             {
                 _logger.LogError(error, "[Panel] {Command} failed", command.Name);
-                return PanelResult.Refused($"GameModeManager couldn't do that: {error.Message}");
+                return PanelResult.Refused("GameModeManager couldn't do that. The server's log says why.");
             }
         }
 
@@ -237,9 +237,16 @@ namespace GameModeManager.Panel
             };
         }
 
+        // The changed settings a follow-up names in chat: plain text only (no colour codes or line breaks), and short
+        private static string SettingNames(PanelCommand command)
+        {
+            string names = new string(command.Arg("settings").Where(c => !char.IsControl(c)).ToArray()).Trim();
+            return names.Length > 128 ? names[..128] : names;
+        }
+
         private PanelResult RestartMatch(PanelCommand command, string name)
         {
-            string settings = command.Arg("settings");
+            string settings = SettingNames(command);
             if (settings.Length > 0)
                 _settingMenus.RestartFromPanel(name, settings);
             else

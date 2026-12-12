@@ -5,7 +5,7 @@
 	
 ```json
 {
-  "Version": 18,
+  "Version": 19,
   "WorkshopAddon": "3831211166",
   "Maps": {
     "Delay": 5,
@@ -428,6 +428,7 @@
     "Console": true,
     "PublicAddress": "",
     "PluginData": true,
+    "DatabaseTls": false,
     "Countries": true
   }
 }
@@ -573,12 +574,13 @@ The optional [GameModeManager web panel](https://github.com/nickj609/GameModeMan
 | Setting             | Description                                                                                                                               |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | Enabled             | Connects to the panel.                                                                                                                    |
-| Url                 | The panel's address with `/agent` at the end, like `wss://panel.example.com/agent`.                                                                          |
+| Url                 | The panel's address with `/agent` at the end, like `wss://panel.example.com/agent`. `ws://` (not encrypted) only works for this computer or a private network address.                                                                          |
 | ServerName          | Shown in the panel's log. The token decides which server this is in the panel.                                                            |
 | SecretsFile         | A file next to `GameModeManager.json` with `Token` (from `gmmpanel token new <server>`), and, only if Cloudflare Access is in front of the panel's address, `AccessClientId` and `AccessClientSecret` (the Access service token). **Keep it out of git**: it's never written into this file. |
 | Console             | Lets the panel's owner send console commands. GameModeManager runs them through this server's own RCON (needs `-usercon` and `rcon_password`), so their output shows in the panel. RCON is never reached from outside. |
 | PublicAddress       | The `ip:port` players connect to, for the panel's **Connect** buttons (`steam://connect`). Empty: `net_public_adr`, or the `ip` ConVar with `hostport` when that's a public address. A hosted server usually needs this set. |
 | PluginData          | The panel's **Moderation** page. GameModeManager reads CS2-SimpleAdmin's bans, mutes and warnings from its own database, with the settings in its own config (MySQL or MariaDB). Read only, fixed queries; bans and mutes change through SimpleAdmin's own console commands. The panel never sees a database password. |
+| DatabaseTls         | Only reads that database over an encrypted connection, and refuses one that doesn't offer it. `false`: encrypted when the database offers it. Turn it on when the database isn't on this server's own network. |
 | Countries           | The panel's **Player countries**: each player's country, looked up on this server from their IP in [DB-IP](https://db-ip.com)'s free database (CC BY 4.0). GameModeManager downloads it to its `data` folder and refreshes it when it's a month old (at the next server start). Only the two-letter country code goes to the panel; IP addresses never leave the server. The panel can also hide it under Site settings → Features. |
 
 > [!NOTE]
