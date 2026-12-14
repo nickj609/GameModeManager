@@ -11,12 +11,14 @@ namespace GameModeManager.Panel
 {
     // Define class
     // The "server" data source: this server's own live lists, read on the game thread with no database. Players (with
-    // Kick), and CounterStrikeSharp's admins and groups: admins.json, admin_groups.json and whatever CS2-SimpleAdmin loaded
+    // Kick and Message), and CounterStrikeSharp's admins and groups: admins.json, admin_groups.json and whatever CS2-SimpleAdmin loaded
     // into AdminManager, the same list css_admins_list prints. Admins and groups are read only here: they change in their
     // files or through CS2-SimpleAdmin's commands (its own lists).
     public static class PanelServerData
     {
         public const string Id = "server";
+        private const string SimpleAdmin = "CS2-SimpleAdmin";
+        private const int MaxMessage = 160;
 
         public static PanelDataSource Describe() => new()
         {
@@ -28,12 +30,21 @@ namespace GameModeManager.Panel
                 new PanelDataList
                 {
                     Id = "players", Label = "Players", Search = true, Flag = "@css/generic",
-                    Actions = new() { new PanelDataAction { Id = "kick", Label = "Kick", Row = true, Flag = "@css/kick", Fields = new() { "steamid" } } }
+                    Actions = PlayerActions()
                 },
                 new PanelDataList { Id = "admins", Label = "Server admins", Search = true, Flag = "@css/generic" },
                 new PanelDataList { Id = "groups", Label = "Admin groups", Flag = "@css/generic" }
             }
         };
+
+        // Message is CS2-SimpleAdmin's css_psay, so it's offered only while that's loaded
+        private static List<PanelDataAction> PlayerActions()
+        {
+            var actions = new List<PanelDataAction> { new() { Id = "kick", Label = "Kick", Row = true, Flag = "@css/kick", Fields = new() { "steamid" } } };
+            if (PanelPlugins.Loaded(SimpleAdmin))
+                actions.Add(new() { Id = "message", Label = "Message", Row = true, Flag = "@css/chat", Fields = new() { "steamid", "text" } });
+            return actions;
+        }
 
         public static string TeamName(byte team) => team switch { 2 => "T", 3 => "CT", 1 => "Spectator", _ => "" };
 
@@ -61,19 +72,32 @@ namespace GameModeManager.Panel
             };
         }
 
-        // On the game thread: Kick, by SteamID, as the engine's kickid takes it
+        // On the game thread: Kick, as the engine's kickid takes it, and Message, both by SteamID
         public static PanelResult Moderate(PanelCommand command, ILogger logger)
         {
-            if (command.Arg("list") != "players" || command.Arg("action") != "kick")
+            bool message = command.Arg("action") == "message";
+            if (command.Arg("list") != "players" || (!message && command.Arg("action") != "kick"))
                 return PanelResult.Refused("That action isn't offered for this list.");
             string steamId = command.Arg("steamid");
             if (!PanelData.IsSteamId(steamId))
                 return PanelResult.Refused("Enter a SteamID64 (17 digits, starting 7656119).");
+            string text = command.Arg("text").Trim();
+            if (message && !PanelPlugins.Loaded(SimpleAdmin))
+                return PanelResult.Refused("Messages need CS2-SimpleAdmin, which isn't loaded on this server.");
+            if (message && !PanelData.CleanText(text, MaxMessage, false))
+                return PanelResult.Refused($"Write a message without quotes, semicolons, backslashes or line breaks ({MaxMessage} characters at most).");
             CCSPlayerController? player = Utilities.GetPlayers().FirstOrDefault(p => p.IsValid && !p.IsBot && p.AuthorizedSteamID?.SteamId64.ToString() == steamId);
             if (player == null)
                 return PanelResult.Refused("That player isn't on the server any more.");
             if (player.UserId is not int userId)
-                return PanelResult.Refused("That player can't be kicked right now.");
+                return PanelResult.Refused($"That player can't be {(message ? "messaged" : "kicked")} right now.");
+            if (message)
+            {
+                logger.LogInformation("[Panel] {Admin} ({SteamId}) messaged {Player} ({Target}): {Text}", command.AdminName, command.AdminSteamId, player.PlayerName, steamId, text);
+                // Not in quotes: css_psay shows everything after the player as it was typed
+                Server.ExecuteCommand($"css_psay #{userId} {text}");
+                return PanelResult.Done($"Message sent to {player.PlayerName}.");
+            }
             logger.LogInformation("[Panel] {Admin} ({SteamId}) kicked {Player} ({Target})", command.AdminName, command.AdminSteamId, player.PlayerName, steamId);
             Server.ExecuteCommand($"kickid {userId} \"Kicked by an admin\"");
             return PanelResult.Done($"Kicked {player.PlayerName}.");

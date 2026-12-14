@@ -36,14 +36,16 @@ namespace GameModeManager
         private readonly MapChooserBridge _mapChooser;
         private readonly AdminPanel _adminPanel;
         private readonly PanelAgent _panelAgent;
+        private readonly StoreCredits _storeCredits;
         private readonly DependencyManager<Plugin, Config> _dependencyManager;
 
         // Define class constructor
-        public Plugin(DependencyManager<Plugin, Config> dependencyManager, VoteService voteService, GameModeApi gameModeApi, MenuFactory menuFactory, MapChooserBridge mapChooser, AdminPanel adminPanel, PanelAgent panelAgent)
+        public Plugin(DependencyManager<Plugin, Config> dependencyManager, VoteService voteService, GameModeApi gameModeApi, MenuFactory menuFactory, MapChooserBridge mapChooser, AdminPanel adminPanel, PanelAgent panelAgent, StoreCredits storeCredits)
         {
             _mapChooser = mapChooser;
             _adminPanel = adminPanel;
             _panelAgent = panelAgent;
+            _storeCredits = storeCredits;
             _menuFactory = menuFactory;
             _gameModeApi = gameModeApi;
             _voteService = voteService;
@@ -102,6 +104,7 @@ namespace GameModeManager
             _adminPanel.Unload();
             // The web panel's link closes, so a reload doesn't leave an old one running
             _panelAgent.Stop();
+            _storeCredits.Unload();
             base.Unload(hotReload);
         }
     }

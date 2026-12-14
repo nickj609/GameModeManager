@@ -242,5 +242,7 @@
   "admin.random-vote": "Случайное голосование",
   "admin.vote-unavailable": "Идёт голосование, или следующая карта уже выбрана.",
   "admin.one-map": "В этом режиме только одна карта.",
-  "timelimit.invalid-bool-error": "Недопустимое значение: {0}. Используйте true или false."
+  "timelimit.invalid-bool-error": "Недопустимое значение: {0}. Используйте true или false.",
+  "store.vip-only": "{GREEN}{0}{DEFAULT} — только для VIP. Кредиты возвращены.",
+  "store.mission-credits": "Выполнено заданий: {GREEN}{0}{DEFAULT}. Вы получили кредиты магазина: {GREEN}{1}{DEFAULT}."
 }

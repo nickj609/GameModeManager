@@ -242,5 +242,7 @@
   "admin.random-vote": "Випадкове голосування",
   "admin.vote-unavailable": "Триває голосування, або наступну карту вже вибрано.",
   "admin.one-map": "У цьому режимі лише одна мапа.",
-  "timelimit.invalid-bool-error": "Неприпустиме значення: {0}. Використовуйте true або false."
+  "timelimit.invalid-bool-error": "Неприпустиме значення: {0}. Використовуйте true або false.",
+  "store.vip-only": "{GREEN}{0}{DEFAULT} — лише для VIP. Кредити повернено.",
+  "store.mission-credits": "Виконано завдань: {GREEN}{0}{DEFAULT}. Ви отримали кредити магазину: {GREEN}{1}{DEFAULT}."
 }

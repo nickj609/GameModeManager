@@ -242,5 +242,7 @@
   "admin.random-vote": "Nejauša balsošana",
   "admin.vote-unavailable": "Notiek balsošana, vai arī nākamā karte jau ir izvēlēta.",
   "admin.one-map": "Šim režīmam ir tikai viena karte.",
-  "timelimit.invalid-bool-error": "Nederīga vērtība: {0}. Izmanto true vai false."
+  "timelimit.invalid-bool-error": "Nederīga vērtība: {0}. Izmanto true vai false.",
+  "store.vip-only": "{GREEN}{0}{DEFAULT} ir tikai VIP spēlētājiem. Kredīti ir atmaksāti.",
+  "store.mission-credits": "Pabeigtās misijas: {GREEN}{0}{DEFAULT}. Tu nopelnīji {GREEN}{1}{DEFAULT} veikala kredītus."
 }

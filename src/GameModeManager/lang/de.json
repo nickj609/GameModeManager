@@ -242,5 +242,7 @@
   "admin.random-vote": "Zufallsabstimmung",
   "admin.vote-unavailable": "Eine Abstimmung läuft bereits oder die nächste Karte steht schon fest.",
   "admin.one-map": "Dieser Modus hat nur eine Karte.",
-  "timelimit.invalid-bool-error": "Ungültiger Wert: {0}. Verwende true oder false."
+  "timelimit.invalid-bool-error": "Ungültiger Wert: {0}. Verwende true oder false.",
+  "store.vip-only": "{GREEN}{0}{DEFAULT} ist nur für VIPs. Du hast deine Credits zurück.",
+  "store.mission-credits": "Missionen abgeschlossen: {GREEN}{0}{DEFAULT}. Du hast {GREEN}{1}{DEFAULT} Shop-Credits verdient."
 }

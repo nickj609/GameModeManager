@@ -242,5 +242,7 @@
   "admin.random-vote": "Random vote",
   "admin.vote-unavailable": "A vote is running, or the next map is already picked.",
   "admin.one-map": "This mode only has one map.",
-  "timelimit.invalid-bool-error": "Invalid value: {0}. Use true or false."
+  "timelimit.invalid-bool-error": "Invalid value: {0}. Use true or false.",
+  "store.vip-only": "{GREEN}{0}{DEFAULT} is only for VIPs. You got your credits back.",
+  "store.mission-credits": "Missions finished: {GREEN}{0}{DEFAULT}. You earned {GREEN}{1}{DEFAULT} store credits."
 }

@@ -71,6 +71,7 @@ namespace GameModeManager.Panel
             if (url.Scheme == "ws" && !url.IsLoopback)
                 _logger.LogWarning("[Panel] Panel.Url is ws://, not wss://: the link isn't encrypted on your network.");
 
+            _data.Changed = () => Server.NextFrame(QueueStatus);
             string hello = JsonSerializer.Serialize(new
             {
                 type = "hello",
@@ -165,6 +166,18 @@ namespace GameModeManager.Panel
             if (command.Name == "query")
             {
                 _data.Query(command, result => Reply(command, result), _consoleStop.Token);
+                return;
+            }
+            // A player's own WeaponPaints skins: read or saved on a background task; nothing in the status changes
+            if (command.Name is "skins" or "skin_set")
+            {
+                _data.Skins(command, result => Reply(command, result), _consoleStop.Token);
+                return;
+            }
+            // A player's own cs2-store credits and items: read, or one action through the store's API
+            if (command.Name is "store" or "store_do")
+            {
+                _data.Store(command, result => Reply(command, result), _consoleStop.Token);
                 return;
             }
             // Who someone is on this server, for the panel's roles: asked for the person signing in, changes nothing

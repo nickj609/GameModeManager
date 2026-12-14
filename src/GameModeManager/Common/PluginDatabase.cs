@@ -9,8 +9,8 @@ namespace GameModeManager.Common
     // Another plugin's database, for the web panel's Moderation page. GameModeManager never has database settings of its
     // own: it reads the connection from that plugin's own config (or its API), so only plugins that are installed light up,
     // and the panel never sees a password. Every query is a fixed, parameterized SELECT from the plugin's integration file,
-    // run inside a READ ONLY transaction with short timeouts. Writes don't come here: they go through the plugins' own
-    // console commands, so their in-memory caches stay right.
+    // run inside a READ ONLY transaction with short timeouts. Writes go through the plugins' own console commands, so their
+    // in-memory caches stay right. The one exception is WriteAsync, for WeaponPaints' skins, which have no such command.
     public sealed class PluginDatabase
     {
         // Define class properties
@@ -149,6 +149,44 @@ namespace GameModeManager.Common
             await using (var end = new MySqlCommand("ROLLBACK", connection))
                 await end.ExecuteNonQueryAsync(stop);
             return (rows, total);
+        }
+
+        // Off the game thread. Throws when the database, or this table in it, can't be read. Otherwise which database it is, as
+        // it names itself, so two servers that reach it by different addresses still match. Hashed: no host or name leaves here.
+        public async Task<string> IdentifyAsync(string table, CancellationToken stop)
+        {
+            await using var connection = new MySqlConnection(ConnectionString);
+            await connection.OpenAsync(stop);
+            await using (var read = new MySqlCommand($"SELECT 1 FROM {table} LIMIT 1", connection))
+                await read.ExecuteScalarAsync(stop);
+            await using var command = new MySqlCommand("SELECT CONCAT_WS('|', @@hostname, @@port, DATABASE())", connection);
+            string name = Convert.ToString(await command.ExecuteScalarAsync(stop)) ?? "";
+            return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(name)))[..12];
+        }
+
+        // Off the game thread. Fixed, parameterized statements, all or nothing
+        public async Task WriteAsync(List<(string Sql, Dictionary<string, object?> Parameters)> statements, CancellationToken stop)
+        {
+            await using var connection = new MySqlConnection(ConnectionString);
+            await connection.OpenAsync(stop);
+            await using MySqlTransaction transaction = await connection.BeginTransactionAsync(stop);
+            foreach (var (sql, parameters) in statements)
+            {
+                await using var command = new MySqlCommand(sql, connection, transaction);
+                Add(command, parameters);
+                await command.ExecuteNonQueryAsync(stop);
+            }
+            await transaction.CommitAsync(stop);   // Disposed without it (an error): rolled back
+        }
+
+        // Off the game thread. One fixed, parameterized statement; how many rows it changed
+        public async Task<int> ExecuteAsync(string sql, Dictionary<string, object?> parameters, CancellationToken stop)
+        {
+            await using var connection = new MySqlConnection(ConnectionString);
+            await connection.OpenAsync(stop);
+            await using var command = new MySqlCommand(sql, connection);
+            Add(command, parameters);
+            return await command.ExecuteNonQueryAsync(stop);
         }
 
         private static void Add(MySqlCommand command, Dictionary<string, object?> parameters)
