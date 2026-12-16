@@ -17,7 +17,7 @@ namespace GameModeManager.Integrations.K4System
         public override string Id => "k4system";
         public override string Name => "K4-System";
         public override string Folder => "K4-System";
-        public override List<PanelDataList> Lists => _setup.Missions == null ? new() { RankList, PlayerList } : new() { RankList, PlayerList, MissionList, CompletedList, TopList };
+        public override List<PanelDataList> Lists => _setup.Missions == null ? new() { RankList, PlayerList } : new() { RankList, PlayerList, MissionList, CompletedList, TopList, PoolList };
         public override string? ProbeTable => $"`{_setup.Prefix}k4ranks`";
         public override string Identity(string database) => _setup.Prefix.Length == 0 ? database : $"{database}-{_setup.Prefix}";
 
@@ -28,20 +28,26 @@ namespace GameModeManager.Integrations.K4System
         private static readonly PanelDataList MissionList = new() { Id = "missions", Label = "Missions", Search = true, Filters = Languages };
         private static readonly PanelDataList CompletedList = new() { Id = "completed", Label = "Completed missions", Search = true, Filters = Languages };
         private static readonly PanelDataList TopList = new() { Id = "top", Label = "Missions", Search = true };
+        // Every mission K4 can hand out (missions.jsonc), for the panel's Missions page: nobody's own
+        private static readonly PanelDataList PoolList = new() { Id = "pool", Label = "All missions", Filters = Languages };
         private const int KeptDays = 14;   // K4 deletes missions older than this
 
         private static readonly string[] Difficulties = { "easy", "medium", "hard", "weekly" };   // By the slot K4 stores
         private const int WeeklySlot = 3;
 
         private sealed record Rank(string Name, long Points, int Number, bool Open);
-        private sealed record Mission(string Type, int Target, string Detail, int Reward, string Icon);
+        private sealed record Mission(string Type, int Target, string Detail, int Reward, string Icon, string Difficulty);
         private sealed record Setup(string Prefix, List<Rank> Ranks, Dictionary<string, Mission>? Missions, TimeZoneInfo Zone);
 
         // Replaced whole on the game thread; a query keeps the one it started with
         private volatile Setup _setup = new("", new(), null, TimeZoneInfo.Utc);
         private readonly Dictionary<string, (DateTime Written, Dictionary<string, string> Words)> _words = new();   // Game thread only
+        private volatile MissionCreditSettings? _credits;   // The store credits a finished mission also gives (Store.MissionCredits)
 
         // Define class methods
+        // GameModeManager's config, with every load
+        public void Use(MissionCreditSettings credits) => _credits = credits;
+
         public override (PluginDatabase? Database, string? Problem) Connect()
         {
             const string file = "plugins/K4-System/k4-system.jsonc";
@@ -120,6 +126,49 @@ namespace GameModeManager.Integrations.K4System
                     $"SELECT COUNT(*) FROM {from}",
                     parameters,
                     (column, value) => column is "place" or "completed" or "streak" ? Number(value) : value?.ToString());
+            }
+
+            // Every mission there is, easiest first, worded in the reader's language. Its rows are the parameters, so it's read
+            // like the other lists
+            if (list == PoolList.Id && setup.Missions is { Count: > 0 } pool)
+            {
+                int Order(Mission m) => Array.IndexOf(Difficulties, m.Difficulty) is var at && at >= 0 ? at : Difficulties.Length;
+                var ids = pool.Keys.OrderBy(id => Order(pool[id])).ThenBy(id => pool[id].Reward).ThenBy(id => id, StringComparer.Ordinal).ToList();
+                for (int i = 0; i < ids.Count; i++)
+                {
+                    parameters[$"@n{i}"] = i;
+                    parameters[$"@m{i}"] = ids[i];
+                }
+                string rows = $"({string.Join(" UNION ALL ", ids.Select((_, i) => $"SELECT @n{i} AS n, @m{i} AS id"))}) p";
+                Dictionary<string, string> words = Words(filter.Length == 0 ? "en" : filter), english = Words("en");
+                DateOnly monday = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
+                long tomorrow = Midnight(today.AddDays(1), setup.Zone), nextWeek = Midnight(monday.AddDays(7), setup.Zone);
+                MissionCreditSettings? credits = _credits is { Enabled: true } on ? on : null;
+                return new DataQuery(
+                    new() { new("difficulty", "Difficulty"), new("mission", "Mission"), new("target", "Target", "number"), new("reward", "Points", "number"), new("credits", "Credits", "number") },
+                    $"SELECT id AS difficulty, id AS mission, id AS target, id AS reward, id AS credits, id AS icon, id AS `ends.at` FROM {rows} ORDER BY n LIMIT @limit OFFSET @offset",
+                    $"SELECT COUNT(*) FROM {rows}",
+                    parameters,
+                    (column, value) =>
+                    {
+                        if (pool.GetValueOrDefault(value?.ToString() ?? "") is not { } mission)
+                            return null;
+                        int? credit = credits == null ? null : mission.Difficulty switch
+                        {
+                            "easy" => credits.Easy, "medium" => credits.Medium, "hard" => credits.Hard, "weekly" => credits.Weekly, _ => 0
+                        };
+                        return column switch
+                        {
+                            "difficulty" => mission.Difficulty,
+                            "mission" => Describe(mission, words, english),
+                            "icon" => mission.Icon,
+                            "target" => mission.Target.ToString(CultureInfo.InvariantCulture),
+                            "reward" => mission.Reward.ToString(CultureInfo.InvariantCulture),
+                            "credits" => credit?.ToString(CultureInfo.InvariantCulture),   // Only while the store pays for missions
+                            "ends.at" => (mission.Difficulty == "weekly" ? nextWeek : tomorrow).ToString(CultureInfo.InvariantCulture),
+                            _ => null
+                        };
+                    });
             }
 
             // The rest are one player's, by their exact SteamID64
@@ -254,7 +303,7 @@ namespace GameModeManager.Integrations.K4System
                         missions[entry.Name.Trim()] = new Mission(type, target,
                             type == "LongRangeKills" ? PluginDatabase.Text(entry.Value, "Distance") ?? "30" : Weapon(PluginDatabase.Text(entry.Value, "Weapon") ?? ""),
                             int.TryParse(PluginDatabase.Text(entry.Value, "Reward"), out int reward) ? reward : rewards.GetValueOrDefault(PluginDatabase.Text(entry.Value, "Difficulty") ?? ""),
-                            Icon(type, PluginDatabase.Text(entry.Value, "Weapon")));
+                            Icon(type, PluginDatabase.Text(entry.Value, "Weapon")), (PluginDatabase.Text(entry.Value, "Difficulty") ?? "").Trim().ToLowerInvariant());
             return missions;
         }
 

@@ -113,6 +113,7 @@ namespace GameModeManager.Panel
             _config = config;
             PluginDatabase.RequireTls = config.Panel.DatabaseTls;
             _sources.OfType<StoreData>().First().Use(config.Store);
+            _sources.OfType<Integrations.K4System.K4SystemData>().First().Use(config.Store.MissionCredits);
         }
 
         // Define class methods
