@@ -1,4 +1,6 @@
 // Included libraries
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Text.Json;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
@@ -24,6 +26,13 @@ namespace GameModeManager.Panel
         private PanelData _data;
         private GameModeEvents _events;
         private ILogger<PanelAgent> _logger;
+        // The panel's requests wait here and the game thread takes a few a frame: a burst (a full server opening their Store
+        // at once) spreads over frames instead of lengthening one tick. Each answers a few milliseconds later, unseen
+        private readonly ConcurrentQueue<PanelCommand> _waiting = new();
+        private int _draining;   // 1 while a Drain is scheduled
+        private const int PerFrame = 2;
+        private const double FrameBudgetMs = 1.0;
+        private const double SlowMs = 2.0;   // A request taking longer on the game thread is logged, to find what to move off it
         private Config _config = new();
 
         // Define class constructor
@@ -147,10 +156,42 @@ namespace GameModeManager.Panel
             return b[0] == 10 || (b[0] == 172 && b[1] is >= 16 and <= 31) || (b[0] == 192 && b[1] == 168) || (b[0] == 169 && b[1] == 254);
         }
 
-        // From the connection's task: straight to the game thread
+        // From the connection's task: into the queue, and one Drain on the game thread's next frame if none is scheduled
         private void OnCommand(PanelCommand command)
         {
-            Server.NextFrame(() => Handle(command));
+            _waiting.Enqueue(command);
+            if (Interlocked.Exchange(ref _draining, 1) == 0)
+                Server.NextFrame(Drain);
+        }
+
+        // On the game thread: up to PerFrame requests, or FrameBudgetMs of them, then the rest next frame
+        private void Drain()
+        {
+            long started = Stopwatch.GetTimestamp();
+            for (int done = 0; done < PerFrame && Stopwatch.GetElapsedTime(started).TotalMilliseconds < FrameBudgetMs && _waiting.TryDequeue(out PanelCommand? command); done++)
+            {
+                long one = Stopwatch.GetTimestamp();
+                try
+                {
+                    Handle(command);
+                }
+                catch (Exception error)
+                {
+                    _logger.LogError(error, "Panel: {Command} failed", command.Name);
+                }
+                double took = Stopwatch.GetElapsedTime(one).TotalMilliseconds;
+                if (took > SlowMs)
+                    _logger.LogWarning("Panel: {Command} took {Ms:0.0} ms on the game thread", command.Name, took);
+            }
+            if (!_waiting.IsEmpty)
+            {
+                Server.NextFrame(Drain);
+                return;
+            }
+            Volatile.Write(ref _draining, 0);
+            // One may have come in after the queue looked empty: it isn't left waiting
+            if (!_waiting.IsEmpty && Interlocked.Exchange(ref _draining, 1) == 0)
+                Server.NextFrame(Drain);
         }
 
         // On the game thread
