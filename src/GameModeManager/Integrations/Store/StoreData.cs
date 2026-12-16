@@ -33,7 +33,7 @@ namespace GameModeManager.Integrations.Store
 
         private sealed record Setup(string Players, string Items, string Equipped, bool Selling, double SellRatio, string FreeFlag);
         private sealed record Item(string Id, string Name, string Category, string Type, int Price, string Team, long Lasts, bool VipOnly, bool Hidden, string Flag, List<string> Gates, string Value);
-        private sealed record Mine(long Credits, bool Here, bool? Vip, bool OwnsAll, List<StoreLink.Owned> Items, List<string> Equipped);
+        private sealed record Mine(long Credits, bool Here, bool? Vip, bool OwnsAll, List<StoreLink.Owned> Items, List<string> Equipped, Dictionary<string, string?> Earn);
 
         private volatile Setup _setup = new("store_players", "store_items", "store_equipments", true, 0, "");
         private (DateTime Written, List<Item> Items)? _catalog;   // Game thread only
@@ -42,7 +42,11 @@ namespace GameModeManager.Integrations.Store
         // Define class methods
         public override DataQuery? Query(string list, string filter, string search) => null;
 
-        public void Use(StoreSettings settings) => _vipFlag = settings.VipFlag;
+        public void Use(StoreSettings settings)
+        {
+            _vipFlag = settings.VipFlag;
+            _missions = settings.MissionCredits;
+        }
 
         public override (PluginDatabase? Database, string? Problem) Connect()
         {
@@ -53,6 +57,7 @@ namespace GameModeManager.Integrations.Store
                 Setting(config, "EnableSelling") != "false",
                 double.TryParse(Setting(config, "SellRatio"), NumberStyles.Float, CultureInfo.InvariantCulture, out double ratio) ? ratio : 0,
                 Setting(config, "VipFlag") ?? "");
+            _earning = ReadEarning(config);
             if (StoreLink.Api() is not { } api)
                 return (null, $"{Name}'s API can't be reached. Check that shared/StoreApi is installed.");
             return PluginDatabase.FromConnectionString(StoreLink.Database(api)) is { } database ? (database, null) : (null, $"{Name} has no database yet. Set it in {file}.");
@@ -77,7 +82,8 @@ namespace GameModeManager.Integrations.Store
             var id = new SteamID(ulong.Parse(steamId));
             if (StoreLink.Api() is { } api && Player(steamId) is { } player && StoreLink.Credits(api, player) is >= 0 and var credits)
             {
-                reply(Page(items, id, new Mine(credits, true, IsVip(player, _vipFlag), StoreLink.OwnsAll(api, player), StoreLink.Items(api, player), StoreLink.Equipped(api, player))));
+                bool? vipHere = IsVip(player, _vipFlag);
+                reply(Page(items, id, new Mine(credits, true, vipHere, StoreLink.OwnsAll(api, player), StoreLink.Items(api, player), StoreLink.Equipped(api, player), Earn(id, vipHere))));
                 return;
             }
 
@@ -86,6 +92,7 @@ namespace GameModeManager.Integrations.Store
             bool? vip = (_vipFlag.Length > 0 && AdminManager.PlayerHasPermissions(id, _vipFlag)) || IsStaff(id, _vipFlag) ? true : null;
             List<Item> seen = items.Where(i => Sees(i, id)).ToList();
             var free = seen.Where(i => i.Flag.Length > 0).Select(i => i.Id).ToHashSet();
+            var earn = Earn(id, vip);
             Setup setup = _setup;
             _ = Task.Run(async () =>
             {
@@ -102,7 +109,7 @@ namespace GameModeManager.Integrations.Store
                     reply(Page(seen, free, new Mine(long.TryParse(credits.FirstOrDefault()?["credits"], out long has) ? has : 0, false, vip, ownsAll,
                         owned.Select(o => new StoreLink.Owned(o["id"] ?? "", int.TryParse(o["price"], out int price) ? price : 0,
                             DateTime.TryParse(o["until"], CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime until) ? until : DateTime.MinValue)).ToList(),
-                        equipped.Select(e => e["id"] ?? "").ToList())));
+                        equipped.Select(e => e["id"] ?? "").ToList(), earn)));
                 }
                 catch (Exception error) when (error is not OutOfMemoryException)
                 {
@@ -213,6 +220,8 @@ namespace GameModeManager.Integrations.Store
                     ["vip"] = mine.Vip switch { true => "yes", false => "no", _ => "" }
                 }
             };
+            foreach (var (key, value) in mine.Earn)
+                rows[0][key] = value;
             foreach (Item item in items)
             {
                 StoreLink.Owned? has = owned.GetValueOrDefault(item.Id);

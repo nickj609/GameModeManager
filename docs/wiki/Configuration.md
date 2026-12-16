@@ -586,7 +586,7 @@ Extras for [cs2-store](https://github.com/schwarper/cs2-store). They work with o
 | Setting                  | Description |
 | ------------------------ | ----------- |
 | VipFlag                  | Who can buy VIP-only items, besides admins and players with VIP in [VIPCore](https://github.com/partiusfabaa/cs2-VIPCore). Empty: only those two. |
-| MissionCredits.Enabled   | Missions finished in K4-System also give store credits. Rank points stay as they are. Needs K4-System 8 on MySQL or MariaDB. |
+| MissionCredits.Enabled   | Missions finished in K4-System also give store credits. Rank points stay as they are. Needs K4-System 8 on MySQL or MariaDB. The web panel's Store shows these amounts, with cs2-store's own rates from its `config.toml`. |
 | MissionCredits.Easy, Medium, Hard, Weekly | Credits for each mission. `0`: none. |
 
 For a VIP-only item, add `"viponly": "true"` to the item in `cs2-store.json` (the item, not its category). VIPs pay its price; others can't buy it. In game, cs2-store sells it to anyone, so GameModeManager takes it back and refunds it in full. Items that are used up when bought (health, weapons ...) can't be VIP-only. To give VIPs an item for free instead, use cs2-store's own `flag`.
