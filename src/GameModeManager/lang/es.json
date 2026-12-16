@@ -242,5 +242,7 @@
   "admin.random-vote": "Votación aleatoria",
   "admin.vote-unavailable": "Hay una votación en curso o el próximo mapa ya está elegido.",
   "admin.one-map": "Este modo solo tiene un mapa.",
-  "timelimit.invalid-bool-error": "Valor no válido: {0}. Usa true o false."
+  "timelimit.invalid-bool-error": "Valor no válido: {0}. Usa true o false.",
+  "store.vip-only": "{GREEN}{0}{DEFAULT} es solo para VIP. Has recuperado tus créditos.",
+  "store.mission-credits": "Misiones completadas: {GREEN}{0}{DEFAULT}. Has ganado {GREEN}{1}{DEFAULT} créditos de la tienda."
 }

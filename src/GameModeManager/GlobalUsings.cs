@@ -18,3 +18,5 @@ global using GameModeManager.Integrations.SimpleAdmin;
 global using GameModeManager.Integrations.MultiAddonManager;
 global using GameModeManager.Integrations.MatchZy;
 global using GameModeManager.Integrations.SharpTimer;
+global using GameModeManager.Integrations.WeaponPaints;
+global using GameModeManager.Integrations.Store;

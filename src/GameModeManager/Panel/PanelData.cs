@@ -26,6 +26,45 @@ namespace GameModeManager.Panel
 
         // Why an action can't run right now (a player who has to be on this server), checked on the game thread before Command
         public virtual string? Refusal(string list, string action, PanelCommand command) => null;
+
+        // A table to really read before the plugin counts as available, where the panel compares the servers' databases; and
+        // what tells two servers' data apart, from the database it's in
+        public virtual string? ProbeTable => null;
+        public virtual string Identity(string database) => database;
+
+        public sealed record Health(string Connection, string? Database, string? Problem);
+        private volatile Health? _health;
+        private int _checking;
+
+        // What the last check of this database found; null until the first one is done. Starts the next check on a background
+        // task, and calls changed (from there) when it finds something new.
+        public Health? Check(PluginDatabase database, Action<string> failed, Action changed)
+        {
+            string table = ProbeTable!, connection = $"{database.ConnectionString}|{table}";
+            if (Interlocked.Exchange(ref _checking, 1) == 0)
+                _ = Task.Run(async () =>
+                {
+                    Health? before = _health;
+                    try
+                    {
+                        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                        _health = new Health(connection, await database.IdentifyAsync(table, timeout.Token), null);
+                    }
+                    catch (Exception error) when (error is not OutOfMemoryException)
+                    {
+                        _health = new Health(connection, null, $"{Name}'s database can't be reached. The server's log says why.");
+                        if (before != _health)
+                            failed(error.Message);
+                    }
+                    finally
+                    {
+                        Interlocked.Exchange(ref _checking, 0);
+                    }
+                    if (before != _health)
+                        changed();
+                });
+            return _health is { } health && health.Connection == connection ? health : null;
+        }
     }
 
     public sealed record DataQuery(List<PanelDataColumn> Columns, string Select, string Count, Dictionary<string, object?> Parameters,
@@ -50,13 +89,22 @@ namespace GameModeManager.Panel
         // Define class properties
         private readonly List<PluginDataSource> _sources = new()
         {
-            new Integrations.SimpleAdmin.SimpleAdminData()
+            new Integrations.SimpleAdmin.SimpleAdminData(),
+            new Integrations.VIPCore.VipCoreData(),
+            new WeaponPaintsData(),
+            new Integrations.K4System.K4SystemData(),
+            new StoreData()
         };
 
         // The connections found at the last status, so a query (off the game thread) needn't ask again
         private readonly Dictionary<string, PluginDatabase> _databases = new();
         private readonly object _lock = new();
         private DateTime _checkedAt = DateTime.MinValue;
+        private volatile bool _recheck;
+        private string _loaded = "";
+
+        // Called off the game thread when the status should be sent again (a database check found something new)
+        public Action? Changed { get; set; }
         private List<PanelDataSource> _described = new();
 
         // Load config
@@ -64,6 +112,8 @@ namespace GameModeManager.Panel
         {
             _config = config;
             PluginDatabase.RequireTls = config.Panel.DatabaseTls;
+            _sources.OfType<StoreData>().First().Use(config.Store);
+            _sources.OfType<Integrations.K4System.K4SystemData>().First().Use(config.Store.MissionCredits);
         }
 
         // Define class methods
@@ -73,17 +123,34 @@ namespace GameModeManager.Panel
         private List<PanelDataSource> DescribePlugins()
         {
             if (!_config.Panel.PluginData)
-                return new();
-            if (DateTime.UtcNow - _checkedAt < TimeSpan.FromSeconds(60))
+                return _sources.Where(source => source.ProbeTable != null && Installed(source)).Select(source => new PanelDataSource
+                {
+                    Id = source.Id, Name = source.Name, Reason = "Panel.PluginData is off in GameModeManager.json."
+                }).ToList();
+            // Loaded or unloaded since the last look (the panel's Plugins page): described again straight away
+            string loaded = string.Join(',', _sources.Where(s => PanelPlugins.Loaded(s.Folder)).Select(s => s.Id));
+            if (loaded != _loaded)
+                _recheck = true;
+            _loaded = loaded;
+            if (!_recheck && DateTime.UtcNow - _checkedAt < TimeSpan.FromSeconds(60))
                 return _described;
+            _recheck = false;
             _checkedAt = DateTime.UtcNow;
 
             var described = new List<PanelDataSource>();
             foreach (PluginDataSource source in _sources)
             {
-                if (!Directory.Exists(Path.Combine(PluginDatabase.CssRoot, "plugins", source.Folder)))
+                if (!Installed(source))
                     continue;   // Not installed: no tab
                 var item = new PanelDataSource { Id = source.Id, Name = source.Name };
+                if ((source is WeaponPaintsData && !_config.Panel.SkinPicker) || (source is StoreData && !_config.Panel.Store))
+                {
+                    lock (_lock)
+                        _databases.Remove(source.Id);
+                    item.Reason = $"Panel.{(source is StoreData ? "Store" : "SkinPicker")} is off in GameModeManager.json.";
+                    described.Add(item);
+                    continue;
+                }
                 try
                 {
                     var (database, problem) = PanelPlugins.Loaded(source.Folder) ? source.Connect() : (null, $"{source.Name} isn't loaded.");
@@ -97,6 +164,14 @@ namespace GameModeManager.Panel
                     item.Available = database != null;
                     item.Reason = problem;
                     item.Lists = database != null ? source.Lists : new();
+                    if (source.ProbeTable != null && database != null)
+                    {
+                        PluginDataSource.Health? health = source.Check(database, error => _logger.LogWarning("[Panel] {Plugin}'s database: {Error}", source.Name, error),
+                            () => { _recheck = true; Changed?.Invoke(); });
+                        item.Available = health?.Database != null;
+                        item.Database = health?.Database is { } name ? source.Identity(name) : null;
+                        item.Reason = health == null ? "Checking the database." : health.Problem;
+                    }
                 }
                 catch (Exception error)
                 {
@@ -108,6 +183,10 @@ namespace GameModeManager.Panel
             }
             return _described = described;
         }
+
+        // A plugin can also be loaded from plugins/disabled, with the Plugins page's Load
+        private static bool Installed(PluginDataSource source) => Directory.Exists(Path.Combine(PluginDatabase.CssRoot, "plugins", source.Folder))
+            || PanelPlugins.Loaded(source.Folder);
 
         // From the game thread; the query itself runs on a background task and the answer is sent from there
         public void Query(PanelCommand command, Action<PanelResult> reply, CancellationToken stop)
@@ -161,6 +240,101 @@ namespace GameModeManager.Panel
                 }
                 reply(result);
             });
+        }
+
+        // The panel's Skins page, from the game thread: "skins" reads, "skin_set" saves. Both are for the person signed in to the
+        // panel (AdminSteamId, which the panel takes from their Steam sign-in): no argument names another player, so nobody can
+        // change someone else's skins. The database work runs on a background task, as Query's does.
+        public void Skins(PanelCommand command, Action<PanelResult> reply, CancellationToken stop)
+        {
+            WeaponPaintsData source = _sources.OfType<WeaponPaintsData>().First();
+            PluginDatabase? database;
+            lock (_lock)
+                database = _databases.GetValueOrDefault(source.Id);
+            if (!_config.Panel.PluginData || !_config.Panel.SkinPicker || database == null || !PanelPlugins.Loaded(source.Folder))
+            {
+                reply(PanelResult.Refused("Skins can't be changed on this server right now."));
+                return;
+            }
+            string steamId = command.AdminSteamId;
+            if (!IsSteamId(steamId))
+            {
+                reply(PanelResult.Refused("Sign in to pick skins."));
+                return;
+            }
+            bool save = command.Name == "skin_set";
+            if (save && source.Wait(steamId) is string wait)
+            {
+                reply(PanelResult.Refused(wait));
+                return;
+            }
+
+            _ = Task.Run(async () =>
+            {
+                PanelResult result;
+                try
+                {
+                    result = save ? await source.SaveAsync(database, steamId, command, stop) : await source.ReadAsync(database, steamId, command, stop);
+                }
+                catch (Exception error) when (error is not OutOfMemoryException)
+                {
+                    // Logged without the connection string; the panel gets the reason only
+                    _logger.LogWarning("[Panel] {Plugin}'s skins failed: {Error}", source.Name, error.Message);
+                    result = PanelResult.Refused($"Couldn't reach {source.Name}'s database. The server's log says why.");
+                }
+                if (save && result.Ok)
+                {
+                    if (command.Arg("skins").Length > 0)
+                        _logger.LogInformation("[Panel] {SteamId} {Plugin}: a list of skins", steamId, source.Name);
+                    else
+                        _logger.LogInformation("[Panel] {SteamId} {Plugin}: weapon {Weapon}, paint {Paint}", steamId, source.Name, command.Arg("weapon"), command.Arg("paint"));
+                    Server.NextFrame(() => WeaponPaintsData.Refresh(steamId));
+                }
+                reply(result);
+            });
+        }
+
+        // The panel's Store page, from the game thread: "store" reads, "store_do" buys, equips, unequips or sells. As with Skins,
+        // only for the person signed in to the panel.
+        public void Store(PanelCommand command, Action<PanelResult> reply, CancellationToken stop)
+        {
+            StoreData source = _sources.OfType<StoreData>().First();
+            PluginDatabase? database;
+            lock (_lock)
+                database = _databases.GetValueOrDefault(source.Id);
+            string steamId = command.AdminSteamId;
+            if (!_config.Panel.PluginData || !_config.Panel.Store || database == null || !PanelPlugins.Loaded(source.Folder))
+            {
+                reply(PanelResult.Refused("The store isn't available on this server right now."));
+                return;
+            }
+            if (!IsSteamId(steamId))
+            {
+                reply(PanelResult.Refused("Sign in to use the store."));
+                return;
+            }
+            void Failed(Exception error)
+            {
+                // Logged without the connection string; the panel gets the reason only
+                _logger.LogWarning("[Panel] {Plugin} failed: {Error}", source.Name, (error.InnerException ?? error).Message);
+                reply(PanelResult.Refused($"Couldn't reach {source.Name}. The server's log says why."));
+            }
+            try
+            {
+                if (command.Name == "store")
+                {
+                    source.Read(database, steamId, reply, Failed, stop);
+                    return;
+                }
+                PanelResult result = source.Do(steamId, command.Arg("action"), command.Arg("item"));
+                if (result.Ok)
+                    _logger.LogInformation("[Panel] {SteamId} {Plugin}: {Action} {Item}", steamId, source.Name, command.Arg("action"), command.Arg("item"));
+                reply(result);
+            }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                Failed(error);
+            }
         }
 
         // On the game thread: the plugin's own console command, so its caches and its own logs stay right

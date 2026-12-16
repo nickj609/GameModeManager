@@ -242,5 +242,7 @@
   "admin.random-vote": "Rastgele oylama",
   "admin.vote-unavailable": "Bir oylama sürüyor veya sonraki harita zaten seçildi.",
   "admin.one-map": "Bu modda yalnızca bir harita var.",
-  "timelimit.invalid-bool-error": "Geçersiz değer: {0}. true veya false kullanın."
+  "timelimit.invalid-bool-error": "Geçersiz değer: {0}. true veya false kullanın.",
+  "store.vip-only": "{GREEN}{0}{DEFAULT} yalnızca VIP'ler için. Kredilerin iade edildi.",
+  "store.mission-credits": "Tamamlanan görevler: {GREEN}{0}{DEFAULT}. {GREEN}{1}{DEFAULT} mağaza kredisi kazandın."
 }

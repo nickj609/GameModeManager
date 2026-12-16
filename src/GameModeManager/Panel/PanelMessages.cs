@@ -123,6 +123,7 @@ namespace GameModeManager.Panel
         public string Name { get; set; } = "";
         public bool Available { get; set; }
         public string? Reason { get; set; }
+        public string? Database { get; set; }                // WeaponPaints, K4-System: which database it is, so the panel sees which servers share it
         public List<PanelDataList> Lists { get; set; } = new();
     }
 
@@ -133,6 +134,7 @@ namespace GameModeManager.Panel
         public bool Search { get; set; }
         public string Flag { get; set; } = "@css/root";      // The admin flag reading it needs
         public List<string> Filters { get; set; } = new();
+        public List<string> Groups { get; set; } = new();    // VIPCore: the groups its actions' "group" takes
         public List<PanelDataAction> Actions { get; set; } = new();
     }
 

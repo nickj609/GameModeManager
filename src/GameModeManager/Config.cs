@@ -143,6 +143,22 @@ namespace GameModeManager
     }
 
     // Define web panel settings
+    // cs2-store, when it's installed
+    public class StoreSettings
+    {
+        public string VipFlag { get; set; } = "@css/vip"; // Who can buy items marked "viponly": "true" in cs2-store.json, besides VIPCore's VIPs. Empty: only VIPCore's
+        public MissionCreditSettings MissionCredits { get; set; } = new();
+    }
+
+    public class MissionCreditSettings
+    {
+        public bool Enabled { get; set; } = false; // Finished K4-System missions also give store credits (needs K4-System on MySQL or MariaDB). Rank points stay as they are
+        public int Easy { get; set; } = 50; // 0: none
+        public int Medium { get; set; } = 100;
+        public int Hard { get; set; } = 200;
+        public int Weekly { get; set; } = 500;
+    }
+
     // The optional GameModeManager web panel (a separate program; see its docs/setup.md). This server connects out to it over a
     // WebSocket, so no port is opened here. The token and Cloudflare Access keys are in SecretsFile, never in this file.
     public class PanelSettings
@@ -155,6 +171,8 @@ namespace GameModeManager
         public string PublicAddress { get; set; } = ""; // ip:port players connect to (the panel's Connect button). Empty: net_public_adr or ip and hostport, when public
         public bool PluginData { get; set; } = true; // The panel's Moderation page: read CS2-SimpleAdmin's own database (bans, mutes, warnings), read only, with its own settings
         public bool DatabaseTls { get; set; } = false; // PluginData: only read the database over an encrypted connection. false: encrypted when the database offers it
+        public bool SkinPicker { get; set; } = true; // The panel's Skins page (off in the panel until its owner turns it on): players pick their own WeaponPaints skins. Needs PluginData, and writes to WeaponPaints' own database (the signed-in player's rows only). Valve bans the login tokens of servers that give players items they don't own
+        public bool Store { get; set; } = true; // The panel's Store page (off in the panel until its owner turns it on): players use their own cs2-store credits and items. Needs PluginData
         public bool Countries { get; set; } = true; // The panel's "Player countries": each player's country, looked up on this server from their IP in DB-IP's free database (downloaded monthly next to this plugin). Only the two-letter country code is sent; IP addresses never leave the server
     }
 
@@ -218,6 +236,7 @@ namespace GameModeManager
         public CommandSettings Commands { get; set; } = new();
         public RotationSettings Rotation { get; set; } = new();
         public GameModeSettings GameModes { get; set; } = new();
+        public StoreSettings Store { get; set; } = new();
         public PanelSettings Panel { get; set; } = new();
 
         // The checks that only need the config itself. tools/ConfigCheck runs these on Kus's config.

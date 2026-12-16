@@ -420,6 +420,16 @@
       }
     ]
   },
+  "Store": {
+    "VipFlag": "@css/vip",
+    "MissionCredits": {
+      "Enabled": false,
+      "Easy": 50,
+      "Medium": 100,
+      "Hard": 200,
+      "Weekly": 500
+    }
+  },
   "Panel": {
     "Enabled": false,
     "Url": "wss://panel.example.com/agent",
@@ -429,6 +439,8 @@
     "PublicAddress": "",
     "PluginData": true,
     "DatabaseTls": false,
+    "SkinPicker": true,
+    "Store": true,
     "Countries": true
   }
 }
@@ -568,6 +580,19 @@ Messages to everyone stay in chat.
 > - All configuration files must be within `/csgo/cfg/`.
 > - Your mode config files must use `css_gamemode` to cycle the game mode for the plugin.
 
+# Store Settings
+Extras for [cs2-store](https://github.com/schwarper/cs2-store). They work with or without the web panel.
+
+| Setting                  | Description |
+| ------------------------ | ----------- |
+| VipFlag                  | Who can buy VIP-only items, besides admins and players with VIP in [VIPCore](https://github.com/partiusfabaa/cs2-VIPCore). Empty: only those two. |
+| MissionCredits.Enabled   | Missions finished in K4-System also give store credits. Rank points stay as they are. Needs K4-System 8 on MySQL or MariaDB. |
+| MissionCredits.Easy, Medium, Hard, Weekly | Credits for each mission. `0`: none. |
+
+For a VIP-only item, add `"viponly": "true"` to the item in `cs2-store.json` (the item, not its category). VIPs pay its price; others can't buy it. In game, cs2-store sells it to anyone, so GameModeManager takes it back and refunds it in full. Items that are used up when bought (health, weapons ...) can't be VIP-only. To give VIPs an item for free instead, use cs2-store's own `flag`.
+
+Mission credits are paid within a minute, or the next time the player joins (up to 14 days later). Missions finished before you turned this on aren't paid. Servers that share cs2-store's database pay each mission once: GameModeManager keeps the paid ones in its own `gmm_mission_credits` table there.
+
 # Panel Settings
 The optional [GameModeManager web panel](https://github.com/nickj609/GameModeManager-WebPanel): everything the in-game admin menus do, from a browser. It's a separate program; this server connects out to it over a WebSocket (through a Cloudflare Tunnel), so the game host opens no port. Off by default. Added in config version 18.
 
@@ -579,8 +604,10 @@ The optional [GameModeManager web panel](https://github.com/nickj609/GameModeMan
 | SecretsFile         | A file next to `GameModeManager.json` with `Token` (from `gmmpanel token new <server>`), and, only if Cloudflare Access is in front of the panel's address, `AccessClientId` and `AccessClientSecret` (the Access service token). **Keep it out of git**: it's never written into this file. |
 | Console             | Lets the panel's owner send console commands. GameModeManager runs them through this server's own RCON (needs `-usercon` and `rcon_password`), so their output shows in the panel. RCON is never reached from outside. |
 | PublicAddress       | The `ip:port` players connect to, for the panel's **Connect** buttons (`steam://connect`). Empty: `net_public_adr`, or the `ip` ConVar with `hostport` when that's a public address. A hosted server usually needs this set. |
-| PluginData          | The panel's **Moderation** page. GameModeManager reads CS2-SimpleAdmin's bans, mutes and warnings from its own database, with the settings in its own config (MySQL or MariaDB). Read only, fixed queries; bans and mutes change through SimpleAdmin's own console commands. The panel never sees a database password. |
+| PluginData          | The panel's **Moderation** page. GameModeManager reads CS2-SimpleAdmin's bans, mutes and warnings from its own database, with the settings in its own config (MySQL or MariaDB). Read only, fixed queries; bans and mutes change through SimpleAdmin's own console commands. With [VIPCore](https://github.com/partiusfabaa/cs2-VIPCore) loaded it also reads its VIPs, and adds, changes and removes them through VIPCore's commands; switch **VIP** on in the panel (Site settings → Features). With K4-System 8 on MySQL or MariaDB it reads ranks and missions (**Ranks & missions** in Features). The panel never sees a database password. |
 | DatabaseTls         | Only reads that database over an encrypted connection, and refuses one that doesn't offer it. `false`: encrypted when the database offers it. Turn it on when the database isn't on this server's own network. |
+| SkinPicker          | The panel's **Skins** page, where signed-in players pick their own [WeaponPaints](https://github.com/Nereziel/cs2-WeaponPaints) skins, knife, gloves, stickers, charms, agents, music kits and pins. Needs `PluginData`, WeaponPaints loaded with its MySQL or MariaDB database, and **Skins** switched on in the panel (Site settings → Features; off by default). `false`: never on this server, whatever the panel says. It's the one thing GameModeManager writes to another plugin's database: only the signed-in player's own rows. **Valve bans the login tokens (GSLT) of servers that show items players don't own: use it at your own risk.** |
+| Store               | The panel's **Store** page, where signed-in players use their own [cs2-store](https://github.com/schwarper/cs2-store) credits and items. Needs `PluginData`, cs2-store loaded with its database, and **Store** switched on in the panel (Site settings → Features; off by default). `false`: never on this server. Buying, equipping and selling go through the store's own API, for players who are on the server. |
 | Countries           | The panel's **Player countries**: each player's country, looked up on this server from their IP in [DB-IP](https://db-ip.com)'s free database (CC BY 4.0). GameModeManager downloads it to its `data` folder and refreshes it when it's a month old (at the next server start). Only the two-letter country code goes to the panel; IP addresses never leave the server. The panel can also hide it under Site settings → Features. |
 
 > [!NOTE]
