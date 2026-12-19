@@ -7,17 +7,32 @@ using System.Text.RegularExpressions;
 namespace GameModeManager.Integrations.K4System
 {
     // Define class
-    // K4-System's ranks and missions for the web panel: the Ranks board on Stats, and a player's own rank, points and missions.
-    // Read only: SELECTs on its k4ranks, k4missions and k4missionstate tables, with the connection in its own config. The
-    // rank names and mission list come from its own files, and a mission's words from its own translations. K4 keeps one set
-    // of ranks and missions per database and table prefix, so servers that share those share them.
+    // K4-System's ranks, missions, stats and achievements for the web panel: the Ranks board on Stats, and a player's own rank,
+    // points, missions, stats and achievements. Read only: SELECTs on its k4ranks, k4missions, k4missionstate, k4stats, k4times
+    // and k4achievements tables, with the connection in its own config. The rank names, mission and achievement lists come from
+    // its own files, and their words from its own translations. K4 keeps one set per database and table prefix, so servers
+    // that share those share them. Stats and achievements are in K4SystemData.Stats.cs.
     public sealed partial class K4SystemData : PluginDataSource
     {
         // Define class properties
         public override string Id => "k4system";
         public override string Name => "K4-System";
         public override string Folder => "K4-System";
-        public override List<PanelDataList> Lists => _setup.Missions == null ? new() { RankList, PlayerList } : new() { RankList, PlayerList, MissionList, CompletedList, TopList, PoolList };
+        public override List<PanelDataList> Lists
+        {
+            get
+            {
+                Setup setup = _setup;
+                var lists = new List<PanelDataList> { RankList, PlayerList };
+                if (setup.Missions != null)
+                    lists.AddRange(new[] { MissionList, CompletedList, TopList, PoolList });
+                if (setup.Stats)
+                    lists.AddRange(new[] { StatsList, StatBoard });
+                if (setup.Achievements != null)
+                    lists.AddRange(new[] { AchievementList, AchievementPool });
+                return lists;
+            }
+        }
         public override string? ProbeTable => $"`{_setup.Prefix}k4ranks`";
         public override string Identity(string database) => _setup.Prefix.Length == 0 ? database : $"{database}-{_setup.Prefix}";
 
@@ -37,7 +52,9 @@ namespace GameModeManager.Integrations.K4System
 
         private sealed record Rank(string Name, long Points, int Number, bool Open);
         private sealed record Mission(string Type, int Target, string Detail, int Reward, string Icon, string Difficulty);
-        private sealed record Setup(string Prefix, List<Rank> Ranks, Dictionary<string, Mission>? Missions, TimeZoneInfo Zone);
+        // Stats and Playtime: K4's stats and playtime modules are on (their tables exist). Achievements: null while that module is off
+        private sealed record Setup(string Prefix, List<Rank> Ranks, Dictionary<string, Mission>? Missions, TimeZoneInfo Zone,
+            bool Stats = false, bool Playtime = false, List<Achievement>? Achievements = null);
 
         // Replaced whole on the game thread; a query keeps the one it started with
         private volatile Setup _setup = new("", new(), null, TimeZoneInfo.Utc);
@@ -65,7 +82,8 @@ namespace GameModeManager.Integrations.K4System
 
             JsonElement? missions = Block(root, "missions");
             _setup = new Setup(prefix, ReadRanks(Block(root, "ranks")), Off(modules, "missions") ? null : ReadMissions(missions),
-                Zone(missions is { } block ? PluginDatabase.Text(block, "timezone") : null));
+                Zone(missions is { } block ? PluginDatabase.Text(block, "timezone") : null),
+                !Off(modules, "stats"), !Off(modules, "playtime"), Off(modules, "achievements") ? null : ReadAchievements());
             return PluginDatabase.FromConfig(storage, Name, file);
         }
 
@@ -170,6 +188,10 @@ namespace GameModeManager.Integrations.K4System
                         };
                     });
             }
+
+            // Stats and achievements (K4SystemData.Stats.cs): the boards, and one player's
+            if (StatsQuery(setup, list, filter, search) is { } stats)
+                return stats;
 
             // The rest are one player's, by their exact SteamID64
             if (!PanelData.IsSteamId(search))
@@ -318,7 +340,8 @@ namespace GameModeManager.Integrations.K4System
             "WallbangKills" => "dn_penetrate", "SmokeKills" => "dn_smoke_kill", "JumpKills" => "dn_inairkill", "BlindKills" => "dn_blind_kill",
             "LongRangeKills" => "crosshair", "ZeusKills" => "taser", "OpeningKills" => "first_person", "ClutchWins" => "multipleenemieshere",
             "RoundKills" => "icon_star_multi", "SurviveRounds" => "shield", "PistolKills" => "deagle", "SmgKills" => "mp9", "ShotgunKills" => "nova",
-            "RifleKills" => "ak47", "Damage" => "health", "LifeKills" => "dn_domination", "RevengeKills" => "dn_revenge", _ => "mission_star"
+            "RifleKills" => "ak47", "Damage" => "health", "LifeKills" => "dn_domination", "RevengeKills" => "dn_revenge",
+            "PlaytimeHours" => "clock", "MissionStreak" => "icon_star", _ => "mission_star"   // The last two: achievements only
         };
 
         // "Get 10 kills with the AWP", in K4's own words: "mission.weapon-kills" for WeaponKills
@@ -346,7 +369,8 @@ namespace GameModeManager.Integrations.K4System
             if (_words.TryGetValue(language, out var kept) && kept.Written == written)
                 return kept.Words;
             var words = PluginFile(name) is { } file
-                ? file.EnumerateObject().Where(p => p.Name.StartsWith("mission.", StringComparison.Ordinal) && p.Value.ValueKind == JsonValueKind.String).ToDictionary(p => p.Name, p => p.Value.GetString()!)
+                ? file.EnumerateObject().Where(p => (p.Name.StartsWith("mission.", StringComparison.Ordinal) || p.Name.StartsWith("achievement.", StringComparison.Ordinal))
+                    && p.Value.ValueKind == JsonValueKind.String).ToDictionary(p => p.Name, p => p.Value.GetString()!)
                 : new Dictionary<string, string>();
             _words[language] = (written, words);
             return words;

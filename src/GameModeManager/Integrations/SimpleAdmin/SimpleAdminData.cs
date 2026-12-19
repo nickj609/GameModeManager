@@ -11,7 +11,7 @@ namespace GameModeManager.Integrations.SimpleAdmin
     // API (simpleadmin:api, GetConnectionString) when it has one, else from its own config. Reads are SELECTs on its tables
     // (sa_bans, sa_mutes, sa_warns; the same database for all its servers); writes are its console commands (css_addban,
     // css_unban, css_addmute ...), which update its cache and its own logs.
-    public sealed class SimpleAdminData : PluginDataSource
+    public sealed partial class SimpleAdminData : PluginDataSource
     {
         // Define class properties
         public override string Id => "simpleadmin";
@@ -21,7 +21,10 @@ namespace GameModeManager.Integrations.SimpleAdmin
         private static PanelDataAction Top(string id, string label, string flag) => new() { Id = id, Label = label, Flag = flag, Fields = new() { "steamid", "minutes", "reason" } };
         private static PanelDataAction Row(string id, string label, string flag, Dictionary<string, string> when) => new() { Id = id, Label = label, Flag = flag, Row = true, Fields = new() { "steamid" }, When = when };
 
-        public override List<PanelDataList> Lists { get; } = new()
+        // Its own lists, then the linked accounts while SimpleAdmin checks for them (SimpleAdminData.Alts.cs)
+        public override List<PanelDataList> Lists => _alts ? Own.Concat(AltLists).ToList() : Own;
+
+        private static readonly List<PanelDataList> Own = new()
         {
             new PanelDataList
             {
@@ -80,6 +83,8 @@ namespace GameModeManager.Integrations.SimpleAdmin
             const string file = "plugins/CS2-SimpleAdmin/CS2-SimpleAdmin.json";
             var config = PluginDatabase.ReadConfig(file);
             var (fromConfig, problem) = PluginDatabase.FromConfig(config, Name, file);
+            // Its own multi-account check (on by default): the panel's linked accounts follow it
+            _alts = !(config is { ValueKind: System.Text.Json.JsonValueKind.Object } settings && settings.TryGetProperty("CheckMultiAccountsByIp", out var check) && check.ValueKind == System.Text.Json.JsonValueKind.False);
             // A SQLite setup is refused by FromConfig; otherwise the API's connection string is the one SimpleAdmin really uses
             if (problem != null && problem.Contains("MySQL and MariaDB only"))
                 return (null, problem);
@@ -88,6 +93,8 @@ namespace GameModeManager.Integrations.SimpleAdmin
 
         public override DataQuery? Query(string list, string filter, string search)
         {
+            if (list is "linked" or "evaders")
+                return _alts ? AltQuery(list, search) : null;
             if (list is "admins" or "groups")
                 return AdminQuery(list, search);
             if (!Tables.TryGetValue(list, out var table))
