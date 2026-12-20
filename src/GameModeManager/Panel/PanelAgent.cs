@@ -33,6 +33,7 @@ namespace GameModeManager.Panel
         private const int PerFrame = 2;
         private const double FrameBudgetMs = 1.0;
         private const double SlowMs = 2.0;   // A request taking longer on the game thread is logged, to find what to move off it
+        private const double SlowStatusMs = 5.0;   // The same for a status, which reads much more: logged once a map
         private Config _config = new();
 
         // Define class constructor
@@ -51,6 +52,12 @@ namespace GameModeManager.Panel
         private CancellationTokenSource _consoleStop = new();
         private bool _statusQueued;
         private BasePlugin? _plugin;
+        private readonly PanelStatusOrder _statusOrder = new();
+        private bool _slowStatusLogged;
+
+        // From a map's end until the next one's game rules are found, a status would read the old map's: none is built then
+        private bool _mapChanging;
+        private int _mapsEnded;
 
         // Load config
         public void OnConfigParsed(Config config)
@@ -92,9 +99,11 @@ namespace GameModeManager.Panel
 
             _connection = new PanelConnection(url, secrets, hello, OnCommand, () => Server.NextFrame(SendStatus), _logger);
             _connection.Start();
+            // Runs through map changes too: SendStatus skips them
             _statusTimer = plugin.AddTimer(30, SendStatus, TimerFlags.REPEAT);
             Subscribe();
             _plugin = plugin;
+            plugin.RegisterListener<Listeners.OnMapEnd>(OnMapEnd);
             plugin.AddCommandListener("say", OnSay, HookMode.Post);
             plugin.AddCommandListener("say_team", OnSayTeam, HookMode.Post);
             _logger.LogInformation("[Panel] Connecting to the panel as {Server}", _config.Panel.ServerName);
@@ -113,6 +122,30 @@ namespace GameModeManager.Panel
             _consoleStop.Cancel();
             _connection.Stop();
             _connection = null;
+        }
+
+        // Define on map start behavior
+        // GameRules finds the new map's game rules a second after it starts: the status waits for them, then goes out
+        public void OnMapStart(string mapName)
+        {
+            if (_plugin == null)
+                return;
+
+            _slowStatusLogged = false;
+            int ended = _mapsEnded;
+            _plugin.AddTimer(2.0f, () =>
+            {
+                if (ended != _mapsEnded)
+                    return;   // This map ended already: the next one's start sends it
+                _mapChanging = false;
+                SendStatus();
+            }, TimerFlags.STOP_ON_MAPCHANGE);
+        }
+
+        private void OnMapEnd()
+        {
+            _mapsEnded++;
+            _mapChanging = true;
         }
 
         // Define class methods
@@ -279,22 +312,45 @@ namespace GameModeManager.Panel
             _connection?.Send(JsonSerializer.Serialize(result, PanelProtocol.Json));
         }
 
-        // On the game thread
+        // On the game thread. Not while the map changes: the map's start sends one once the game rules are back.
+        // Only the reading is done here: the status is plain data once built, so it's made into JSON on a background task.
         private void SendStatus()
         {
-            if (_connection?.Connected != true)
+            if (_mapChanging || _connection is not { Connected: true } connection)
                 return;
+            PanelStatus status;
+            long started = Stopwatch.GetTimestamp();
             try
             {
                 string? consoleProblem = PanelConsole.Where(_config.Panel.Console).Problem;
-                var message = new { type = "status", status = _report.Build(consoleProblem) };
-                _connection.Send(JsonSerializer.Serialize(message, PanelProtocol.Json));
+                status = _report.Build(consoleProblem);
             }
             catch (Exception error)
             {
                 // Between maps some of the game's state isn't there yet; the next status will be
                 _logger.LogDebug("[Panel] Status skipped: {Error}", error.Message);
+                return;
             }
+            double took = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+            if (took > SlowStatusMs && !_slowStatusLogged)
+            {
+                _slowStatusLogged = true;
+                _logger.LogWarning("Panel: the status took {Ms:0.0} ms on the game thread (logged once a map)", took);
+            }
+
+            long number = _statusOrder.Next();
+            _ = Task.Run(() =>
+            {
+                try
+                {
+                    string json = JsonSerializer.Serialize(new { type = "status", status }, PanelProtocol.Json);
+                    _statusOrder.Send(number, () => connection.Send(json));
+                }
+                catch (Exception error) when (error is not OutOfMemoryException)
+                {
+                    _logger.LogDebug("[Panel] Status skipped: {Error}", error.Message);
+                }
+            });
         }
 
         // The console: checked and read on the game thread, then RCON off it. The answer is a JSON string, so sending it from
@@ -407,6 +463,32 @@ namespace GameModeManager.Panel
                 return;
             _connection.Send(JsonSerializer.Serialize(new { type = "event", name, text, at = DateTimeOffset.UtcNow }, PanelProtocol.Json));
             QueueStatus();
+        }
+    }
+
+    // Define class
+    // Statuses are made into JSON on background tasks, which can finish out of order. A status is sent whole, so one that
+    // finishes after a newer one was sent is dropped: the panel never goes back to an older state.
+    internal sealed class PanelStatusOrder
+    {
+        private readonly object _lock = new();
+        private long _built;
+        private long _sent;
+
+        // As a status is built: its number, higher than any before
+        public long Next() => Interlocked.Increment(ref _built);
+
+        // Runs send unless a newer status went first. True when it ran.
+        public bool Send(long number, Action send)
+        {
+            lock (_lock)
+            {
+                if (number <= _sent)
+                    return false;
+                _sent = number;
+                send();
+                return true;
+            }
         }
     }
 }

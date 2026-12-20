@@ -14,11 +14,20 @@ namespace GameModeManager.Integrations.SimpleAdmin
         private bool _matchZyShown;
         private bool _watchingMatchZy;
 
+        // Define on map start behavior
+        // MatchZy may have been put on the server since
+        public void OnMapStart(string mapName)
+        {
+            if (_api != null)
+                WatchMatchZy();
+        }
+
         // Define class methods
-        // Checks every 2 seconds whether MatchZy came or went
+        // Checks every 2 seconds whether MatchZy came or went. Only once it's on the server (in plugins/ or plugins/disabled,
+        // where Kus's modes load it from, or loaded): without it there's nothing to watch.
         private void WatchMatchZy()
         {
-            if (_watchingMatchZy)
+            if (_watchingMatchZy || !PanelPlugins.Installed(LoadedPlugins.MatchZy))
                 return;
             _watchingMatchZy = true;
             _plugin?.AddTimer(2.0f, () =>

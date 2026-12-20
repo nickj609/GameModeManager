@@ -23,6 +23,8 @@ namespace GameModeManager.Panel
         private PanelCountries _countries;
         private Config _config = new();
         private string _version = "";
+        private HashSet<string>? _assemblies;   // The names of the assemblies loaded, as Loaded last found them
+        private DateTime _assembliesAt;
 
         // Define class constructor
         public PanelReport(PluginState pluginState, SettingStates settingStates, MapChooserBridge mapChooser, VoteService voteService,
@@ -51,12 +53,22 @@ namespace GameModeManager.Panel
             _version = plugin.ModuleVersion;
         }
 
+        // Define on map start behavior
+        // What's installed and loaded is looked at again at the first status of each map
+        public void OnMapStart(string mapName)
+        {
+            _assemblies = null;
+            PanelPlugins.Forget();
+        }
+
         // Define class methods
         public string GmmVersion => _version;
 
         public PanelStatus Build(string? consoleProblem)
         {
             var game = _pluginState.Game;
+            // Every setting is read here, so each ConVar and the plugin list are asked for once
+            using SettingStates.Batch batch = _settingStates.ReadOnce();
             var status = new PanelStatus
             {
                 GmmVersion = _version,
@@ -260,8 +272,20 @@ namespace GameModeManager.Panel
         // A menu row's flag, as SettingMenus.Allowed reads it: empty means @css/cvar
         private static string Flag(string? permission) => string.IsNullOrWhiteSpace(permission) ? SettingMenus.DefaultPermission : permission;
 
-        // By assembly name, as css_gmm_status finds the bridges
-        private static bool Loaded(string assembly) => AppDomain.CurrentDomain.GetAssemblies().Any(a => a.GetName().Name == assembly);
+        // By assembly name, as css_gmm_status finds the bridges. Naming every loaded assembly takes a while on a server (hundreds
+        // of them), so one scan answers for a minute, or until the next map.
+        private bool Loaded(string assembly)
+        {
+            if (_assemblies == null || DateTime.UtcNow - _assembliesAt > TimeSpan.FromMinutes(1))
+            {
+                _assemblies = AssemblyNames();
+                _assembliesAt = DateTime.UtcNow;
+            }
+            return _assemblies.Contains(assembly);
+        }
+
+        internal static HashSet<string> AssemblyNames() =>
+            AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetName().Name).OfType<string>().ToHashSet();
 
         private static string Applies(SettingApplies applies) => applies switch
         {
