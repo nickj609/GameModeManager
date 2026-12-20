@@ -12,6 +12,8 @@
         <Description>Shared API for GameModeManager, a Counter-Strike 2 server plugin that manages game modes, maps and settings.</Description>
         <PackageLicenseExpression>MIT</PackageLicenseExpression>
         <PackageProjectUrl>https://github.com/nickj609/GameModeManager</PackageProjectUrl>
+        <!-- The /// docs, for IntelliSense in plugins that use the NuGet package. Only when packing: the server doesn't need them -->
+        <GenerateDocumentationFile Condition="'$(IsPacking)' == 'true'">true</GenerateDocumentationFile>
         <!-- Same release folder as the plugin when built from the solution, else this project's own bin -->
         <PublicDir Condition="'$(SolutionDir)' != '' And '$(SolutionDir)' != '*Undefined*'">$(SolutionDir)bin\$(Configuration)\$(TargetFramework)\Public\</PublicDir>
         <PublicDir Condition="'$(PublicDir)' == ''">$(MSBuildProjectDirectory)\bin\$(Configuration)\$(TargetFramework)\Public\</PublicDir>

@@ -2,12 +2,17 @@
 namespace GameModeManager.Shared.Models
 {
     // Define interface
-    // A cfg in the actions folder: something that runs once, like adding a bot or swapping teams
+    /// <summary>A cfg in the actions folder: something that runs once, like adding a bot or swapping teams.</summary>
     public interface IGameAction
     {
         // Define interface properties
+        /// <summary>The name players see.</summary>
         public string Name { get; }
-        public string Group { get; } // "" = the actions menu's first page
-        public string File { get; }  // As exec takes it, like "actions/swap_teams.cfg"
+
+        /// <summary>The actions menu page it's on. "" = the first page.</summary>
+        public string Group { get; }
+
+        /// <summary>Its cfg, as exec takes it, like "actions/swap_teams.cfg".</summary>
+        public string File { get; }
     }
 }
