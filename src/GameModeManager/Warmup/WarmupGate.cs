@@ -76,6 +76,13 @@ namespace GameModeManager.Warmup
         // Define class methods
         private void Check()
         {
+            // No warmup and nothing held (most of the time): nothing to do, and no need to ask which plugins are loaded
+            if (!_pluginState.Game.WarmupRunning && !_paused)
+            {
+                _ready.Clear();
+                return;
+            }
+
             // MatchZy runs its own warmup, ready-up and warmup timer: hands off, and the timer isn't touched
             if (LoadedPlugins.IsLoaded(LoadedPlugins.MatchZy))
             {
