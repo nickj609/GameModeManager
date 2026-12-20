@@ -1,0 +1,14 @@
+# Indentation as the repository already has it, so editors match it. Line endings are Git's (.gitattributes: text=auto),
+# and nothing here changes how the code builds.
+root = true
+
+[*.{cs,ps1}]
+indent_style = space
+indent_size = 4
+
+[*.{json,yml,yaml}]
+indent_style = space
+indent_size = 2
+
+[*.sln]
+indent_style = tab
