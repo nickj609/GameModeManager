@@ -52,6 +52,10 @@ namespace GameModeManager.Panel
         private bool _statusQueued;
         private BasePlugin? _plugin;
 
+        // From a map's end until the next one's game rules are found, a status would read the old map's: none is built then
+        private bool _mapChanging;
+        private int _mapsEnded;
+
         // Load config
         public void OnConfigParsed(Config config)
         {
@@ -92,9 +96,11 @@ namespace GameModeManager.Panel
 
             _connection = new PanelConnection(url, secrets, hello, OnCommand, () => Server.NextFrame(SendStatus), _logger);
             _connection.Start();
+            // Runs through map changes too: SendStatus skips them
             _statusTimer = plugin.AddTimer(30, SendStatus, TimerFlags.REPEAT);
             Subscribe();
             _plugin = plugin;
+            plugin.RegisterListener<Listeners.OnMapEnd>(OnMapEnd);
             plugin.AddCommandListener("say", OnSay, HookMode.Post);
             plugin.AddCommandListener("say_team", OnSayTeam, HookMode.Post);
             _logger.LogInformation("[Panel] Connecting to the panel as {Server}", _config.Panel.ServerName);
@@ -113,6 +119,29 @@ namespace GameModeManager.Panel
             _consoleStop.Cancel();
             _connection.Stop();
             _connection = null;
+        }
+
+        // Define on map start behavior
+        // GameRules finds the new map's game rules a second after it starts: the status waits for them, then goes out
+        public void OnMapStart(string mapName)
+        {
+            if (_plugin == null)
+                return;
+
+            int ended = _mapsEnded;
+            _plugin.AddTimer(2.0f, () =>
+            {
+                if (ended != _mapsEnded)
+                    return;   // This map ended already: the next one's start sends it
+                _mapChanging = false;
+                SendStatus();
+            }, TimerFlags.STOP_ON_MAPCHANGE);
+        }
+
+        private void OnMapEnd()
+        {
+            _mapsEnded++;
+            _mapChanging = true;
         }
 
         // Define class methods
@@ -279,10 +308,10 @@ namespace GameModeManager.Panel
             _connection?.Send(JsonSerializer.Serialize(result, PanelProtocol.Json));
         }
 
-        // On the game thread
+        // On the game thread. Not while the map changes: the map's start sends one once the game rules are back
         private void SendStatus()
         {
-            if (_connection?.Connected != true)
+            if (_mapChanging || _connection?.Connected != true)
                 return;
             try
             {
