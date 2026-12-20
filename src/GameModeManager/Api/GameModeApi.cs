@@ -2,6 +2,7 @@
 using GameModeManager.Shared;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
+using Microsoft.Extensions.Logging;
 using GameModeManager.Shared.Models;
 
 // Declare namespace
@@ -14,10 +15,10 @@ namespace GameModeManager.Api
         // Define class constructor
         public GameModeApi(PluginState pluginState, ServerManager serverManager, WarmupManager warmupManager, SettingStates settingStates,
             SettingMenus settingMenus, ActionMenus actionMenus, RoundBackups roundBackups, MapChooserBridge mapChooser, VoteService voteService,
-            GameModeEvents events)
+            GameModeEvents events, ILogger<GameModeApi> logger)
         {
             State = new GameState(pluginState, settingStates, mapChooser, voteService);
-            Control = new GameModeController(pluginState, serverManager, settingMenus, actionMenus, roundBackups, mapChooser, voteService);
+            Control = new GameModeController(pluginState, serverManager, settingMenus, actionMenus, roundBackups, mapChooser, voteService, logger);
             Warmup = new WarmupController(warmupManager);
             Events = events;
         }
@@ -89,10 +90,11 @@ namespace GameModeManager.Api
             private readonly RoundBackups _roundBackups;
             private readonly MapChooserBridge _mapChooser;
             private readonly VoteService _voteService;
+            private readonly ILogger<GameModeApi> _logger;
 
             // Define class constructor
             public GameModeController(PluginState pluginState, ServerManager serverManager, SettingMenus settingMenus, ActionMenus actionMenus,
-                RoundBackups roundBackups, MapChooserBridge mapChooser, VoteService voteService)
+                RoundBackups roundBackups, MapChooserBridge mapChooser, VoteService voteService, ILogger<GameModeApi> logger)
             {
                 _pluginState = pluginState;
                 _serverManager = serverManager;
@@ -101,6 +103,7 @@ namespace GameModeManager.Api
                 _roundBackups = roundBackups;
                 _mapChooser = mapChooser;
                 _voteService = voteService;
+                _logger = logger;
             }
 
             // define class methods
@@ -138,7 +141,7 @@ namespace GameModeManager.Api
                     }
                     catch (Exception error)
                     {
-                        Console.WriteLine($"[GameModeManager] A vote's onPassed from another plugin failed: {error.Message}");
+                        _logger.LogError("A vote's onPassed in {Plugin} failed: {Error}", onPassed.Method.DeclaringType?.Assembly.GetName().Name ?? "another plugin", error.Message);
                     }
                 });
             }
