@@ -17,7 +17,9 @@
 
 | Error/Warning Message                                              | Description                                                                                                              |
 | -------------------------------------------------------------------| ------------------------------------------------------------------------------------------------------------------------ | 
-| `Cannot Find`                                                      | Cannot locate the file specified from `GameModeManager.json` config.                                                  | 
+| `Cannot Find`                                                      | Cannot locate a map group, map or mode named in `GameModeManager.json` config.                                         | 
+| `Can't find the map group file`                                    | The map group file in `GameModes.MapGroupFile` isn't in `/csgo/`, so the plugin doesn't load. Add it, or point `MapGroupFile` at yours. | 
+| `The settings folder ... wasn't there, so it was made`             | `Settings.Folder` wasn't in `/csgo/cfg/`, so it was made, empty. Put your settings' cfgs in it, or point `Folder` at theirs. | 
 | `Incomplete VDF data`                                              | Your `gamemodes_server.txt` file is not formatted properly in [VDF Format](https://developer.valvesoftware.com/wiki/VDF).| 
 | `Your config file is too old`                                      | Please backup and remove it from `addons/counterstrikesharp/configs/plugins/GameModeManager` to recreate it.             |
 | `The mapgroup property doesn't exist`                              | The "mapgroup" property cannot be found in your `gamemodes_server.txt` file.                                             | 

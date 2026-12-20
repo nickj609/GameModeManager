@@ -400,23 +400,19 @@ namespace GameModeManager
             // Settings added since the file was written show up in it, with their defaults
             ConfigUpgrade.Run(ModuleName, _config, Logger);
 
-            // Game Settings
-            if (_config.Settings.Enabled && !Directory.Exists(Path.Combine(PluginState.GameController.ConfigDirectory, _config.Settings.Folder)))
-            {
-                Logger.LogError($"Cannot find 'Settings Folder': {PluginState.GameController.SettingsDirectory}");
-                throw new Exception($"Cannot find 'Settings Folder': {PluginState.GameController.SettingsDirectory}");
-            }
+            // Game Settings: a missing folder is made, so the plugin still loads (with no settings until it has cfgs)
+            if (_config.Settings.Enabled)
+                ConfigFiles.EnsureSettingsFolder(Path.Combine(PluginState.GameController.ConfigDirectory, _config.Settings.Folder), Logger);
 
-            // Game mode settings
-            if (File.Exists(Path.Join(PluginState.GameController.GameDirectory, _config.GameModes.MapGroupFile)))
+            // Game mode settings: every mode is built from this file's map groups, so there's no running without it. Nothing
+            // safe to fall back on: with no map groups there'd be no modes, and GG1's map pools would be written empty.
+            string mapGroupFile = Path.Join(PluginState.GameController.GameDirectory, _config.GameModes.MapGroupFile);
+            if (!File.Exists(mapGroupFile))
             {
-                _config.GameModes.MapGroupFile = Path.Join(PluginState.GameController.GameDirectory, _config.GameModes.MapGroupFile);
+                Logger.LogError("Can't find the map group file {File}. GameModeManager can't load without it: it builds its modes from that file's map groups. Add the file there, or set GameModes.MapGroupFile in GameModeManager.json to your map group file (a path in the csgo folder).", mapGroupFile);
+                throw new Exception($"Can't find the map group file {mapGroupFile}");
             }
-            else
-            {
-                Logger.LogError($"Cannot find map group file: {_config.GameModes.MapGroupFile}");
-                throw new Exception($"Cannot find map group file: {_config.GameModes.MapGroupFile}");
-            }
+            _config.GameModes.MapGroupFile = mapGroupFile;
 
             // Set config
             Config = _config;

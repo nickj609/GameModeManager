@@ -519,7 +519,7 @@ Messages to everyone stay in chat.
 | Setting             | Description                                                                                                                               |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | Enabled             | Enables custom game settings.                                                                                                             |
-| Folder              | Default settings folder within `/csgo/cfg/`.                                                                                              |
+| Folder              | Default settings folder within `/csgo/cfg/`. If it isn't there, GameModeManager makes it, empty, and logs a warning.                      |
 | Hidden              | Settings left out, by name or by file name without `enable_`/`disable_`, like `[ "surf", "course" ]`: cfgs in the settings folder that are really modes. |
 
 # Action Settings
@@ -568,7 +568,7 @@ Messages to everyone stay in chat.
 | Setting             | Description                                                                                                                               |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | 
 | Default             | Default mode on server start (i.e. deathmatch).                                                                                           | 
-| MapGroupFile        | Map groups file name in `/csgo/`. The file must be in [VDF Format](https://developer.valvesoftware.com/wiki/VDF).                         | 
+| MapGroupFile        | Map groups file name in `/csgo/`. The file must be in [VDF Format](https://developer.valvesoftware.com/wiki/VDF). GameModeManager builds its modes from it, so it doesn't load without it. | 
 | List                | The modes on your server. Each has a Name, Config, DefaultMap and MapGroups, plus the two settings below.                                 |
 | InVotes             | A mode's setting. `false` keeps it out of votes, `!nominate`, `!changemode` and random picks. Admins can still choose it. Added in 2.1.0. |
 | InRotation          | A mode's setting. `false` keeps it out of mode rotation. Schedules can still use it. Added in 2.1.0.                                      |
