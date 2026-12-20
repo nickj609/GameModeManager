@@ -61,8 +61,10 @@ namespace GameModeManager.Configuration
                 if (!File.Exists(backup))
                     File.Copy(path, backup);
 
+                // Written next to it, then moved over it, so a crash or a full disk mid-write never leaves a half-written config
                 string header = $"// Updated by GameModeManager to config version {config.Version}: missing settings were added with their defaults. The previous file is {Path.GetFileName(backup)}.\n";
-                File.WriteAllText(path, header + file.ToJsonString(WriteOptions));
+                File.WriteAllText(path + ".tmp", header + file.ToJsonString(WriteOptions));
+                File.Move(path + ".tmp", path, overwrite: true);
 
                 logger.LogInformation("GameModeManager.json updated from config version {Old} to {New}: added {Count} setting(s) with their defaults{List}. The previous file is {Backup}.",
                     oldVersion, config.Version, added.Count, added.Count > 0 ? $" ({string.Join(", ", added)})" : "", Path.GetFileName(backup));
