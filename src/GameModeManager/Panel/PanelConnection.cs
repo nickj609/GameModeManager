@@ -27,6 +27,7 @@ namespace GameModeManager.Panel
         private readonly CancellationTokenSource _stop = new();
         private Task? _loop;
         private string? _lastProblem;
+        private volatile bool _connected; // Set by the background task, read from the game thread and others
 
         // Define class constructor
         public PanelConnection(Uri url, PanelSecrets secrets, string hello, Action<PanelCommand> onCommand, Action onConnected, ILogger logger)
@@ -39,7 +40,7 @@ namespace GameModeManager.Panel
             _logger = logger;
         }
 
-        public bool Connected { get; private set; }
+        public bool Connected => _connected;
 
         // Define class methods
         public void Start()
@@ -110,7 +111,7 @@ namespace GameModeManager.Panel
                         throw new InvalidDataException(refused);
                     }
 
-                    Connected = wasUp = true;
+                    _connected = wasUp = true;
                     failures = 0;
                     _logger.LogInformation("[Panel] Connected to {Url}", _url.GetLeftPart(UriPartial.Authority));
                     _lastProblem = null;
@@ -146,7 +147,7 @@ namespace GameModeManager.Panel
                 }
                 finally
                 {
-                    Connected = false;
+                    _connected = false;
                     if (wasUp)
                         _logger.LogInformation(stop.IsCancellationRequested ? "[Panel] Link to the panel closed" : "[Panel] Link to the panel closed; reconnecting");
                 }

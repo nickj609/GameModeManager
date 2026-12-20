@@ -37,7 +37,8 @@ namespace GameModeManager.Integrations.GG1MapChooser
         }
 
         // Define class properties
-        private const int UserMessageTextMsg = 124;
+        private Plugin? _plugin;
+        private bool _hooked;
         private const int HudPrintTalk = 3;
         private const int HudPrintCenter = 4;
         private const int SameMoment = 8; // Ticks: GG1 sends the center message and the chat line in the same frame
@@ -56,13 +57,31 @@ namespace GameModeManager.Integrations.GG1MapChooser
         }
 
         // Define on load behavior
+        // The game's message list is there once a map has loaded: now on a reload, else at the first map start
         public void OnLoad(Plugin plugin)
         {
-            if (_config.MapChooser.NextMapMessages)
-                plugin.HookUserMessage(UserMessageTextMsg, OnTextMessage, HookMode.Pre);
+            _plugin = plugin;
+            if (!string.IsNullOrEmpty(Server.MapName))
+                Hook();
+        }
+
+        // Define on map start behavior
+        public void OnMapStart(string map)
+        {
+            Hook();
         }
 
         // Define class methods
+        // GG1's messages are TextMsg, looked up by name (UserMessageIds) with its ID when this was written as the fallback
+        private void Hook()
+        {
+            if (_hooked || _plugin == null || !_config.MapChooser.NextMapMessages)
+                return;
+
+            _hooked = true;
+            _plugin.HookUserMessage(UserMessageIds.Find("CUserMessageTextMsg", 124), OnTextMessage, HookMode.Pre);
+        }
+
         // Whether GameModeManager announces the next map or mode itself: on, and GG1's messages were found in its lang files.
         // Then an admin who sets the next map or mode needs no reply of their own: the announcement tells them too.
         public bool Announces()

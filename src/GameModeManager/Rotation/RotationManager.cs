@@ -31,7 +31,8 @@ namespace GameModeManager.Rotation
         private bool _mapStarted;
         private bool _modeDueLastMap;
         private IMode? _lastMode;
-        
+        private bool _hibernationOff; // This plugin turned sv_hibernate_when_empty off to rotate the empty server, so it turns it back on
+
         // Load config
         public void OnConfigParsed(Config config)
         {
@@ -75,7 +76,47 @@ namespace GameModeManager.Rotation
             _modeDueLastMap = _mapChooser.ModeChangeDue();
         }
 
+        // Called from Plugin.Unload: nothing rotates the empty server after it, so hibernation goes back on
+        public void Unload()
+        {
+            StopEmptyRotation();
+        }
+
         // Define class methods
+        // Rotating the empty server needs hibernation off: a hibernating server runs no timers
+        private void StartEmptyRotation()
+        {
+            if (ServerExtensions.IsHibernationEnabled())
+            {
+                Server.ExecuteCommand("sv_hibernate_when_empty false");
+                _hibernationOff = true;
+            }
+            _rotationTimer ??= _plugin?.AddTimer(_config.Rotation.CustomTimeLimit, OnEmptyRotationTimer, TimerFlags.REPEAT);
+        }
+
+        // When someone joins, it's turned off (admin menu, web panel) or the plugin unloads. Hibernation goes back on only if
+        // this plugin turned it off: a server.cfg that keeps it off stays that way.
+        private void StopEmptyRotation()
+        {
+            _rotationTimer?.Kill();
+            _rotationTimer = null;
+            if (_hibernationOff)
+            {
+                Server.ExecuteCommand("sv_hibernate_when_empty true");
+                _hibernationOff = false;
+            }
+        }
+
+        private void OnEmptyRotationTimer()
+        {
+            if (!_config.Rotation.WhenServerEmpty || !ServerExtensions.IsServerEmpty())
+            {
+                StopEmptyRotation();
+                return;
+            }
+            _serverManager.TriggerRotation();
+        }
+
         private void StartSchedule(ScheduleEntry entry)
         {
             TimeSpan delay = DateTime.Parse(entry.Time) - DateTime.Now;
@@ -100,28 +141,16 @@ namespace GameModeManager.Rotation
         public HookResult EventPlayerConnectFullHandler(EventPlayerConnectFull @event, GameEventInfo info)
         {
             if (PlayerExtensions.ValidPlayerCount(false) > 0)
-            {
-                _rotationTimer?.Kill();
-                _rotationTimer = null;
-            }
+                StopEmptyRotation();
 
             return HookResult.Continue;
         }
 
         public HookResult EventPlayerDisconnectHandler(EventPlayerDisconnect @event, GameEventInfo info)
-        {  
-            if(_config.Rotation.WhenServerEmpty)
-            {
-                if(ServerExtensions.IsServerEmpty())
-                {
-                    // Disable server hibernation
-                    if(ServerExtensions.IsHibernationEnabled())
-                        Server.ExecuteCommand("sv_hibernate_when_empty false");
+        {
+            if (_config.Rotation.WhenServerEmpty && ServerExtensions.IsServerEmpty())
+                StartEmptyRotation();
 
-                    // Create timer
-                    _rotationTimer ??= _plugin?.AddTimer(_config.Rotation.CustomTimeLimit, _serverManager.TriggerRotation, TimerFlags.REPEAT);
-                }
-            }
             return HookResult.Continue;
         }
     }

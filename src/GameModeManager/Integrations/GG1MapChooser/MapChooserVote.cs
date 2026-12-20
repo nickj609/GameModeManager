@@ -178,16 +178,24 @@ namespace GameModeManager.Integrations.GG1MapChooser
             return HookResult.Continue;
         }
 
+        // Arms race moves players up the weapons by their kills, so the leader is whoever has the most. Read a frame later, so
+        // this kill is counted whichever order the game updates the stats and sends the event in.
         private HookResult OnPlayerDeath(EventPlayerDeath @event, GameEventInfo info)
         {
             if (!_autoVote || _started || !ArmsRace || _config.MapChooser.TriggerKillsBeforeEnd <= 0 || _gameRules.WarmupRunning)
                 return HookResult.Continue;
 
-            var leader = PlayerExtensions.ValidPlayers(true).OrderByDescending(p => p.Score).FirstOrDefault();
-            if (leader?.ActionTrackingServices?.MatchStats?.Kills >= _config.MapChooser.TriggerKillsBeforeEnd)
-                Server.NextFrame(Start);
-
+            Server.NextFrame(() =>
+            {
+                var kills = PlayerExtensions.ValidPlayers(true).Select(p => p.ActionTrackingServices?.MatchStats?.Kills ?? 0);
+                if (LeaderReached(kills, _config.MapChooser.TriggerKillsBeforeEnd))
+                    Start();
+            });
             return HookResult.Continue;
         }
+
+        // Whether the most kills anyone has reached the trigger. Not the top scorer's kills: the score also counts assists
+        // and other points, so the top scorer can have fewer kills than the leader.
+        internal static bool LeaderReached(IEnumerable<int> kills, int needed) => needed > 0 && kills.Any(count => count >= needed);
     }
 }

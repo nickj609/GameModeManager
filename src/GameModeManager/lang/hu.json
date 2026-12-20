@@ -59,6 +59,7 @@
   "timelimit.enabled-error": "Az időkorlát már {GREEN}engedélyezve{DEFAULT}.",
   "timelimit.disabled-error": "Az időkorlát már {RED}letiltva{DEFAULT}.",
   "timelimit.value-error": "Érvénytelen időkorlát. Kérjük, adjon meg egy érvényes egész számot.",
+  "timelimit.no-limit-error": "Nincs bekapcsolható időkorlát: az mp_timelimit értéke 0, vagy az ideje lejárt. Adja meg az időt másodpercben, például: !timelimit true 1200.",
   "timelimit.prefix": "{RED}[Időkorlát]{DEFAULT}",
   "vote.prefix": "{red}[Szavazás]{default}",
   "vote.started": "{green}{0}{default} szavazást indított: {1}",

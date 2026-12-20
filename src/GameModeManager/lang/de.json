@@ -59,6 +59,7 @@
   "timelimit.enabled-error": "Zeitlimit ist bereits {GREEN}Aktiviert{DEFAULT}.",
   "timelimit.disabled-error": "Zeitlimit ist bereits {RED}Deaktiviert{DEFAULT}.",
   "timelimit.value-error": "Ungültiges Zeitlimit. Bitte geben Sie eine gültige ganze Zahl ein.",
+  "timelimit.no-limit-error": "Kein Zeitlimit zum Aktivieren: mp_timelimit ist 0 oder abgelaufen. Geben Sie die Zeit in Sekunden an, z. B. !timelimit true 1200.",
   "timelimit.prefix": "{RED}[Zeitlimit]{DEFAULT}",
   "vote.prefix": "{red}[Abstimmung]{default}",
   "vote.started": "{green}{0}{default} hat eine Abstimmung gestartet: {1}",

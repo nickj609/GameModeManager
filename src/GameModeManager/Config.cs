@@ -167,7 +167,7 @@ namespace GameModeManager
         public string Url { get; set; } = "wss://agent.example.com/agent"; // The panel's agent address (its Cloudflare Tunnel hostname)
         public string ServerName { get; set; } = "Production"; // Shown in the panel's log; the token decides which server this is
         public string SecretsFile { get; set; } = "panel-secrets.json"; // Next to this file: { "Token", "AccessClientId", "AccessClientSecret" }. Keep it out of git
-        public bool Console { get; set; } = true; // The panel's console (panel admins and @css/rcon admins), through this server's own RCON on 127.0.0.1 (needs -usercon and rcon_password)
+        public bool Console { get; set; } = false; // The panel's console (panel admins and @css/rcon admins), through this server's own RCON on 127.0.0.1. Off unless turned on here; also needs -usercon and rcon_password
         public string PublicAddress { get; set; } = ""; // ip:port players connect to (the panel's Connect button). Empty: net_public_adr or ip and hostport, when public
         public bool PluginData { get; set; } = true; // The panel's Moderation page: read CS2-SimpleAdmin's own database (bans, mutes, warnings), read only, with its own settings
         public bool DatabaseTls { get; set; } = false; // PluginData: only read the database over an encrypted connection. false: encrypted when the database offers it
@@ -400,23 +400,19 @@ namespace GameModeManager
             // Settings added since the file was written show up in it, with their defaults
             ConfigUpgrade.Run(ModuleName, _config, Logger);
 
-            // Game Settings
-            if (_config.Settings.Enabled && !Directory.Exists(Path.Combine(PluginState.GameController.ConfigDirectory, _config.Settings.Folder)))
-            {
-                Logger.LogError($"Cannot find 'Settings Folder': {PluginState.GameController.SettingsDirectory}");
-                throw new Exception($"Cannot find 'Settings Folder': {PluginState.GameController.SettingsDirectory}");
-            }
+            // Game Settings: a missing folder is made, so the plugin still loads (with no settings until it has cfgs)
+            if (_config.Settings.Enabled)
+                ConfigFiles.EnsureSettingsFolder(Path.Combine(PluginState.GameController.ConfigDirectory, _config.Settings.Folder), Logger);
 
-            // Game mode settings
-            if (File.Exists(Path.Join(PluginState.GameController.GameDirectory, _config.GameModes.MapGroupFile)))
+            // Game mode settings: every mode is built from this file's map groups, so there's no running without it. Nothing
+            // safe to fall back on: with no map groups there'd be no modes, and GG1's map pools would be written empty.
+            string mapGroupFile = Path.Join(PluginState.GameController.GameDirectory, _config.GameModes.MapGroupFile);
+            if (!File.Exists(mapGroupFile))
             {
-                _config.GameModes.MapGroupFile = Path.Join(PluginState.GameController.GameDirectory, _config.GameModes.MapGroupFile);
+                Logger.LogError("Can't find the map group file {File}. GameModeManager can't load without it: it builds its modes from that file's map groups. Add the file there, or set GameModes.MapGroupFile in GameModeManager.json to your map group file (a path in the csgo folder).", mapGroupFile);
+                throw new Exception($"Can't find the map group file {mapGroupFile}");
             }
-            else
-            {
-                Logger.LogError($"Cannot find map group file: {_config.GameModes.MapGroupFile}");
-                throw new Exception($"Cannot find map group file: {_config.GameModes.MapGroupFile}");
-            }
+            _config.GameModes.MapGroupFile = mapGroupFile;
 
             // Set config
             Config = _config;

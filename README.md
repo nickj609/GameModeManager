@@ -126,7 +126,7 @@ The [GameModeManager Panel](https://github.com/nickj609/GameModeManager-WebPanel
 - **Moderation with CS2-SimpleAdmin:** bans, mutes, gags and warnings, the chat log, player history, and ban appeals and player reports.
 - **No open ports:** GameModeManager connects out to the panel, so it works on hosts that only give you game ports, and RCON never leaves the server.
 
-It's off until you turn it on: see [Panel Settings](https://github.com/nickj609/GameModeManager/wiki/Configuration#panel-settings) and the panel's [Installation](https://github.com/nickj609/GameModeManager-WebPanel/wiki/Installation) guide.
+It's off until you turn it on, and so is its console (`Panel.Console`, which also needs `-usercon` and an `rcon_password`): see [Panel Settings](https://github.com/nickj609/GameModeManager/wiki/Configuration#panel-settings) and the panel's [Installation](https://github.com/nickj609/GameModeManager-WebPanel/wiki/Installation) guide.
 
 ## Requirements
 You need these on your server already, on Windows or Linux:
@@ -161,7 +161,7 @@ Their licenses are in their folders, and the links above have their source. Thei
 | `css_warmup_ready <true|false> [percent]` | For a mode's or map's cfg: ready-up in warmup on or off (see `Warmup.Ready`). |
 | `css_endwarmup` | Ends the custom warmup mode, transitioning to the scheduled or default game mode.                        |
 | `css_startwarmup <mode>` | Immediately starts a custom warmup mode with the specified mode.                                         |
-| `css_timelimit <true\|false> <seconds>` | Enables or disables a time limit for the map. Optionally, you can specify the time limit in seconds.     |
+| `css_timelimit <true\|false> <seconds>` | Enables or disables a time limit for the map. Optionally, you can specify the time limit in seconds (above 0). Without it, the time left on `mp_timelimit` is used, so that can't be 0. |
 | `css_mapvote_auto <true\|false>` | Turns the automatic end-of-map vote on or off for the current mode (for mode cfgs).                      |
 | `css_mapvote_extend <true\|false>` | Offers "extend map" in map votes or not for the current mode (for mode cfgs).                            |
 | `css_mapvote_rtv <true\|false>` | Turns `!rtv` and `!nominate` on or off for the current mode. Put it in the mode's `<mode>_settings.cfg`. A new mode starts with it on. |

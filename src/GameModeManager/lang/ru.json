@@ -59,6 +59,7 @@
   "timelimit.enabled-error": "Ограничение времени уже {GREEN}включено{DEFAULT}.",
   "timelimit.disabled-error": "Ограничение времени уже {RED}выключено{DEFAULT}.",
   "timelimit.value-error": "Неверное ограничение времени. Пожалуйста, введите корректное целое число.",
+  "timelimit.no-limit-error": "Нет ограничения времени для включения: mp_timelimit равен 0 или время уже истекло. Укажите время в секундах, например !timelimit true 1200.",
   "timelimit.prefix": "{RED}[Ограничение времени]{DEFAULT}",
   "vote.prefix": "{red}[Голосование]{default}",
   "vote.started": "{green}{0}{default} начал голосование: {1}",
