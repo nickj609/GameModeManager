@@ -5,7 +5,8 @@ using GameModeManager.Shared.Models;
 namespace GameModeManager.Modes
 {
     // Define class
-    public class Mode : IMode
+    // Equal modes have the same name and cfg (any case), the same default map and the same map groups, in any order
+    public class Mode : IMode, IEquatable<IMode>
     {
         // Define class properties
         public string Name { get; set; }
@@ -40,18 +41,23 @@ namespace GameModeManager.Modes
             MapGroups = new HashSet<IMapGroup>();
         }
 
-        public bool Equals(IMode? other) 
+        public bool Equals(IMode? other)
         {
             if (other == null) return false;
+            if (ReferenceEquals(this, other)) return true;
             return Name.Equals(other.Name, StringComparison.OrdinalIgnoreCase)
                 && Config.Equals(other.Config, StringComparison.OrdinalIgnoreCase)
-                && MapGroups.Equals(other.MapGroups)
-                && ((DefaultMap == null && other.DefaultMap == null) || (DefaultMap != null && DefaultMap.Equals(other.DefaultMap)));
+                && ((DefaultMap == null && other.DefaultMap == null) || (DefaultMap != null && DefaultMap.Equals(other.DefaultMap)))
+                && MapGroups.SetEquals(other.MapGroups);
         }
 
+        // Every comparison as an object (IMode.Equals, HashSet, Dictionary, LINQ) uses the same rule
+        public override bool Equals(object? obj) => obj is IMode mode && Equals(mode);
+
+        // By name and cfg only: equal modes always share both, and neither changes when maps or groups do
         public override int GetHashCode()
         {
-            return HashCode.Combine(Name.GetHashCode(StringComparison.OrdinalIgnoreCase), Config.GetHashCode(StringComparison.OrdinalIgnoreCase), DefaultMap?.GetHashCode() ?? 0, MapGroups.GetHashCode());
+            return HashCode.Combine(Name.GetHashCode(StringComparison.OrdinalIgnoreCase), Config.GetHashCode(StringComparison.OrdinalIgnoreCase));
         }
 
         public HashSet<IMap> CreateMapList(HashSet<IMapGroup> mapGroups)
