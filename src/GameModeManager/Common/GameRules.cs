@@ -15,18 +15,23 @@ namespace GameModeManager.Common
         CCSGameRules? _gameRules = null;
         private CCSGameRulesProxy? _proxy;
         private bool _endRoundFailed; // The game's round-end function failed once: not offered again until a reload
-        public float GameStartTime => _gameRules?.GameStartTime ?? 0;
-        public bool WarmupRunning => _gameRules?.WarmupPeriod ?? false;
-        public int TotalRoundsPlayed => _gameRules?.TotalRoundsPlayed ?? 0;
-        public bool HasMatchStarted => _gameRules?.HasMatchStarted ?? false;
-        public bool FreezePeriod => _gameRules?.FreezePeriod ?? false;
-        public bool MatchPaused => _gameRules?.MatchWaitingForResume ?? false;
-        public bool TimeoutRunning => (_gameRules?.TerroristTimeOutActive ?? false) || (_gameRules?.CTTimeOutActive ?? false);
+        public float GameStartTime => Rules?.GameStartTime ?? 0;
+        public bool WarmupRunning => Rules?.WarmupPeriod ?? false;
+        public int TotalRoundsPlayed => Rules?.TotalRoundsPlayed ?? 0;
+        public bool HasMatchStarted => Rules?.HasMatchStarted ?? false;
+        public bool FreezePeriod => Rules?.FreezePeriod ?? false;
+        public bool MatchPaused => Rules?.MatchWaitingForResume ?? false;
+        public bool TimeoutRunning => Rules is CCSGameRules rules && (rules.TerroristTimeOutActive || rules.CTTimeOutActive);
         public int MaxRounds => ConVar.Find("mp_maxrounds")?.GetPrimitiveValue<int>() ?? 0;
 
         // Ending this round wouldn't end the match: a match is running and it isn't the last round (mp_maxrounds 0 has no last one).
         // One-round modes (surf, bhop, deathmatch) set mp_maxrounds 1, so there ending the round would end the map.
-        public bool CanEndRound => !_endRoundFailed && _gameRules != null && !WarmupRunning && (MaxRounds <= 0 || TotalRoundsPlayed + 1 < MaxRounds);
+        public bool CanEndRound => !_endRoundFailed && Rules != null && !WarmupRunning && (MaxRounds <= 0 || TotalRoundsPlayed + 1 < MaxRounds);
+
+        // The game rules while their map's proxy entity is there, else null. They're freed with their map, so a timer that fires
+        // around a map change, before SetGameRules finds the new map's, gets the defaults instead of reading freed memory.
+        // Not looked up here: before the first map there's no entity system to search.
+        private CCSGameRules? Rules => _proxy != null && _proxy.IsValid ? _gameRules : null;
         
         // Define on load behavior
         public void OnLoad(Plugin plugin)
@@ -47,12 +52,12 @@ namespace GameModeManager.Common
         // CS2 update, until CounterStrikeSharp's gamedata catches up).
         public bool EndRoundAsDraw()
         {
-            if (!CanEndRound)
+            if (!CanEndRound || Rules is not CCSGameRules rules)
                 return false;
             try
             {
                 float delay = ConVar.Find("mp_round_restart_delay")?.GetPrimitiveValue<float>() ?? 5f;
-                _gameRules!.TerminateRound(delay, RoundEndReason.RoundDraw);
+                rules.TerminateRound(delay, RoundEndReason.RoundDraw);
                 return true;
             }
             catch (Exception)
@@ -73,10 +78,10 @@ namespace GameModeManager.Common
         // where there's no round clock to hold. Like PMM_GG1MapChooser's freeze time extension.
         public void HoldRoundClock(float seconds)
         {
-            if (_gameRules == null || _proxy == null || !_proxy.IsValid || WarmupRunning || FreezePeriod)
+            if (Rules is not CCSGameRules rules || WarmupRunning || FreezePeriod)
                 return;
-            _gameRules.RoundStartTime += seconds;
-            Utilities.SetStateChanged(_proxy, "CCSGameRulesProxy", "m_pGameRules");
+            rules.RoundStartTime += seconds;
+            Utilities.SetStateChanged(_proxy!, "CCSGameRulesProxy", "m_pGameRules");
         }
         public void SetGameRulesAsync()
         {
