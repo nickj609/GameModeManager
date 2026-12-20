@@ -29,6 +29,10 @@
         </PropertyGroup>
         <MakeDir Directories="$(PublicDir)addons\counterstrikesharp\shared\GameModeManager.Shared"/>
         <Exec Condition="'$(IsWindows)' == 'true'" Command="xcopy /Y /R &quot;$(OutDir)*.*&quot; &quot;$(PublicDir)addons\counterstrikesharp\shared\GameModeManager.Shared\&quot;" />
-        <Exec Condition="'$(IsWindows)' != 'true'" Command="cp -r $(OutDir)* $(PublicDir)addons/counterstrikesharp/shared/GameModeManager.Shared/" />
+        <!-- Elsewhere (Linux, macOS) MSBuild's own Copy: a shell would read the backslashes in these paths as escapes -->
+        <ItemGroup Condition="'$(IsWindows)' != 'true'">
+            <_PublicSharedFile Include="$(OutDir)*" />
+        </ItemGroup>
+        <Copy Condition="'$(IsWindows)' != 'true'" SourceFiles="@(_PublicSharedFile)" DestinationFolder="$(PublicDir)addons\counterstrikesharp\shared\GameModeManager.Shared\" />
     </Target>
 </Project>

@@ -50,11 +50,18 @@
     </PropertyGroup>
     <MakeDir Directories="$(PublicDir)addons\counterstrikesharp\plugins\GameModeManager\lang" />
     <Exec Condition="'$(IsWindows)' == 'true'" Command="xcopy /Y /R &quot;$(OutDir)*.*&quot; &quot;$(PublicDir)addons\counterstrikesharp\plugins\GameModeManager\&quot;" />
-    <Exec Condition="'$(IsWindows)' != 'true'" Command="cp -r $(OutDir)* $(PublicDir)addons/counterstrikesharp/plugins/GameModeManager/" />
     <Exec Condition="'$(IsWindows)' == 'true'" Command="xcopy /Y /E /R &quot;$(BundleDir)csgo\&quot; &quot;$(PublicDir)&quot;" />
-    <Exec Condition="'$(IsWindows)' != 'true'" Command="cp -r $(BundleDir)csgo/* $(PublicDir)" />
     <Exec Condition="'$(IsWindows)' == 'true'" Command="xcopy /Y /R &quot;$(ProjectDir)lang\*.*&quot; &quot;$(PublicDir)addons\counterstrikesharp\plugins\GameModeManager\lang\&quot;" />
-    <Exec Condition="'$(IsWindows)' != 'true'" Command="cp -r $(ProjectDir)lang/* $(PublicDir)addons/counterstrikesharp/plugins/GameModeManager/lang/" />
+    <!-- Elsewhere (Linux, macOS) MSBuild's own Copy, with the same files as xcopy: a shell would read the backslashes in these
+         paths as escapes -->
+    <ItemGroup Condition="'$(IsWindows)' != 'true'">
+      <_PublicPluginFile Include="$(OutDir)*" />
+      <_PublicBundleFile Include="$(BundleDir)csgo\**\*" />
+      <_PublicLangFile Include="$(ProjectDir)lang\*" />
+    </ItemGroup>
+    <Copy Condition="'$(IsWindows)' != 'true'" SourceFiles="@(_PublicPluginFile)" DestinationFolder="$(PublicDir)addons\counterstrikesharp\plugins\GameModeManager\" />
+    <Copy Condition="'$(IsWindows)' != 'true'" SourceFiles="@(_PublicBundleFile)" DestinationFiles="@(_PublicBundleFile->'$(PublicDir)%(RecursiveDir)%(Filename)%(Extension)')" />
+    <Copy Condition="'$(IsWindows)' != 'true'" SourceFiles="@(_PublicLangFile)" DestinationFolder="$(PublicDir)addons\counterstrikesharp\plugins\GameModeManager\lang\" />
   </Target>
   <ItemGroup>
     <InternalsVisibleTo Include="GameModeManager.Tests" />
