@@ -56,4 +56,7 @@
     <Exec Condition="'$(IsWindows)' == 'true'" Command="xcopy /Y /R &quot;$(ProjectDir)lang\*.*&quot; &quot;$(PublicDir)addons\counterstrikesharp\plugins\GameModeManager\lang\&quot;" />
     <Exec Condition="'$(IsWindows)' != 'true'" Command="cp -r $(ProjectDir)lang/* $(PublicDir)addons/counterstrikesharp/plugins/GameModeManager/lang/" />
   </Target>
+  <ItemGroup>
+    <InternalsVisibleTo Include="GameModeManager.Tests" />
+  </ItemGroup>
 </Project>

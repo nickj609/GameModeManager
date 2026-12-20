@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" Version="6.0.4" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+    <!-- The plugin leaves out CounterStrikeSharp's runtime (the server provides it); the tests need it to load the plugin's types.
+         Only code that doesn't call into the game can run here: no server, so no native calls. -->
+    <PackageReference Include="CounterStrikeSharp.API" Version="1.0.378" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\GameModeManager\GameModeManager.csproj" />
+    <!-- The plugin doesn't copy these (Private=false): referenced here so the tests can load them -->
+    <ProjectReference Include="..\..\src\GameModeManager.Shared\GameModeManager.Shared.csproj" />
+    <ProjectReference Include="..\..\..\PanoramaMenuManagerCS2\MenuManagerApi\MenuManagerApi.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>
