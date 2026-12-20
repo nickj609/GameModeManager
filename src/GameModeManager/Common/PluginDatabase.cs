@@ -218,8 +218,9 @@ namespace GameModeManager.Common
         public static string Time(object? value) => value switch
         {
             null => "",
-            DateTime time => time.ToString("yyyy-MM-dd HH:mm"),
-            long or int or uint or ulong when Convert.ToInt64(value) > 0 => DateTimeOffset.FromUnixTimeSeconds(Convert.ToInt64(value)).UtcDateTime.ToString("yyyy-MM-dd HH:mm"),
+            // The invariant culture: the server's own (core.json's ServerLanguage) could use another calendar, a Thai one 543 years ahead
+            DateTime time => time.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture),
+            long or int or uint or ulong when Convert.ToInt64(value) > 0 => DateTimeOffset.FromUnixTimeSeconds(Convert.ToInt64(value)).UtcDateTime.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture),
             long or int or uint or ulong => "Never",
             _ => value.ToString() ?? ""
         };

@@ -66,7 +66,8 @@ namespace GameModeManager.Integrations.GG1MapChooser
                     if (pool.ContainsKey(map.Name))
                         continue;
 
-                    var old = existing?[mode.Name]?[map.Name] as JsonObject;
+                    // A mode's entry that isn't an object (edited by hand) is ignored: indexing it would throw and stop every pool
+                    var old = (existing?[mode.Name] as JsonObject)?[map.Name] as JsonObject;
                     pool[map.Name] = new JsonObject
                     {
                         ["ws"] = map.WorkshopId > 0,

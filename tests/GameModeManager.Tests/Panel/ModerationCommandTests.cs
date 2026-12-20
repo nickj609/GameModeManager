@@ -80,7 +80,7 @@ public class ModerationCommandTests
     // console line as it came. CounterStrikeSharp hands the line to the engine as it is, and the engine runs each line, so
     // "5\n" with the reason "quit" makes "css_addban <id> 5" and then "quit". The panel's Moderate page trims what it sends,
     // but this check is meant to hold on its own.
-    [Theory(Skip = "Bug: numbers with white space or line breaks around them pass PanelData.Check and reach the console line")]
+    [Theory]
     [InlineData("minutes", "5\n")]
     [InlineData("minutes", "\n5")]
     [InlineData("minutes", " 5 ")]

@@ -160,7 +160,7 @@ public class PluginDatabaseTests
 
     // The panel reads these times back as they are. CounterStrikeSharp sets the server's culture from core.json
     // (ServerLanguage), and a culture with another calendar writes another year: Thai is 543 years ahead.
-    [Theory(Skip = "Bug: PluginDatabase.Time formats in the current culture, so a Thai or Persian server writes another calendar's year")]
+    [Theory]
     [InlineData("th-TH")]
     [InlineData("fa-IR")]
     public void WritesTimesTheSameInEveryCulture(string culture)

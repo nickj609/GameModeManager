@@ -96,7 +96,7 @@ public class MapPoolsTests
 
     // JsonNode's string indexer throws on an array or a value, so one mode entry that isn't an object stops every pool being
     // built (MapChooserBridge.LoadPools doesn't catch it) and GG1MapChooser gets no maps from GameModeManager at all.
-    [Theory(Skip = "Bug: MapPools.Build throws when a mode's entry in GGMCmaps.tuning.json isn't an object")]
+    [Theory]
     [InlineData("[]")]
     [InlineData("\"Casual\"")]
     [InlineData("5")]
