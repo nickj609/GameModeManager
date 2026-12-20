@@ -24,7 +24,7 @@ namespace GameModeManager.Integrations.GG1MapChooser
         // The modes a rotation can change to: not the current one, not one without maps, and not one set to InRotation: false
         public List<IMode> RotationModes()
         {
-            return _pluginState.Game.Modes.Values.Where(mode => !mode.Equals(_pluginState.Game.CurrentMode) && mode.Maps.Count > 0
+            return _pluginState.Game.Modes.Values.Where(mode => !mode.Equals(_pluginState.Game.CurrentMode) && mode.MapSet.Count > 0
                 && _config.GameModes.InRotation(mode.Name)).ToList();
         }
 

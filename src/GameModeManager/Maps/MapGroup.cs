@@ -5,11 +5,13 @@ using GameModeManager.Shared.Models;
 namespace GameModeManager.Maps
 {
     // Define class
-    public class MapGroup : IMapGroup
+    // Equal map groups have the same name (any case) and the same maps, in any order
+    public class MapGroup : IMapGroup, IEquatable<IMapGroup>
     {
         // Define class properties
         public string Name { get; set; }
         public HashSet<IMap> Maps { get; set; }
+        public IReadOnlySet<IMap> MapSet => Maps.AsReadOnly(); // A view of the set that other plugins can't change
 
         // Define class constructors
         public MapGroup(string _name)
@@ -33,12 +35,17 @@ namespace GameModeManager.Maps
         public bool Equals(IMapGroup? other)
         {
             if (other == null) return false;
-            return Name.Equals(other.Name, StringComparison.OrdinalIgnoreCase) && Maps.SequenceEqual(other.Maps);
+            if (ReferenceEquals(this, other)) return true;
+            return Name.Equals(other.Name, StringComparison.OrdinalIgnoreCase) && Maps.SetEquals(other.MapSet);
         }
-        
+
+        // Every comparison as an object (IMapGroup.Equals, HashSet, Dictionary, LINQ) uses the same rule
+        public override bool Equals(object? obj) => obj is IMapGroup group && Equals(group);
+
+        // By name only: equal groups always share it, and it doesn't change when maps are added
         public override int GetHashCode()
         {
-            return HashCode.Combine(Name.GetHashCode(StringComparison.OrdinalIgnoreCase), Maps.GetHashCode());
+            return Name.GetHashCode(StringComparison.OrdinalIgnoreCase);
         }
     }
 }

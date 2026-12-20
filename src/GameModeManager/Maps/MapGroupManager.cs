@@ -78,7 +78,7 @@ namespace GameModeManager.Maps
             {
                 foreach (VProperty _mapGroupProperty in _mapGroupsNode.OfType<VProperty>()) 
                 {   
-                    IMapGroup _group = new MapGroup(_mapGroupProperty.Key);
+                    MapGroup _group = new MapGroup(_mapGroupProperty.Key);
                     var _mapsNode = _mapGroupProperty.Value.OfType<VProperty>()
                                                             .Where(p => p.Key.Equals("maps", StringComparison.OrdinalIgnoreCase))
                                                             .Select(p => p.Value)
