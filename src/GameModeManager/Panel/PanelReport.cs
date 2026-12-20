@@ -67,6 +67,8 @@ namespace GameModeManager.Panel
         public PanelStatus Build(string? consoleProblem)
         {
             var game = _pluginState.Game;
+            // Every setting is read here, so each ConVar and the plugin list are asked for once
+            using SettingStates.Batch batch = _settingStates.ReadOnce();
             var status = new PanelStatus
             {
                 GmmVersion = _version,
