@@ -73,11 +73,19 @@ namespace GameModeManager.Panel
             Contexts()?.Any(c => c.State == CounterStrikeSharp.API.Core.Plugin.PluginState.Loaded && Folder(c.FilePath).Equals(folder, StringComparison.OrdinalIgnoreCase)) == true;
 
         // Whether that plugin is on this server: its folder in plugins/ or plugins/disabled (where mode cfgs load it from), or
-        // loaded from anywhere. Reads the folders again, for checks made once a map.
+        // loaded from anywhere. Reads the folders again, for checks made once a map. True when plugins/ can't be read, so what
+        // asks keeps working as if it were there.
         public static bool Installed(string folder)
         {
-            Listing listing = _listing = Scan(Path.Combine(PluginDatabase.CssRoot, "plugins"));
-            return listing.Plugins.Concat(listing.Disabled).Contains(folder, StringComparer.OrdinalIgnoreCase) || Loaded(folder);
+            try
+            {
+                Listing listing = _listing = Scan(Path.Combine(PluginDatabase.CssRoot, "plugins"));
+                return listing.Plugins.Concat(listing.Disabled).Contains(folder, StringComparer.OrdinalIgnoreCase) || Loaded(folder);
+            }
+            catch (Exception)
+            {
+                return true;
+            }
         }
 
         // At each map start: the next status reads the folders again
