@@ -1,10 +1,8 @@
 // Included libraries
-using System.Reflection;
 using System.Collections.Concurrent;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Core.Plugin;
-using CounterStrikeSharp.API.Core.Plugin.Host;
 
 // Declare namespace
 namespace GameModeManager.Panel
@@ -12,12 +10,11 @@ namespace GameModeManager.Panel
     // Define class
     // The Admin page's plugin list, as css_plugins list shows it (and CS2-SimpleAdmin's plugin manager): CounterStrikeSharp's
     // loaded plugins with their versions, plus folders in plugins/ that were never loaded. CounterStrikeSharp has no public
-    // way to list plugins, so its plugin manager is read from Application.Instance (one private field, checked here with a
-    // clear result when it's gone). Load, unload and reload are css_plugins itself, run as the server console.
+    // way to list plugins, so its plugin manager is read through CssInternals (one private field, checked at load with a
+    // clear log line when it's gone). Load, unload and reload are css_plugins itself, run as the server console.
     public static class PanelPlugins
     {
         // Define class properties
-        private static readonly FieldInfo? ManagerField = typeof(Application).GetField("_pluginManager", BindingFlags.Instance | BindingFlags.NonPublic);
         private static readonly ConcurrentDictionary<string, string> FolderOf = new();   // A plugin file's folder, by its path
         private static Listing? _listing;
 
@@ -164,17 +161,7 @@ namespace GameModeManager.Panel
             }
         }
 
-        private static IEnumerable<PluginContext>? Contexts()
-        {
-            try
-            {
-                return (ManagerField?.GetValue(Application.Instance) as IPluginManager)?.GetLoadedPlugins().ToList();
-            }
-            catch (Exception)
-            {
-                return null;
-            }
-        }
+        private static IEnumerable<PluginContext>? Contexts() => CssInternals.PluginContexts();
 
         // Remembered by path: Loaded is asked several times for every status
         private static string Folder(string filePath) =>

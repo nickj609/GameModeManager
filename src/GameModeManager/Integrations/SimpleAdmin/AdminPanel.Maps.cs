@@ -1,6 +1,5 @@
 // Included libraries
 using MenuManager;
-using System.Reflection;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using Microsoft.Extensions.Logging;

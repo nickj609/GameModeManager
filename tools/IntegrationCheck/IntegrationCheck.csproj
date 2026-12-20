@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Reads the plugins' DLLs as metadata: nothing in them is loaded or run -->
+    <PackageReference Include="System.Reflection.MetadataLoadContext" Version="10.0.0" />
+    <!-- The CounterStrikeSharp GameModeManager builds against. Its members are checked in this copy unless -css or -server
+         names another; plugins' types that come from it resolve here too. -->
+    <PackageReference Include="CounterStrikeSharp.API" Version="1.0.378" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- GameModeManager's member lists, compiled here on their own (they use no other GameModeManager code), so the plugin
+         and this check always look for the same members, the same way -->
+    <Compile Include="..\..\src\GameModeManager\Common\PluginMember.cs" Link="Contracts\PluginMember.cs" />
+    <Compile Include="..\..\src\GameModeManager\Common\PluginContract.cs" Link="Contracts\PluginContract.cs" />
+    <Compile Include="..\..\src\GameModeManager\Common\PluginContracts.cs" Link="Contracts\PluginContracts.cs" />
+    <Compile Include="..\..\src\GameModeManager\Common\CssMembers.cs" Link="Contracts\CssMembers.cs" />
+    <Compile Include="..\..\src\GameModeManager\Integrations\**\*Members.cs" LinkBase="Contracts" />
+  </ItemGroup>
+</Project>

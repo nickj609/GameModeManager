@@ -80,12 +80,12 @@ namespace GameModeManager.Integrations.SimpleAdmin
                     AddOption(menu, $"({(on ? "ON" : "OFF")}) [{text}]", p =>
                     {
                         row.Run?.Invoke(p);
-                        Call("LogCommand", c => c.Length == 2 && c[1].ParameterType == typeof(string), p, $"matchzy {row.Key}");
+                        LogCommand(p, $"matchzy {row.Key}");
                         // MatchZy changes its state when the command runs, on the next frame
                         _plugin?.AddTimer(0.2f, () =>
                         {
                             if (p.IsValid)
-                                Call("OpenMenu", c => c.Length == 2, InLanguage(reopen)(p), p);
+                                OpenMenu(InLanguage(reopen)(p), p);
                         });
                     }, row.Disabled);
                 }

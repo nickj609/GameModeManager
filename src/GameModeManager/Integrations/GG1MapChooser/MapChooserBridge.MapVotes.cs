@@ -1,5 +1,4 @@
 // Included libraries
-using System.Reflection;
 using System.Text.Json.Nodes;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
@@ -19,7 +18,7 @@ namespace GameModeManager.Integrations.GG1MapChooser
         public void SetExtendInVote(bool enabled)
         {
             _extendInVote = enabled;
-            _gg1.SetOption("VoteSettings", "ExtendMapInVote", enabled);
+            _gg1.SetExtendInVote(enabled);
         }
 
         public void SetRoundVote(bool enabled)
@@ -35,8 +34,8 @@ namespace GameModeManager.Integrations.GG1MapChooser
             if (_roundVote == null && !RandomModeDue() && _roundVoteConfigured == null)
                 return;
 
-            _roundVoteConfigured ??= _gg1.GetOption("WinDrawSettings", "VoteDependsOnRoundWins");
-            _gg1.SetOption("WinDrawSettings", "VoteDependsOnRoundWins", _roundVote != false && _roundVoteConfigured != false && !RandomModeDue());
+            _roundVoteConfigured ??= _gg1.RoundWinVote();
+            _gg1.SetRoundWinVote(_roundVote != false && _roundVoteConfigured != false && !RandomModeDue());
         }
 
         // Changes to a map of the active pool
@@ -74,7 +73,7 @@ namespace GameModeManager.Integrations.GG1MapChooser
 
         public void HideVotePanels(CCSPlayerController player)
         {
-            _gg1.HideVotePanels(player);
+            _votePanels.HideVotePanels(player);
         }
 
         public bool? MapChanging()

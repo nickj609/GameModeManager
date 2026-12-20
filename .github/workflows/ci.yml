@@ -1,7 +1,8 @@
 name: Tests
 
-# Builds on Windows and Linux (most servers run Linux, and the csproj copies the release layout with cp there) and runs
-# tests/GameModeManager.Tests, then checks the translations against English. Releases are built by release.yml.
+# Builds on Windows and Linux (most servers run Linux, and the csproj copies the release layout with cp there), runs
+# tests/GameModeManager.Tests and checks the members GameModeManager binds to in other plugins (tools/IntegrationCheck),
+# then checks the translations against English. Releases are built by release.yml.
 
 permissions: {}
 
@@ -57,6 +58,11 @@ jobs:
 
       - name: Test
         run: dotnet test GameModeManager.sln -c Release --no-build
+
+      # Every member GameModeManager binds to in the bundled plugins and in CounterStrikeSharp, looked up in their DLLs
+      # (tools/IntegrationCheck): an update that renames or changes one fails here instead of on a server
+      - name: Check integrations
+        run: .github/scripts/check-integrations.ps1
 
   translations:
     name: Translations

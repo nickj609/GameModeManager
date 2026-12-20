@@ -1,6 +1,5 @@
 // Included libraries
 using MenuManager;
-using System.Reflection;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using Microsoft.Extensions.Logging;
@@ -108,8 +107,8 @@ namespace GameModeManager.Integrations.SimpleAdmin
 
         private void ReopenRotation(CCSPlayerController player, string change)
         {
-            Call("LogCommand", p => p.Length == 2 && p[1].ParameterType == typeof(string), player, $"rotation {change}");
-            Call("OpenMenu", p => p.Length == 2, InLanguage(RotationMenu)(player), player);
+            LogCommand(player, $"rotation {change}");
+            OpenMenu(InLanguage(RotationMenu)(player), player);
         }
     }
 }

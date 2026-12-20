@@ -1,6 +1,6 @@
 // Included libraries
 using MenuManager;
-using System.Reflection;
+using System.Runtime.CompilerServices;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using Microsoft.Extensions.Logging;
@@ -12,8 +12,9 @@ namespace GameModeManager.Integrations.SimpleAdmin
 {
     // Define class
     // Optional: when CS2-SimpleAdmin is installed, its main menu gets a "Manage game" section with Maps, Modes, Settings,
-    // Warmup and Rotation. Uses SimpleAdmin's public API (capability simpleadmin:api), found at run time, and its own menus, so
-    // Back works and they match its panel. Without SimpleAdmin nothing here runs, and the chat commands work the same.
+    // Warmup and Rotation. Uses SimpleAdmin's public API (capability simpleadmin:api) through SimpleAdminLink, which checks
+    // each member it needs once, and its own menus, so Back works and they match its panel. Without SimpleAdmin, or when an
+    // update changed a member the section needs (logged once), nothing here runs, and the chat commands work the same.
     // The actions are the same methods those menus call, so only the display is separate.
     public partial class AdminPanel : IPluginDependency<Plugin, Config>
     {
@@ -54,10 +55,11 @@ namespace GameModeManager.Integrations.SimpleAdmin
         // PMM_SimpleAdmin draws what comes after this on the right of the row, as a hint: a dot between thin spaces (U+2009),
         // like its own. CS2-SimpleAdmin's plain menus show it as "Name · value".
         private const string HintSeparator = " · ";
+        private PluginBinding? _members;
         private object? _api;
         public bool Active => _api != null;
-        private Type? _apiType;
         private Action? _readyHandler;
+        private readonly ConditionalWeakTable<object, string> _titles = new(); // Each page's title, for PMM_SimpleAdmin's arrows
         private const string Category = "gamemodemanager";
         private const string SectionPermission = "@css/generic"; // Each row has its own, so an admin with only one still gets in
         private const string ModePermission = "@css/changemap"; // Same flags as the commands behind these menus
@@ -83,16 +85,20 @@ namespace GameModeManager.Integrations.SimpleAdmin
             if (!_config.AdminPanel.Enabled)
                 return;
 
+            // Checked now, so a changed member is logged at load: PMM_SimpleAdmin's for the arrows too
+            _members = SimpleAdminLink.Members();
+            SimpleAdminArrows.Members();
+            if (_members == null || !_members.On(SimpleAdminMembers.Section))
+                return;
+
             try
             {
-                _apiType = AppDomain.CurrentDomain.GetAssemblies().LastOrDefault(a => a.GetName().Name == "CS2-SimpleAdminApi")?.GetType("CS2_SimpleAdminApi.ICS2_SimpleAdminApi");
-                var capability = _apiType?.GetField("PluginCapability", BindingFlags.Public | BindingFlags.Static)?.GetValue(null);
-                _api = capability?.GetType().GetMethod("Get", Type.EmptyTypes)?.Invoke(capability, null);
+                _api = SimpleAdminLink.Api(_members);
                 if (_api == null)
                     return;
 
                 _readyHandler = () => Server.NextFrame(Register);
-                _apiType!.GetEvent("OnSimpleAdminReady")?.AddEventHandler(_api, _readyHandler);
+                _members.Event(SimpleAdminMembers.Ready).AddEventHandler(_api, _readyHandler);
                 Register();
 
                 // Questions about a setting changed in this panel (restart now? turn on sv_cheats?) are asked here too
@@ -116,7 +122,7 @@ namespace GameModeManager.Integrations.SimpleAdmin
             try
             {
                 if (_readyHandler != null)
-                    _apiType!.GetEvent("OnSimpleAdminReady")?.RemoveEventHandler(_api, _readyHandler);
+                    _members!.Event(SimpleAdminMembers.Ready).RemoveEventHandler(_api, _readyHandler);
                 Unregister();
             }
             catch
@@ -134,11 +140,11 @@ namespace GameModeManager.Integrations.SimpleAdmin
             Unregister();
 
             // Registering the section again starts it empty, so the rows always keep this order
-            Call("RegisterMenuCategory", p => p.Length == 4, Category, "admin.manage-game", SectionPermission, _iLocalizer);
+            Call(SimpleAdminMembers.RegisterCategory, Category, "admin.manage-game", SectionPermission, _iLocalizer);
             if (_config.Commands.Maps)
             {
                 AddEntry("maps", "admin.maps", ModePermission, MapsMenu);
-                Call("UnregisterMenu", p => p.Length == 2, "server", "changemap"); // SimpleAdmin's own list ignores the current mode
+                Call(SimpleAdminMembers.UnregisterMenu, "server", "changemap"); // SimpleAdmin's own list ignores the current mode
             }
             if (_config.Commands.Mode)
                 AddEntry("modes", "admin.modes", ModePermission, ModesMenu);
@@ -178,7 +184,7 @@ namespace GameModeManager.Integrations.SimpleAdmin
 
             try
             {
-                Call("OpenMenu", p => p.Length == 2, InLanguage(factory)(player), player);
+                OpenMenu(InLanguage(factory)(player), player);
                 return true;
             }
             catch (Exception ex)
@@ -191,46 +197,55 @@ namespace GameModeManager.Integrations.SimpleAdmin
         private void Unregister()
         {
             foreach (string id in _entries)
-                Call("UnregisterMenu", p => p.Length == 2, Category, id);
+                Call(SimpleAdminMembers.UnregisterMenu, Category, id);
             _entries.Clear();
         }
 
         // Func<player, MenuContext, object> bound to Factory.Invoke(player, object). The name's key goes through _iLocalizer.
         private void AddEntry(string id, string nameKey, string permission, Func<CCSPlayerController, object> factory)
         {
-            var register = Method("RegisterMenu", p => p.Length == 7);
-            var menuFactory = Delegate.CreateDelegate(register.GetParameters()[3].ParameterType, new Factory(InLanguage(factory)), typeof(Factory).GetMethod(nameof(Factory.Invoke))!);
-            register.Invoke(_api, new object?[] { Category, id, nameKey, menuFactory, permission, null, _iLocalizer });
+            Type factoryType = _members!.Method(SimpleAdminMembers.RegisterMenu).GetParameters()[3].ParameterType;
+            var menuFactory = Delegate.CreateDelegate(factoryType, new Factory(InLanguage(factory)), typeof(Factory).GetMethod(nameof(Factory.Invoke))!);
+            Call(SimpleAdminMembers.RegisterMenu, Category, id, nameKey, menuFactory, permission, null, _iLocalizer);
             _entries.Add(id);
         }
 
-        private MethodInfo Method(string name, Func<ParameterInfo[], bool> match)
+        // One of SimpleAdmin's API members, checked by SimpleAdminLink when the section was added
+        private object? Call(PluginMember member, params object?[] arguments)
         {
-            return _apiType!.GetMethods().FirstOrDefault(m => m.Name == name && match(m.GetParameters())) ?? throw new MissingMethodException(_apiType.Name, name);
-        }
-
-        private object? Call(string name, Func<ParameterInfo[], bool> match, params object?[] args)
-        {
-            return Method(name, match).Invoke(_api, args);
+            return _members!.Call(member, _api, arguments);
         }
 
         private object NewMenu(string title, CCSPlayerController player)
         {
-            return Call("CreateMenuWithBack", p => p.Length == 3 && p[0].ParameterType == typeof(string), title, Category, player)!;
+            object menu = Call(SimpleAdminMembers.CreateMenu, title, Category, player)!;
+            _titles.AddOrUpdate(menu, title);
+            return menu;
         }
 
         private void AddOption(object menu, string name, Action<CCSPlayerController> action, bool disabled = false)
         {
-            Call("AddMenuOption", p => p.Length == 5, menu, name, action, disabled, null);
+            Call(SimpleAdminMembers.AddOption, menu, name, action, disabled, null);
         }
 
         private void AddSubMenu(object menu, string name, Func<CCSPlayerController, object> factory, bool disabled = false)
         {
-            Call("AddSubMenu", p => p.Length == 5, menu, name, InLanguage(factory), disabled, null);
+            Call(SimpleAdminMembers.AddSubMenu, menu, name, InLanguage(factory), disabled, null);
 
-            // PMM_SimpleAdmin's panel shows its "›" from the start, instead of after the first click
-            if (!disabled)
-                SimpleAdminArrows.Learn(menu, name);
+            // PMM_SimpleAdmin's panel shows its "›" from the start, instead of after the first click. The page's title is the
+            // one GameModeManager gave it: SimpleAdmin's MenuBuilder shows it as it is.
+            if (!disabled && _titles.TryGetValue(menu, out string? title))
+                SimpleAdminArrows.Learn(title, name);
+        }
+
+        private void OpenMenu(object menu, CCSPlayerController player)
+        {
+            Call(SimpleAdminMembers.OpenMenu, menu, player);
+        }
+
+        private void LogCommand(CCSPlayerController player, string command)
+        {
+            Call(SimpleAdminMembers.LogCommand, player, command);
         }
 
         // These pages are built when they open, so each is built in the player's language. The section's name and its rows
@@ -249,7 +264,19 @@ namespace GameModeManager.Integrations.SimpleAdmin
         {
             MenuFactory.Api?.CloseMenu(player);
             action();
-            Call("LogCommand", p => p.Length == 2 && p[1].ParameterType == typeof(string), player, logged);
+            LogCommand(player, logged);
+        }
+
+        // For css_gmm_status
+        public string Status()
+        {
+            if (!_config.AdminPanel.Enabled)
+                return "turned off";
+            if (_members == null)
+                return "not added, CS2-SimpleAdmin isn't installed";
+            if (!_members.On(SimpleAdminMembers.Section))
+                return $"not added, CS2-SimpleAdmin {_members.Status()}";
+            return _api != null ? $"added, CS2-SimpleAdmin {_members.Version}" : "not added, CS2-SimpleAdmin's API isn't loaded";
         }
 
         // Define child class

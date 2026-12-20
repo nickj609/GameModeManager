@@ -24,11 +24,13 @@ namespace GameModeManager.Integrations.MatchZy
     {
         // Define class dependencies
         private StringLocalizer _localizer;
+        private GameRules _gameRules;
 
         // Define class constructor
-        public MatchZyMenus(StringLocalizer localizer)
+        public MatchZyMenus(StringLocalizer localizer, GameRules gameRules)
         {
             _localizer = localizer;
+            _gameRules = gameRules;
         }
 
         // Define class properties
@@ -60,10 +62,10 @@ namespace GameModeManager.Integrations.MatchZy
         }
 
         // The player's own match commands. Ready, pauses and timeouts belong to a team, so a spectator gets them greyed out.
-        private static List<Row> PlayerCommands(CCSPlayerController player)
+        private List<Row> PlayerCommands(CCSPlayerController player)
         {
             bool onTeam = player.Team is CsTeam.Terrorist or CsTeam.CounterTerrorist;
-            bool paused = MatchZyMatch.Paused;
+            bool paused = MatchZyMatch.Paused ?? _gameRules.MatchPaused;
             List<Row> rows = new();
             if (MatchZyMatch.ReadyUp)
             {

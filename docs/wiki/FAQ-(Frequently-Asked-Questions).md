@@ -339,7 +339,7 @@ To add game modes, update the JSON key pairs in the configuration file (`csgo/ad
 <summary>Something isn't working. What should I check first?</summary>
 <br>
 
-Run `css_gmm_status` in the server console (2.1.0 and later). It shows the plugins GameModeManager found, the current map list, the Workshop addon and the main settings. Anything in capitals, or a line saying a plugin no longer has something, is the place to start. Please include the output in bug reports.
+Run `css_gmm_status` in the server console (2.1.0 and later). It shows the plugins GameModeManager found, the current map list, the Workshop addon and the main settings. Anything in capitals, or a line saying something of a plugin's is missing and what's off, is the place to start. Please include the output in bug reports.
 
 </details>
 

@@ -59,7 +59,7 @@ namespace GameModeManager.Integrations.Store
                 Setting(config, "VipFlag") ?? "");
             _earning = ReadEarning(config);
             if (StoreLink.Api() is not { } api)
-                return (null, $"{Name}'s API can't be reached. Check that shared/StoreApi is installed.");
+                return (null, StoreLink.Problem() ?? $"{Name}'s API can't be reached. Check that shared/StoreApi is installed.");
             return PluginDatabase.FromConnectionString(StoreLink.Database(api)) is { } database ? (database, null) : (null, $"{Name} has no database yet. Set it in {file}.");
         }
 
@@ -180,7 +180,7 @@ namespace GameModeManager.Integrations.Store
 
         // Who may buy items marked "viponly": VIPs (by Store.VipFlag, or one of VIPCore's), and staff, who rank above them
         public static bool IsVip(CCSPlayerController player, string flag) =>
-            (flag.Length > 0 && AdminManager.PlayerHasPermissions(player, flag)) || IsStaff(new SteamID(player.SteamID), flag) || StoreLink.VipCoreVip(player);
+            (flag.Length > 0 && AdminManager.PlayerHasPermissions(player, flag)) || IsStaff(new SteamID(player.SteamID), flag) || VipCoreLink.IsVip(player);
 
         // Any of CounterStrikeSharp's admin flags besides the perks. Another plugin's own flag may be just a perk
         private static bool IsStaff(SteamID id, string vipFlag) =>

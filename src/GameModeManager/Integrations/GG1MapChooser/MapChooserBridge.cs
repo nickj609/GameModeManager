@@ -1,5 +1,4 @@
 // Included libraries
-using System.Reflection;
 using System.Text.Json.Nodes;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
@@ -12,20 +11,23 @@ namespace GameModeManager.Integrations.GG1MapChooser
     // Define class
     // GG1MapChooser integration. GameModeManager decides WHEN (mode, rotation, end of map); GG1 decides WHICH map
     // (votes, RTV, nominate) from the current mode's pool. GG1 itself is not changed: it's used through its map file,
-    // commands and API. Beyond those, GG1Internals reaches its internals, and MapPools handles its map files.
+    // commands and API. Beyond those, GG1Internals reaches its internals, PmmGG1Internals its vote panel bridge, and MapPools
+    // handles its map files.
     public partial class MapChooserBridge : IPluginDependency<Plugin, Config>
     {
         // Define class dependencies
         private GG1Internals _gg1;
+        private PmmGG1Internals _votePanels;
         private GameModeEvents _events;
         private PluginState _pluginState;
         private ILogger<MapChooserBridge> _logger;
         private Config _config = new Config();
 
         // Define class constructor
-        public MapChooserBridge(GG1Internals gg1, PluginState pluginState, GameModeEvents events, ILogger<MapChooserBridge> logger)
+        public MapChooserBridge(GG1Internals gg1, PmmGG1Internals votePanels, PluginState pluginState, GameModeEvents events, ILogger<MapChooserBridge> logger)
         {
             _gg1 = gg1;
+            _votePanels = votePanels;
             _events = events;
             _logger = logger;
             _pluginState = pluginState;
@@ -43,7 +45,10 @@ namespace GameModeManager.Integrations.GG1MapChooser
         private bool? _roundVote;
         private bool? _roundVoteConfigured;
         public bool Available => _gg1.Available;
-        public Assembly? MapChooserAssembly => _gg1.Assembly;
+        public PluginBinding? MapChooserMembers => _gg1.Members;
+        public string MapChooserStatus => _gg1.Status();
+        public string VotePanelStatus => _votePanels.Status();
+        public PluginBinding? VotePanelMembers => _votePanels.Members;
         public string ActiveMode => _activeMode;
         public int ActivePoolMaps => _activePool?.Count ?? 0;
 
@@ -68,7 +73,7 @@ namespace GameModeManager.Integrations.GG1MapChooser
                 SetRoundVote(roundVote);
 
             LoadPools();
-            _gg1.AddModeBadges(_modeEntries.Values);
+            _votePanels.AddModeBadges(_modeEntries.Values);
             Server.NextFrame(() => SetPool(_pluginState.Game.CurrentMode));
         }
 

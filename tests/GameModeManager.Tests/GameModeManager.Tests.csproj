@@ -15,6 +15,8 @@
     <!-- The plugin leaves out CounterStrikeSharp's runtime (the server provides it); the tests need it to load the plugin's types.
          Only code that doesn't call into the game can run here: no server, so no native calls. -->
     <PackageReference Include="CounterStrikeSharp.API" Version="1.0.378" />
+    <!-- Reads DLLs as metadata, as tools/IntegrationCheck does: the bundled plugins, and the plugin's own signatures -->
+    <PackageReference Include="System.Reflection.MetadataLoadContext" Version="10.0.0" />
   </ItemGroup>
 
   <ItemGroup>
