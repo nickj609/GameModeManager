@@ -134,7 +134,7 @@ namespace GameModeManager.Integrations.GG1MapChooser
         private IMenu MapList(CCSPlayerController player, IMenu back)
         {
             IMenu menu = MenuFactory.Api!.GetMenu(_localizer.Localize("nominate.maps"), p => back.Open(p));
-            foreach (IMap map in _pluginState.Game.CurrentMode.Maps.OrderBy(m => m.DisplayName, StringComparer.OrdinalIgnoreCase))
+            foreach (IMap map in _pluginState.Game.CurrentMode.MapSet.OrderBy(m => m.DisplayName, StringComparer.OrdinalIgnoreCase))
             {
                 bool current = _pluginState.Game.IsCurrentMap(map);
                 AddRow(menu, player, map.Name, map.DisplayName, current, p =>

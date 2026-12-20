@@ -86,7 +86,7 @@ namespace GameModeManager.Players
                 return;
             }
 
-            IMap? map = _pluginState.Game.CurrentMode.Maps.FirstOrDefault(m => m.Name.Equals(name, StringComparison.OrdinalIgnoreCase) || m.DisplayName.Equals(name, StringComparison.OrdinalIgnoreCase));
+            IMap? map = _pluginState.Game.CurrentMode.MapSet.FirstOrDefault(m => m.Name.Equals(name, StringComparison.OrdinalIgnoreCase) || m.DisplayName.Equals(name, StringComparison.OrdinalIgnoreCase));
             if (map != null)
                 _mapMenus.StartVote(player, map);
             else

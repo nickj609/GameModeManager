@@ -338,12 +338,12 @@ namespace GameModeManager.Rotation
 
         public IMap GetRandomMap(IMode mode)
         {
-            if (mode.Maps.Count == 0)
+            if (mode.MapSet.Count == 0)
             {
                 _logger.LogError($"Mode '{mode.Name}' has no maps; staying on the current map.");
                 return _pluginState.Game.CurrentMap;
             }
-            return mode.Maps.ElementAt(new Random().Next(0, mode.Maps.Count));
+            return mode.MapSet.ElementAt(new Random().Next(0, mode.MapSet.Count));
         }
     }
 }

@@ -108,7 +108,8 @@ namespace GameModeManager.Settings
         // Define class methods
         private void AddOnOff(string fileName, string name, bool enable)
         {
-            if (!_pluginState.Game.Settings.TryGetValue(name, out ISetting? setting))
+            // The class, not ISetting: other plugins can't change a setting's files, but GameModeManager fills them in here
+            if (_pluginState.Game.Settings.GetValueOrDefault(name) is not Setting setting)
             {
                 setting = new Setting(name);
                 _pluginState.Game.Settings.Add(name, setting);

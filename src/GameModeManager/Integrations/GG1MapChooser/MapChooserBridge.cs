@@ -145,7 +145,7 @@ namespace GameModeManager.Integrations.GG1MapChooser
         private void AddModeEntries(JsonObject pool, IMode current)
         {
             // A one-map mode's vote would have nothing else on it, and GG1's random pick could only land on the other mode
-            if (current.Maps.Count < 2)
+            if (current.MapSet.Count < 2)
                 return;
 
             // One not played recently when there is one. GG1 checks its player limits when the vote starts.

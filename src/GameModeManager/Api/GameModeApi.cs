@@ -50,13 +50,22 @@ namespace GameModeManager.Api
             public IMap CurrentMap => _pluginState.Game.CurrentMap;
             public IMode WarmupMode => _pluginState.Game.WarmupMode;
             public IMode CurrentMode => _pluginState.Game.CurrentMode;
-            public Dictionary<string, IMap> Maps => _pluginState.Game.Maps;
             public bool WarmupScheduled => _pluginState.Game.WarmupScheduled;
+
+            // Views of GameModeManager's own dictionaries: other plugins see every change but can't make one
+            public IReadOnlyDictionary<string, IMap> MapsByName => _pluginState.Game.Maps.AsReadOnly();
+            public IReadOnlyDictionary<string, IMode> ModesByName => _pluginState.Game.Modes.AsReadOnly();
+            public IReadOnlyDictionary<string, ISetting> SettingsByName => _pluginState.Game.Settings.AsReadOnly();
+            public IReadOnlyDictionary<string, IMapGroup> MapGroupsByName => _pluginState.Game.MapGroups.AsReadOnly();
+
+            // The obsolete members: the dictionaries themselves, until 3.0
+            public Dictionary<string, IMap> Maps => _pluginState.Game.Maps;
             public Dictionary<string, IMode> Modes => _pluginState.Game.Modes;
             public Dictionary<string, ISetting> Settings => _pluginState.Game.Settings;
             public Dictionary<string, IMapGroup> MapGroups => _pluginState.Game.MapGroups;
+
             public IReadOnlyList<IValueSetting> ValueSettings => _pluginState.Game.ValueSettings.Values.ToList();
-            public IReadOnlyList<IGameAction> Actions => _pluginState.Game.Actions;
+            public IReadOnlyList<IGameAction> Actions => _pluginState.Game.Actions.AsReadOnly();
             public string? NextMap => _mapChooser.NextMapName();
             public bool VoteInProgress => _voteService.InProgress || _mapChooser.VoteInProgress();
             public bool WarmupRunning => _pluginState.Game.WarmupRunning;

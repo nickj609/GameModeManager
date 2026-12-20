@@ -67,7 +67,7 @@ namespace GameModeManager.Maps
         {
             IMenu? listMenu = MenuFactory.Api?.GetMenu(_localizer.Localize("admin.change-map"), player => MainMenu.Open(player));
 
-            foreach (IMap _map in _pluginState.Game.CurrentMode.Maps)
+            foreach (IMap _map in _pluginState.Game.CurrentMode.MapSet)
             {
                 MenuActions.Add(listMenu, _map.DisplayName, (player, option) =>
                 {
@@ -78,7 +78,7 @@ namespace GameModeManager.Maps
 
             // GG1's next map: it changes at the end of the match
             IMenu? nextMenu = MenuFactory.Api?.GetMenu(_localizer.Localize("commands.menu-nextmap"), player => MainMenu.Open(player));
-            foreach (IMap _map in _pluginState.Game.CurrentMode.Maps)
+            foreach (IMap _map in _pluginState.Game.CurrentMode.MapSet)
             {
                 MenuActions.Add(nextMenu, _map.DisplayName, (player, option) =>
                 {
@@ -108,7 +108,7 @@ namespace GameModeManager.Maps
                     randomVote(player);
                 });
             }
-            foreach (IMap _map in _pluginState.Game.CurrentMode.Maps)
+            foreach (IMap _map in _pluginState.Game.CurrentMode.MapSet)
             {
                 MenuActions.Add(menu, _map.DisplayName, (player, option) =>
                 {
@@ -161,7 +161,7 @@ namespace GameModeManager.Maps
 
         private bool OnlyOneMap(Caller caller)
         {
-            if (_pluginState.Game.CurrentMode.Maps.Count >= 2)
+            if (_pluginState.Game.CurrentMode.MapSet.Count >= 2)
                 return false;
 
             PlayerFeedback.Send(caller, _localizer, "notify.map", MenuNotice.Warning, "admin.one-map");

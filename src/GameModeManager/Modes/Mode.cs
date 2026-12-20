@@ -14,6 +14,8 @@ namespace GameModeManager.Modes
         public HashSet<IMap> Maps { get; set; }
         public IMap? DefaultMap { get; set; }
         public HashSet<IMapGroup> MapGroups { get; set; }
+        public IReadOnlySet<IMap> MapSet => Maps.AsReadOnly();                 // Views of the sets that other plugins can't change
+        public IReadOnlySet<IMapGroup> MapGroupSet => MapGroups.AsReadOnly();
 
         // Define class constructors
         public Mode(string name, string configFile, HashSet<IMapGroup> mapGroups)
@@ -48,7 +50,7 @@ namespace GameModeManager.Modes
             return Name.Equals(other.Name, StringComparison.OrdinalIgnoreCase)
                 && Config.Equals(other.Config, StringComparison.OrdinalIgnoreCase)
                 && ((DefaultMap == null && other.DefaultMap == null) || (DefaultMap != null && DefaultMap.Equals(other.DefaultMap)))
-                && MapGroups.SetEquals(other.MapGroups);
+                && MapGroups.SetEquals(other.MapGroupSet);
         }
 
         // Every comparison as an object (IMode.Equals, HashSet, Dictionary, LINQ) uses the same rule
@@ -66,7 +68,7 @@ namespace GameModeManager.Modes
 
             foreach (IMapGroup mapGroup in mapGroups)
             {
-                foreach (IMap map in mapGroup.Maps)
+                foreach (IMap map in mapGroup.MapSet)
                     _maps.Add(map);
             }
             return _maps;

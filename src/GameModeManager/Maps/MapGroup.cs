@@ -11,6 +11,7 @@ namespace GameModeManager.Maps
         // Define class properties
         public string Name { get; set; }
         public HashSet<IMap> Maps { get; set; }
+        public IReadOnlySet<IMap> MapSet => Maps.AsReadOnly(); // A view of the set that other plugins can't change
 
         // Define class constructors
         public MapGroup(string _name)
@@ -35,7 +36,7 @@ namespace GameModeManager.Maps
         {
             if (other == null) return false;
             if (ReferenceEquals(this, other)) return true;
-            return Name.Equals(other.Name, StringComparison.OrdinalIgnoreCase) && Maps.SetEquals(other.Maps);
+            return Name.Equals(other.Name, StringComparison.OrdinalIgnoreCase) && Maps.SetEquals(other.MapSet);
         }
 
         // Every comparison as an object (IMapGroup.Equals, HashSet, Dictionary, LINQ) uses the same rule

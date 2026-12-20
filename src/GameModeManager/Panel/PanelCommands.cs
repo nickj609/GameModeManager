@@ -161,7 +161,7 @@ namespace GameModeManager.Panel
         // The admin menu's Random map: one of the current mode's other maps
         private PanelResult RandomMap(Caller caller)
         {
-            var maps = _pluginState.Game.CurrentMode.Maps.Where(m => !_pluginState.Game.IsCurrentMap(m)).ToList();
+            var maps = _pluginState.Game.CurrentMode.MapSet.Where(m => !_pluginState.Game.IsCurrentMap(m)).ToList();
             if (maps.Count == 0)
                 return PanelResult.Refused(Plain("admin.one-map"));
             _mapMenus.ChangeMap(caller, maps[Random.Shared.Next(maps.Count)]);

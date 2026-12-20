@@ -58,7 +58,7 @@ namespace GameModeManager.Integrations.GG1MapChooser
         // Starts GG1's vote for the next map (changes at the end of the map), unless one ran or is running
         public bool StartMapVote()
         {
-            if (VoteInProgress() || NextMapChosen() || (ModesOnly ? ActivePoolMaps < 2 : _pluginState.Game.CurrentMode.Maps.Count < 2))
+            if (VoteInProgress() || NextMapChosen() || (ModesOnly ? ActivePoolMaps < 2 : _pluginState.Game.CurrentMode.MapSet.Count < 2))
                 return false;
 
             _logger.LogInformation(ModesOnly ? "Starting GG1MapChooser end-of-map vote on modes" : "Starting GG1MapChooser end-of-map vote");

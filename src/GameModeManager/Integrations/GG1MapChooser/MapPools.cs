@@ -57,11 +57,11 @@ namespace GameModeManager.Integrations.GG1MapChooser
             var pools = new JsonObject();
             foreach (IMode mode in modes.OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase))
             {
-                if (mode.Maps.Count == 0)
+                if (mode.MapSet.Count == 0)
                     continue;
 
                 var pool = new JsonObject();
-                foreach (IMap map in mode.Maps.OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase))
+                foreach (IMap map in mode.MapSet.OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase))
                 {
                     if (pool.ContainsKey(map.Name))
                         continue;

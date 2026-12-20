@@ -202,7 +202,7 @@ namespace GameModeManager.Modes
         {
             // Maps that aren't from the workshop have the ID -1
             bool _isId = long.TryParse(name, out long _workshopId) && _workshopId > 0;
-            return mode.Maps.FirstOrDefault(map =>
+            return mode.MapSet.FirstOrDefault(map =>
                 map.Name.Equals(name, StringComparison.OrdinalIgnoreCase) ||
                 map.DisplayName.Equals(name, StringComparison.OrdinalIgnoreCase) ||
                 (_isId && map.WorkshopId == _workshopId));
