@@ -91,6 +91,14 @@ namespace GameModeManager
                 Logger.LogError(ex.Message);
             }
 
+            // What GameModeManager uses inside CounterStrikeSharp and other plugins, checked now: a member an update changed is
+            // logged once and turns off only what needs it (Common/PluginBinding.cs). GG1MapChooser's, its vote panel's and
+            // CS2-SimpleAdmin's are checked as they start below; a plugin loaded later, when it's first used.
+            CssInternals.Check(Logger);
+            StoreLink.Check();
+            VipCoreLink.Check();
+            MatchZyMatch.Check();
+
             // GG1MapChooser: write the mode pools and select the current mode's pool
             _mapChooser.Initialize();
 

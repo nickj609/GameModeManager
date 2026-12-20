@@ -1,5 +1,4 @@
 // Included libraries
-using System.Reflection;
 using System.Text.Json.Nodes;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;

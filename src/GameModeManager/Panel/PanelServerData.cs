@@ -1,5 +1,4 @@
 // Included libraries
-using System.Reflection;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Admin;
@@ -126,13 +125,13 @@ namespace GameModeManager.Panel
             return (columns, rows);
         }
 
-        // AdminManager keeps its lists private; css_admins_list prints them. Read the same dictionaries, and say so when a
-        // CounterStrikeSharp update renames them (the list is then empty, nothing else breaks).
+        // AdminManager keeps its lists private; css_admins_list prints them. Read the same dictionaries (CssInternals). When a
+        // CounterStrikeSharp update changed them, the admins who are online come from its public API instead.
         private static (List<PanelDataColumn>, List<Dictionary<string, string?>>?) Admins()
         {
             var columns = new List<PanelDataColumn> { new("name", "Admin"), new("steamid", "SteamID", "steamid"), new("groups", "Groups"), new("flags", "Flags"), new("immunity", "Immunity", "number") };
             var rows = new List<Dictionary<string, string?>>();
-            if (Field("Admins") is System.Collections.IDictionary admins)
+            if (CssInternals.Admins() is { } admins)
             {
                 foreach (System.Collections.DictionaryEntry entry in admins)
                 {
@@ -150,6 +149,22 @@ namespace GameModeManager.Panel
                     });
                 }
             }
+            else
+            {
+                foreach (CCSPlayerController player in Utilities.GetPlayers().Where(p => p.IsValid && !p.IsBot && p.AuthorizedSteamID != null))
+                {
+                    if (AdminManager.GetPlayerAdminData(player) is not { } data)
+                        continue;
+                    rows.Add(new()
+                    {
+                        ["name"] = player.PlayerName,
+                        ["steamid"] = player.AuthorizedSteamID!.SteamId64.ToString(),
+                        ["groups"] = string.Join(' ', data.Groups.OrderBy(g => g)),
+                        ["flags"] = string.Join(' ', data.GetAllFlags().OrderBy(f => f)),
+                        ["immunity"] = data.Immunity.ToString()
+                    });
+                }
+            }
             return (columns, rows.OrderByDescending(r => int.TryParse(r["immunity"], out int i) ? i : 0).ThenBy(r => r["steamid"]).ToList());
         }
 
@@ -157,7 +172,7 @@ namespace GameModeManager.Panel
         {
             var columns = new List<PanelDataColumn> { new("group", "Group"), new("immunity", "Immunity", "number"), new("flags", "Flags") };
             var rows = new List<Dictionary<string, string?>>();
-            if (Field("Groups") is System.Collections.IDictionary groups)
+            if (CssInternals.Groups() is { } groups)
             {
                 foreach (System.Collections.DictionaryEntry entry in groups)
                 {
@@ -173,8 +188,5 @@ namespace GameModeManager.Panel
             }
             return (columns, rows.OrderByDescending(r => int.TryParse(r["immunity"], out int i) ? i : 0).ToList());
         }
-
-        private static object? Field(string name) =>
-            typeof(AdminManager).GetField(name, BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null);
     }
 }

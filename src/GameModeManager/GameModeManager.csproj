@@ -42,6 +42,12 @@
     <ProjectReference Include="..\GameModeManager.Shared\GameModeManager.Shared.csproj">
       <Private>false</Private>
     </ProjectReference>
+    <!-- GG1MapChooser's API (capability ggmc:api), the copy the release zip bundles. Not copied: at runtime it comes from
+         shared/ggmcAPI/ (installed with GG1MapChooser). Only Integrations/GG1MapChooser/GG1Api.cs names its types. -->
+    <Reference Include="ggmcAPI">
+      <HintPath>$(BundleDir)csgo\addons\counterstrikesharp\shared\ggmcAPI\ggmcAPI.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
   </ItemGroup>
   <!-- Release layout: bin\<Configuration>\net10.0\Public\ mirrors game/csgo -->
   <Target Name="PublicBuild" AfterTargets="AfterBuild">

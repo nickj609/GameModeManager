@@ -118,10 +118,10 @@ namespace GameModeManager.Panel
                     Practice = MatchZyMatch.Practice,
                     Veto = MatchZyMatch.Veto,
                     ReadyUp = MatchZyMatch.ReadyUp,
-                    Paused = MatchZyMatch.Paused,
-                    KnifeRound = MatchZyMatch.KnifeRound,
-                    Playout = MatchZyMatch.Playout,
-                    Whitelist = MatchZyMatch.Whitelist
+                    Paused = MatchZyMatch.Paused ?? _gameRules.MatchPaused,
+                    KnifeRound = MatchZyMatch.KnifeRound ?? false,
+                    Playout = MatchZyMatch.Playout ?? false,
+                    Whitelist = MatchZyMatch.Whitelist ?? false
                 } : null,
                 Console = new PanelConsoleInfo { Available = consoleProblem == null, Reason = consoleProblem },
                 Integrations = Integrations(),
@@ -220,14 +220,16 @@ namespace GameModeManager.Panel
         private List<PanelIntegration> Integrations()
         {
             PanelIntegration Item(string name, bool found, string detail = "") => new() { Name = name, Found = found, Detail = detail };
+            // What a plugin update turned off (see Common/PluginBinding.cs), else nothing
+            static string Off(PluginBinding? members) => members is { Complete: false } ? members.Status() : "";
             return new List<PanelIntegration>
             {
                 Item("PanoramaMenuManager", MenuFactory.Api != null, MenuFactory.Api != null ? "" : "menus are off"),
-                Item("GG1MapChooser", _mapChooser.Available, _mapChooser.MapChooserAssembly?.GetName().Version?.ToString() ?? "no map votes"),
-                Item("PMM_GG1MapChooser", Loaded("PMM_GG1MapChooser")),
-                Item("CS2-SimpleAdmin", _adminPanel.Active, _adminPanel.Active ? "Game Modes section added" : ""),
-                Item("PMM_SimpleAdmin", Loaded("PMM_SimpleAdmin")),
-                Item("MatchZy", MatchZyMatch.Loaded),
+                Item("GG1MapChooser", _mapChooser.Available, _mapChooser.MapChooserMembers?.Status() ?? "no map votes"),
+                Item("PMM_GG1MapChooser", Loaded("PMM_GG1MapChooser"), Off(_mapChooser.VotePanelMembers)),
+                Item("CS2-SimpleAdmin", _adminPanel.Active, _adminPanel.Active ? "Game Modes section added" : Off(SimpleAdminLink.Members())),
+                Item("PMM_SimpleAdmin", Loaded("PMM_SimpleAdmin"), Off(SimpleAdminArrows.Members())),
+                Item("MatchZy", MatchZyMatch.Loaded, Off(MatchZyMatch.Members())),
                 Item("SharpTimer", SharpTimerPlugin.Loaded)
             };
         }

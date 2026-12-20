@@ -57,15 +57,6 @@ public class HelperTests
     public void MatchesPluginsByEitherName(string name, bool matches) =>
         Assert.Equal(matches, new LoadedPlugins.Info("MatchZy", "MatchZy_Plugin").Matches(name));
 
-    // css_gmm_status and CI check the members GameModeManager reaches in other plugins by reflection
-    [Fact]
-    public void FindsMissingReflectedMembers()
-    {
-        List<string> missing = ReflectedMembers.Missing(typeof(Map).Assembly, new[] { "Map", "DisplayName", "WorkshopId", "Build", "NoSuchMember" });
-        Assert.Equal(new[] { "NoSuchMember" }, missing);
-        Assert.Empty(ReflectedMembers.Missing(typeof(Map).Assembly, Array.Empty<string>()));
-    }
-
     // !changemode <mode> <map>: the map by its name, display name or workshop ID, never a partial match
     [Theory]
     [InlineData("de_dust2", "de_dust2")]

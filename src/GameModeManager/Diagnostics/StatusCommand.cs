@@ -1,5 +1,4 @@
 // Included libraries
-using System.Reflection;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using GameModeManager.Shared.Models;
@@ -63,14 +62,17 @@ namespace GameModeManager.Diagnostics
             return new List<string>
             {
                 $"GameModeManager {_version} on CounterStrikeSharp {CounterStrikeSharp.API.Api.GetVersionString()}",
+                $"CounterStrikeSharp's plugin and admin lists: {(CssInternals.Binding.Complete ? "found" : CssInternals.Binding.Status())}",
                 $"Mode: {_pluginState.Game.CurrentMode.Name} ({_pluginState.Game.Modes.Count} modes loaded), map: {_pluginState.Game.CurrentMap.Name}",
                 $"Map list: {_mapChooser.ActivePoolMaps} maps for {_mapChooser.ActiveMode}",
                 $"PanoramaMenuManager: {(MenuFactory.Api != null ? "found" : "MISSING, menus are off")}",
-                $"GG1MapChooser: {PluginStatus(_mapChooser.MapChooserAssembly, ReflectedMembers.GG1MapChooser, "MISSING, no map votes")}",
-                $"PMM_GG1MapChooser: {PluginStatus(FindAssembly("PMM_GG1MapChooser"), ReflectedMembers.PMM_GG1MapChooser, "MISSING, votes won't use panorama")}",
-                $"PMM_SimpleAdmin: {PluginStatus(FindAssembly("PMM_SimpleAdmin"), ReflectedMembers.PMM_SimpleAdmin, "not installed, the admin panel uses CS2-SimpleAdmin's menus")}, arrows set: {SimpleAdminArrows.Learned}",
+                $"GG1MapChooser: {_mapChooser.MapChooserStatus}",
+                $"PMM_GG1MapChooser: {_mapChooser.VotePanelStatus}",
+                $"PMM_SimpleAdmin: {SimpleAdminArrows.Status()}",
                 $"Workshop addon: {AddonStatus()}",
-                $"CS2-SimpleAdmin section: {(!_config.AdminPanel.Enabled ? "turned off" : _adminPanel.Active ? "added" : "not added, CS2-SimpleAdmin isn't installed")}",
+                $"CS2-SimpleAdmin section: {_adminPanel.Status()}",
+                $"MatchZy: {MatchZyMatch.Status()}",
+                $"cs2-store: {StoreLink.Status()}, VIPCore: {VipCoreLink.Status()}",
                 $"RTV and nominate: {OnOff(_config.MapChooser.Rtv)}, in this mode: {OnOff(_pluginState.Game.RtvInMode)}, modes in votes: {OnOff(_config.MapChooser.ModesInVotes)}, player votes: {OnOff(_config.Votes.Enabled)} ({_config.Votes.Style})",
                 $"Rotation: maps {OnOff(_pluginState.Game.RotationsEnabled)}, modes {OnOff(rotation.ModeRotation)} (every {rotation.ModeInterval}, {rotation.ModeVote}, skipped maps count: {OnOff(rotation.CountSkippedMaps)}), schedules {OnOff(rotation.ModeSchedules)}, when empty {OnOff(rotation.WhenServerEmpty)}",
                 $"Mode rotation now: {_pluginState.Game.MapRotations} map(s) counted, this map ends with a mode change: {(_mapChooser.ModeChangeDue() ? (_mapChooser.ModesOnly ? "yes, by vote" : "yes, random") : "no")}",
@@ -93,15 +95,6 @@ namespace GameModeManager.Diagnostics
             return text;
         }
 
-        private static string PluginStatus(Assembly? assembly, string[] members, string whenMissing)
-        {
-            if (assembly == null)
-                return whenMissing;
-
-            List<string> missing = ReflectedMembers.Missing(assembly, members);
-            return missing.Count == 0 ? $"found, version {assembly.GetName().Version}" : $"found, but it no longer has: {string.Join(", ", missing)}";
-        }
-
         private string AddonStatus()
         {
             string[] ids = _config.WorkshopAddon.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
@@ -114,11 +107,6 @@ namespace GameModeManager.Diagnostics
 
             var missing = ids.Except(list.StringValue.Split(',', StringSplitOptions.TrimEntries)).ToList();
             return missing.Count == 0 ? $"{string.Join(", ", ids)} listed" : $"{string.Join(", ", missing)} NOT in mm_extra_addons yet";
-        }
-
-        private static Assembly? FindAssembly(string name)
-        {
-            return AppDomain.CurrentDomain.GetAssemblies().LastOrDefault(assembly => assembly.GetName().Name == name);
         }
 
         private static string OnOff(bool on)

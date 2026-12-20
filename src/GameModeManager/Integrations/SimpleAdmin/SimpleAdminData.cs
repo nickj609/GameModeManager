@@ -1,5 +1,4 @@
 // Included libraries
-using System.Reflection;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 
@@ -88,7 +87,7 @@ namespace GameModeManager.Integrations.SimpleAdmin
             // A SQLite setup is refused by FromConfig; otherwise the API's connection string is the one SimpleAdmin really uses
             if (problem != null && problem.Contains("MySQL and MariaDB only"))
                 return (null, problem);
-            return PluginDatabase.FromConnectionString(ApiConnectionString()) is { } fromApi ? (fromApi, null) : (fromConfig, problem);
+            return PluginDatabase.FromConnectionString(SimpleAdminLink.ConnectionString()) is { } fromApi ? (fromApi, null) : (fromConfig, problem);
         }
 
         public override DataQuery? Query(string list, string filter, string search)
@@ -205,22 +204,6 @@ namespace GameModeManager.Integrations.SimpleAdmin
                 ("mutes", "unsilence") => $"css_unsilence {steamId}",
                 _ => null
             };
-        }
-
-        // SimpleAdmin's API through reflection, as AdminPanel finds it (no reference to CS2-SimpleAdminApi.dll)
-        private static string? ApiConnectionString()
-        {
-            try
-            {
-                Type? type = AppDomain.CurrentDomain.GetAssemblies().LastOrDefault(a => a.GetName().Name == "CS2-SimpleAdminApi")?.GetType("CS2_SimpleAdminApi.ICS2_SimpleAdminApi");
-                object? capability = type?.GetField("PluginCapability", BindingFlags.Public | BindingFlags.Static)?.GetValue(null);
-                object? api = capability?.GetType().GetMethod("Get", Type.EmptyTypes)?.Invoke(capability, null);
-                return api == null ? null : type!.GetMethod("GetConnectionString", Type.EmptyTypes)?.Invoke(api, null) as string;
-            }
-            catch (Exception)
-            {
-                return null;
-            }
         }
     }
 }

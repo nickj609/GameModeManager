@@ -156,14 +156,11 @@ namespace GameModeManager.Rotation
                     _mapChooser.ChangeToMap(map);
 
                     // GG1 does nothing if the name doesn't match one map in its list, which would leave players frozen
-                    new Timer(2.0f, () =>
+                    UnlessMapChanges(() =>
                     {
-                        if (_mapChooser.MapChanging() == false)
-                        {
-                            _logger.LogWarning("GG1MapChooser didn't change to {Map}: changing to it directly.", map.Name);
-                            RunMapCommand(map);
-                        }
-                    }, TimerFlags.STOP_ON_MAPCHANGE);
+                        _logger.LogWarning("GG1MapChooser didn't change to {Map}: changing to it directly.", map.Name);
+                        RunMapCommand(map);
+                    });
                 });
             else
                 ChangeMap(map, _config.Maps.Delay);
@@ -300,12 +297,10 @@ namespace GameModeManager.Rotation
 
             _mapChooser.ChangeToNextMap();
 
-            // GG1 does nothing when it has no map to give (all played recently, invalid mapcycle), or isn't installed
-            new Timer(2.0f, () =>
+            // GG1 does nothing when it has no map to give (all played recently, invalid mapcycle), or isn't installed, which
+            // would leave the server sitting on the win panel
+            UnlessMapChanges(() =>
             {
-                if (_mapChooser.Available && _mapChooser.MapChanging() != false)
-                    return;
-
                 // A modes-only pool means the mode is changing: a random one of the rotation's modes
                 List<IMode> modes = _mapChooser.RotationModes();
                 if (_mapChooser.ModesOnly && modes.Count > 0)
@@ -319,6 +314,21 @@ namespace GameModeManager.Rotation
                 IMap nextMap = GetRandomMap(_pluginState.Game.CurrentMode);
                 _logger.LogWarning("GG1MapChooser has no next map: changing to {Map}.", nextMap.Name);
                 RunMapCommand(nextMap);
+            });
+        }
+
+        // Runs fallback when GG1 was asked to change the map and didn't start. When its flag can't be read (an update changed
+        // it), waits out its five-second countdown instead of guessing: still on this map by then, it didn't change. The
+        // timers stop at a map change, so a change GG1 did make is never overridden.
+        private void UnlessMapChanges(Action fallback)
+        {
+            new Timer(2.0f, () =>
+            {
+                bool? changing = _mapChooser.Available ? _mapChooser.MapChanging() : false;
+                if (changing == false)
+                    fallback();
+                else if (changing == null)
+                    new Timer(8.0f, fallback, TimerFlags.STOP_ON_MAPCHANGE);
             }, TimerFlags.STOP_ON_MAPCHANGE);
         }
 
