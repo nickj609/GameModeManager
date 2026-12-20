@@ -23,7 +23,7 @@ namespace GameModeManager.Panel
         public static (Target? Target, string? Problem) Where(bool enabled)
         {
             if (!enabled)
-                return (null, "The console is turned off in GameModeManager's config (Panel.Console).");
+                return (null, "The console is off. To turn it on, set Panel.Console to true in GameModeManager.json, add -usercon to the server's launch options, set an rcon_password (in server.cfg), and restart the server.");
             string password = ConVar.Find("rcon_password")?.StringValue ?? "";
             if (password.Length == 0)
                 return (null, "RCON isn't set up on this server: start it with -usercon and set rcon_password.");

@@ -167,7 +167,7 @@ namespace GameModeManager
         public string Url { get; set; } = "wss://agent.example.com/agent"; // The panel's agent address (its Cloudflare Tunnel hostname)
         public string ServerName { get; set; } = "Production"; // Shown in the panel's log; the token decides which server this is
         public string SecretsFile { get; set; } = "panel-secrets.json"; // Next to this file: { "Token", "AccessClientId", "AccessClientSecret" }. Keep it out of git
-        public bool Console { get; set; } = true; // The panel's console (panel admins and @css/rcon admins), through this server's own RCON on 127.0.0.1 (needs -usercon and rcon_password)
+        public bool Console { get; set; } = false; // The panel's console (panel admins and @css/rcon admins), through this server's own RCON on 127.0.0.1. Off unless turned on here; also needs -usercon and rcon_password
         public string PublicAddress { get; set; } = ""; // ip:port players connect to (the panel's Connect button). Empty: net_public_adr or ip and hostport, when public
         public bool PluginData { get; set; } = true; // The panel's Moderation page: read CS2-SimpleAdmin's own database (bans, mutes, warnings), read only, with its own settings
         public bool DatabaseTls { get; set; } = false; // PluginData: only read the database over an encrypted connection. false: encrypted when the database offers it

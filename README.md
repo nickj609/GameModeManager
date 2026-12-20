@@ -126,7 +126,7 @@ The [GameModeManager Panel](https://github.com/nickj609/GameModeManager-WebPanel
 - **Moderation with CS2-SimpleAdmin:** bans, mutes, gags and warnings, the chat log, player history, and ban appeals and player reports.
 - **No open ports:** GameModeManager connects out to the panel, so it works on hosts that only give you game ports, and RCON never leaves the server.
 
-It's off until you turn it on: see [Panel Settings](https://github.com/nickj609/GameModeManager/wiki/Configuration#panel-settings) and the panel's [Installation](https://github.com/nickj609/GameModeManager-WebPanel/wiki/Installation) guide.
+It's off until you turn it on, and so is its console (`Panel.Console`, which also needs `-usercon` and an `rcon_password`): see [Panel Settings](https://github.com/nickj609/GameModeManager/wiki/Configuration#panel-settings) and the panel's [Installation](https://github.com/nickj609/GameModeManager-WebPanel/wiki/Installation) guide.
 
 ## Requirements
 You need these on your server already, on Windows or Linux:
