@@ -41,6 +41,9 @@ namespace GameModeManager.Panel
                 return "Type a command.";
             if (trimmed.Length > 512 || trimmed.Contains('\n') || trimmed.Contains('\r'))
                 return "One command, up to 512 characters.";
+            // The panel refuses them too. RCON ends a line at a NUL, so the log would show more than ran; a tab is a space
+            if (trimmed.Any(c => char.IsControl(c) && c != '\t'))
+                return "A command can't have control characters.";
             // Anywhere in the line, as ; runs several commands. This stops slips: the console is full control of the server
             if (trimmed.Split(new[] { ' ', ';', '"', '\t' }).Any(word => Blocked.Contains(word.ToLowerInvariant()))
                 || trimmed.Contains("rcon_password", StringComparison.OrdinalIgnoreCase) || trimmed.Contains("sv_password", StringComparison.OrdinalIgnoreCase))

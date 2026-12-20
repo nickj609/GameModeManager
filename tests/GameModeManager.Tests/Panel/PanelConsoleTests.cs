@@ -47,6 +47,18 @@ public class PanelConsoleTests
     [InlineData("status\r\nsv_password x")]
     public void RefusesMoreThanOneLine(string line) => Assert.Equal("One command, up to 512 characters.", PanelConsole.Refuse(line));
 
+    // RCON ends a line at a NUL, so the log would show more than ran; the other control characters go with it
+    [Theory]
+    [InlineData("status\0quit")]
+    [InlineData("say \u001b[31mhello")]
+    [InlineData("echo \u007f")]
+    [InlineData("echo a\u0085b")]
+    [InlineData("status\0")]
+    public void RefusesControlCharacters(string line) => Assert.Equal("A command can't have control characters.", PanelConsole.Refuse(line));
+
+    [Fact]
+    public void AllowsATabBetweenWords() => Assert.Null(PanelConsole.Refuse("say\thello"));
+
     [Fact]
     public void AllowsUpTo512Characters()
     {
