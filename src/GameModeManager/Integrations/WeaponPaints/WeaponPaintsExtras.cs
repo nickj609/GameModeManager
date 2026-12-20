@@ -82,6 +82,28 @@ namespace GameModeManager.Integrations.WeaponPaints
                             yield return new Item(kind, weapon, "", id, name, AfterBar(PluginDatabase.Text(entry, "name") ?? ""), PluginDatabase.Text(entry, "image") ?? "");
         }
 
+        // Each agent's picture by its model, as cs2-store names one ("agents/models/ctm_diver/ctm_diver_variantb.vmdl"), for the
+        // store's agent skins: from WeaponPaints' own list ("ctm_diver/ctm_diver_variantb"), kept until the file is replaced
+        private static (string Path, DateTime Written, Dictionary<string, string> Pictures)? _agentPictures;
+
+        public static string AgentPicture(string model)
+        {
+            string path = DataFile("agents", "en");
+            DateTime written = File.Exists(path) ? File.GetLastWriteTimeUtc(path) : DateTime.MinValue;
+            if (_agentPictures is not { } kept || kept.Path != path || kept.Written != written)
+            {
+                var pictures = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (JsonElement entry in Entries(path))
+                    if (PluginDatabase.Text(entry, "model") is { Length: > 0 } name && PluginDatabase.Text(entry, "image") is { Length: > 0 } image)
+                        pictures.TryAdd(name, image);
+                _agentPictures = kept = (path, written, pictures);
+            }
+            string key = model.Replace('\\', '/');
+            key = key.StartsWith("agents/models/", StringComparison.OrdinalIgnoreCase) ? key["agents/models/".Length..] : key;
+            key = key.EndsWith(".vmdl", StringComparison.OrdinalIgnoreCase) ? key[..^".vmdl".Length] : key;
+            return kept.Pictures.GetValueOrDefault(key) ?? "";
+        }
+
         private static List<JsonElement> Entries(string path)
         {
             if (!File.Exists(path))
