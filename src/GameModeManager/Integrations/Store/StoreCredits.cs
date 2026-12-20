@@ -35,6 +35,7 @@ namespace GameModeManager.Integrations.Store
         private PluginDatabase? _missions;
         private DateTime _readAt = DateTime.MinValue;
         private Plugin? _plugin;
+        private CounterStrikeSharp.API.Modules.Timers.Timer? _timer;
         private object? _watched;
         private int _paying;
         private string _problem = "";
@@ -55,7 +56,14 @@ namespace GameModeManager.Integrations.Store
         {
             _plugin = plugin;
             _stop = new CancellationTokenSource();
-            plugin.AddTimer(30, Tick, TimerFlags.REPEAT);
+            Watch();
+        }
+
+        // Define on map start behavior
+        // cs2-store may have been put on the server since
+        public void OnMapStart(string mapName)
+        {
+            Watch();
         }
 
         // Called from Plugin.Unload
@@ -69,6 +77,13 @@ namespace GameModeManager.Integrations.Store
         }
 
         // Define class methods
+        // Every 30 s, once cs2-store is on the server (in plugins/ or plugins/disabled, or loaded): without it there's nothing to do
+        private void Watch()
+        {
+            if (_timer == null && _plugin != null && PanelPlugins.Installed(StoreLink.Folder))
+                _timer = _plugin.AddTimer(30, Tick, TimerFlags.REPEAT);
+        }
+
         private void Tick()
         {
             try
