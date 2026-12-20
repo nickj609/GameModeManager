@@ -127,6 +127,7 @@ namespace GameModeManager.Panel
         public bool Available { get; set; }
         public string? Reason { get; set; }
         public string? Database { get; set; }                // WeaponPaints, K4-System: which database it is, so the panel sees which servers share it
+        public string? ServerKey { get; set; }               // CS2-SimpleAdmin: this server as its database names it ("ip:port"), matched with a ban's origin
         public List<PanelDataList> Lists { get; set; } = new();
     }
 

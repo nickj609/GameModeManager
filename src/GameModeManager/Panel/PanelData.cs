@@ -32,6 +32,10 @@ namespace GameModeManager.Panel
         public virtual string? ProbeTable => null;
         public virtual string Identity(string database) => database;
 
+        // This server as the plugin's database names it, where its rows say which server they came from (CS2-SimpleAdmin's
+        // bans): the panel matches the two. Null when the plugin has no such name or doesn't know it yet.
+        public virtual string? ServerKey => null;
+
         public sealed record Health(string Connection, string? Database, string? Problem);
         private volatile Health? _health;
         private int _checking;
@@ -164,6 +168,7 @@ namespace GameModeManager.Panel
                     item.Available = database != null;
                     item.Reason = problem;
                     item.Lists = database != null ? source.Lists : new();
+                    item.ServerKey = database != null ? source.ServerKey : null;
                     if (source.ProbeTable != null && database != null)
                     {
                         PluginDataSource.Health? health = source.Check(database, error => _logger.LogWarning("[Panel] {Plugin}'s database: {Error}", source.Name, error),

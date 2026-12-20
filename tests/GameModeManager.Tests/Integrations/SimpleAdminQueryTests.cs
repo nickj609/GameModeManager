@@ -29,6 +29,19 @@ public sealed class SimpleAdminQueryTests : IDisposable
         Assert.EndsWith("LIMIT @limit OFFSET @offset", query.Select);
     }
 
+    // A ban says which server issued it (sa_servers' address, what the panel matches with each server's ServerKey), and only
+    // that: sa_servers also holds each server's RCON password
+    [Fact]
+    public void BansSayWhichServerIssuedThem()
+    {
+        var simpleAdmin = new SimpleAdminData();
+        string bans = simpleAdmin.Query("bans", "all", "")!.Select;
+        Assert.Contains("(SELECT s.address FROM sa_servers s WHERE s.id = sa_bans.server_id) AS origin", bans);
+        Assert.DoesNotContain("rcon", bans, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("origin", simpleAdmin.Query("mutes", "all", "")!.Select);
+        Assert.DoesNotContain("origin", simpleAdmin.Query("warns", "all", "")!.Select);
+    }
+
     [Theory]
     [InlineData("bans", "sa_bans")]
     [InlineData("mutes", "sa_mutes")]

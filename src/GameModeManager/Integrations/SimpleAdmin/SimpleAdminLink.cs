@@ -35,5 +35,21 @@ namespace GameModeManager.Integrations.SimpleAdmin
                 return null;
             }
         }
+
+        // This server as CS2-SimpleAdmin's database names it ("ip:port" in sa_servers), or null: not known yet (it looks its
+        // address up after it loads) or not offered
+        public static string? ServerAddress()
+        {
+            try
+            {
+                if (Binder.For(SimpleAdminMembers.Origin) is not PluginBinding members || Api(members) is not object api)
+                    return null;
+                return members.Call(SimpleAdminMembers.ServerAddress, api) is string { Length: > 0 } address ? address : null;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
     }
 }

@@ -76,6 +76,9 @@ namespace GameModeManager.Integrations.SimpleAdmin
             ["warns"] = ("sa_warns", false)
         };
 
+        // This server as sa_servers names it: what a ban's origin is matched with
+        public override string? ServerKey => SimpleAdminLink.ServerAddress();
+
         // Define class methods
         public override (PluginDatabase? Database, string? Problem) Connect()
         {
@@ -111,13 +114,16 @@ namespace GameModeManager.Integrations.SimpleAdmin
             // Bans keep the player's IP: it's turned into their country here (the IP never leaves the server), so a banned
             // player who hasn't joined since the panel was set up still gets their flag
             string country = list == "bans" ? ", player_ip AS country" : "";
+            // And the server that issued each ban, as sa_servers names it ("ip:port", never its RCON password): the panel sends
+            // an appeal to that server's staff (ServerKey)
+            string origin = list == "bans" ? $", (SELECT s.address FROM sa_servers s WHERE s.id = {table.Table}.server_id) AS origin" : "";
             var columns = new List<PanelDataColumn> { new("name", "Player"), new("steamid", "SteamID", "steamid") };
             if (table.Type)
                 columns.Add(new("type", "Type"));
             columns.AddRange(new PanelDataColumn[] { new("reason", "Reason"), new("admin", "Admin"), new("created", "Issued", "time"), new("length", "Length"), new("status", "Status", "status") });
 
             return new DataQuery(columns,
-                $"SELECT player_name AS name, player_steamid AS steamid{type}{country}, reason, admin_name AS admin, created, duration AS length, status FROM {table.Table} WHERE {where} ORDER BY id DESC LIMIT @limit OFFSET @offset",
+                $"SELECT player_name AS name, player_steamid AS steamid{type}{country}{origin}, reason, admin_name AS admin, created, duration AS length, status FROM {table.Table} WHERE {where} ORDER BY id DESC LIMIT @limit OFFSET @offset",
                 $"SELECT COUNT(*) FROM {table.Table} WHERE {where}",
                 parameters,
                 (column, value) => column switch

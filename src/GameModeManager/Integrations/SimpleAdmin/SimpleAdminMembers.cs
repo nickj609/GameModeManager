@@ -28,14 +28,18 @@ namespace GameModeManager.Integrations.SimpleAdmin
         public static readonly PluginMember OpenMenu = PluginMember.Method(Api, "OpenMenu", "void", new[] { "object", Controller });
         public static readonly PluginMember LogCommand = PluginMember.Method(Api, "LogCommand", "void", new[] { Controller, "string" });
         public static readonly PluginMember ConnectionString = PluginMember.Method(Api, "GetConnectionString", "string", None);
+        public static readonly PluginMember ServerAddress = PluginMember.Method(Api, "GetServerAddress", "string", None);
 
         public static readonly PluginFeature Section = new("the Manage game section in CS2-SimpleAdmin's menu",
             Capability, Ready, RegisterCategory, RegisterMenu, UnregisterMenu, CreateMenu, AddOption, AddSubMenu, OpenMenu, LogCommand);
         public static readonly PluginFeature Database = new("reading CS2-SimpleAdmin's database settings from its API (its config file is read instead)",
             Capability, ConnectionString);
+        // Its address for this server is the one it keeps in sa_servers, which each ban points to: the panel matches the two
+        public static readonly PluginFeature Origin = new("telling the panel which server a ban came from (appeals go to that server's staff)",
+            Capability, ServerAddress);
 
         public static readonly PluginContract Contract = new("CS2-SimpleAdmin", "CS2-SimpleAdminApi", "shared/CS2-SimpleAdminApi/CS2-SimpleAdminApi.dll",
-            ContractSource.Server, Section, Database);
+            ContractSource.Server, Section, Database, Origin);
 
         // PMM_SimpleAdmin learns which rows open a page from clicks; GameModeManager tells it about its own, with its key
         private const string Panel = "PMM_SimpleAdmin.Plugin";
