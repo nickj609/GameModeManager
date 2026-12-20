@@ -59,6 +59,7 @@
   "timelimit.enabled-error": "La limite de temps est déjà {GREEN}Activée{DEFAULT}.",
   "timelimit.disabled-error": "La limite de temps est déjà {RED}Désactivée{DEFAULT}.",
   "timelimit.value-error": "Limite de temps invalide. Veuillez entrer un entier valide.",
+  "timelimit.no-limit-error": "Aucune limite de temps à activer : mp_timelimit vaut 0 ou son temps est écoulé. Indiquez la durée en secondes, par exemple !timelimit true 1200.",
   "timelimit.prefix": "{RED}[Limite de temps]{DEFAULT}",
   "vote.prefix": "{red}[Vote]{default}",
   "vote.started": "{green}{0}{default} a lancé un vote : {1}",

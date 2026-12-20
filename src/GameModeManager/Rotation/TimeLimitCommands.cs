@@ -72,34 +72,35 @@ namespace GameModeManager.Rotation
 
             if (enableRequested)
             {
-                int? specificTime = null; 
+                int? specificTime = null;
 
                 // Check if a specific time limit is provided as the second argument
                 if (command.ArgCount >= 3)
                 {
-                    if (int.TryParse(command.ArgByIndex(2), out int seconds) && seconds >= 0)
+                    if (TryParseSeconds(command.ArgByIndex(2), out int seconds))
                     {
                         specificTime = seconds;
                     }
                     else
                     {
                         PlayerFeedback.Reply(command, player, _timeLimitLocalizer, "notify.timelimit", MenuNotice.Warning, "timelimit.value-error");
-                        return; 
+                        return;
                     }
                 }
 
+                // Without seconds it counts down mp_timelimit's time left, so there has to be some
+                bool enabled = specificTime.HasValue ? _timeLimitManager.EnableTimeLimit(specificTime.Value) : _timeLimitManager.EnableTimeLimit();
+                if (!enabled)
+                {
+                    PlayerFeedback.Reply(command, player, _timeLimitLocalizer, "notify.timelimit", MenuNotice.Warning, "timelimit.no-limit-error");
+                    return;
+                }
+
+                PlayerFeedback.Reply(command, player, _timeLimitLocalizer, "notify.timelimit", MenuNotice.Success, "timelimit.enabled");
                 if (specificTime.HasValue)
-                {
-                    _timeLimitManager.EnableTimeLimit(specificTime.Value); 
-                    PlayerFeedback.Reply(command, player, _timeLimitLocalizer, "notify.timelimit", MenuNotice.Success, "timelimit.enabled");
                     _logger.LogInformation("Time limit enabled by {Executor} with duration: {Seconds} seconds.", executor, specificTime.Value);
-                }
                 else
-                {
-                    _timeLimitManager.EnableTimeLimit(); 
-                    PlayerFeedback.Reply(command, player, _timeLimitLocalizer, "notify.timelimit", MenuNotice.Success, "timelimit.enabled");
                     _logger.LogInformation("Time limit enabled by {Executor} using default duration.", executor);
-                }
             }
             else 
             {
@@ -108,5 +109,8 @@ namespace GameModeManager.Rotation
                 _logger.LogInformation("Time limit disabled by {Executor}.", executor);
             }
         }
+
+        // A time limit in whole seconds, above 0: like mp_timelimit 0, a time limit of 0 is no limit, so there'd be nothing to enable
+        internal static bool TryParseSeconds(string text, out int seconds) => int.TryParse(text, out seconds) && seconds > 0;
     }
 }

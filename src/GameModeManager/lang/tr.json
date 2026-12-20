@@ -59,6 +59,7 @@
   "timelimit.enabled-error": "Zaman sınırı zaten {GREEN}Etkinleştirildi{DEFAULT}.",
   "timelimit.disabled-error": "Zaman sınırı zaten {RED}Devre Dışı Bırakıldı{DEFAULT}.",
   "timelimit.value-error": "Geçersiz zaman sınırı. Lütfen geçerli bir tamsayı girin.",
+  "timelimit.no-limit-error": "Etkinleştirilecek zaman sınırı yok: mp_timelimit 0 ya da süresi doldu. Süreyi saniye olarak girin, örneğin !timelimit true 1200.",
   "timelimit.prefix": "{RED}[Zaman Sınırı]{DEFAULT}",
   "vote.prefix": "{red}[Oylama]{default}",
   "vote.started": "{green}{0}{default} bir oylama başlattı: {1}",

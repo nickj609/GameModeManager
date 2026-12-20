@@ -59,6 +59,7 @@
   "timelimit.enabled-error": "Laika limits jau ir {GREEN}Ieslēgts{DEFAULT}.",
   "timelimit.disabled-error": "Laika limits jau ir {RED}Izslēgts{DEFAULT}.",
   "timelimit.value-error": "Nederīgs laika limits. Lūdzu, ievadiet derīgu veselu skaitli.",
+  "timelimit.no-limit-error": "Nav laika limita, ko ieslēgt: mp_timelimit ir 0 vai tā laiks ir beidzies. Norādiet laiku sekundēs, piemēram, !timelimit true 1200.",
   "timelimit.prefix": "{RED}[Laika limits]{DEFAULT}",
   "vote.prefix": "{red}[Balsojums]{default}",
   "vote.started": "{green}{0}{default} sāka balsošanu: {1}",

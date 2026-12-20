@@ -59,6 +59,7 @@
   "timelimit.enabled-error": "时间限制已{GREEN}启用{DEFAULT}",
   "timelimit.disabled-error": "时间限制已{RED}禁用{DEFAULT}",
   "timelimit.value-error": "无效的时间参数，请输入有效的整数",
+  "timelimit.no-limit-error": "没有可启用的时间限制：mp_timelimit 为 0 或时间已用完。请以秒为单位指定时间，例如 !timelimit true 1200",
   "timelimit.prefix": "{RED}[时间限制]{DEFAULT}",
   "vote.prefix": "{red}[投票]{default}",
   "vote.started": "{green}{0}{default} 发起了投票：{1}",

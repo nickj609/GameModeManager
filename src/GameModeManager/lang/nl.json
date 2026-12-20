@@ -59,6 +59,7 @@
   "timelimit.enabled-error": "Tijdslimiet is al {GREEN}Ingeschakeld{DEFAULT}.",
   "timelimit.disabled-error": "Tijdslimiet is al {RED}Uitgeschakeld{DEFAULT}.",
   "timelimit.value-error": "Ongeldige tijdslimiet. Voer een geldig geheel getal in.",
+  "timelimit.no-limit-error": "Geen tijdslimiet om in te schakelen: mp_timelimit is 0 of de tijd is om. Geef de tijd in seconden op, bijvoorbeeld !timelimit true 1200.",
   "timelimit.prefix": "{RED}[Tijdslimiet]{DEFAULT}",
   "vote.prefix": "{red}[Stemming]{default}",
   "vote.started": "{green}{0}{default} heeft een stemming gestart: {1}",

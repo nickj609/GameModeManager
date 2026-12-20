@@ -59,6 +59,7 @@
   "timelimit.enabled-error": "Limit czasu jest już {GREEN}Włączony{DEFAULT}.",
   "timelimit.disabled-error": "Limit czasu jest już {RED}Wyłączony{DEFAULT}.",
   "timelimit.value-error": "Nieprawidłowy limit czasu. Proszę wprowadzić poprawną liczbę całkowitą.",
+  "timelimit.no-limit-error": "Brak limitu czasu do włączenia: mp_timelimit wynosi 0 lub jego czas już minął. Proszę podać czas w sekundach, np. !timelimit true 1200.",
   "timelimit.prefix": "{RED}[Limit czasu]{DEFAULT}",
   "vote.prefix": "{red}[Głosowanie]{default}",
   "vote.started": "{green}{0}{default} rozpoczyna głosowanie: {1}",

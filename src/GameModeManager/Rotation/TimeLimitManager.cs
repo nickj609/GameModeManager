@@ -160,7 +160,7 @@ namespace GameModeManager.Rotation
             decimal remaining = timeRemaining;
             if (remaining > 1)
             {
-                _logger.LogInformation($"Time limit extended: {remaining:0}s left.");
+                _logger.LogInformation("Time limit extended: {Remaining:0}s left.", remaining);
                 timer = _plugin?.AddTimer((float)remaining, OnTimeLimitReached);
                 return;
             }
@@ -170,42 +170,46 @@ namespace GameModeManager.Rotation
             DisableTimeLimit();
         }
 
-        public void EnableTimeLimit()
+        // From mp_timelimit's time left. False, with nothing started, when it's 0 or its time is up.
+        public bool EnableTimeLimit()
         {
             DisableTimeLimit();
 
             // Only enable if standard time isn't unlimited
             if (!StandardUnlimitedTime)
             {
-                decimal remaining = TimeRemaining(); 
+                decimal remaining = TimeRemaining();
 
-                if (remaining > 0) 
+                if (remaining > 0)
                 {
-                    _pluginState.TimeLimit.CustomLimit = false; 
+                    _pluginState.TimeLimit.CustomLimit = false;
                     _pluginState.TimeLimit.Enabled = true;
-                    
+
                     timer = _plugin?.AddTimer((float)remaining, OnTimeLimitReached);
-                    _logger.LogDebug($"Standard timer enabled. Remaining: {remaining}s");
-                } 
-                else 
+                    _logger.LogDebug("Standard timer enabled. Remaining: {Remaining}s", remaining);
+                    return true;
+                }
+                else
                 {
                     _logger.LogDebug("Standard time limit calculated as 0 or less, not starting timer.");
                 }
-            } 
-            else 
+            }
+            else
             {
                 _logger.LogDebug("Standard mp_timelimit is 0, timer not enabled.");
             }
+            return false;
         }
 
-        public void EnableTimeLimit(float customDurationSeconds)
+        // False, with nothing started, when the duration isn't above 0
+        public bool EnableTimeLimit(float customDurationSeconds)
         {
             DisableTimeLimit();
 
-             if (customDurationSeconds <= 0) 
+             if (customDurationSeconds <= 0)
              {
-                 _logger.LogWarning($"Attempted to enable custom time limit with non-positive duration: {customDurationSeconds}s. Aborting.");
-                 return;
+                 _logger.LogWarning("Attempted to enable custom time limit with non-positive duration: {Seconds}s. Aborting.", customDurationSeconds);
+                 return false;
              }
 
             _pluginState.TimeLimit.CustomLimit = true; 
@@ -218,9 +222,10 @@ namespace GameModeManager.Rotation
             timeLimitConVar?.SetValue(customDurationSeconds / 60f); 
             LoadCvar(); 
 
-            _logger.LogDebug($"Starting custom timer for {customDurationSeconds} seconds.");
+            _logger.LogDebug("Starting custom timer for {Seconds} seconds.", customDurationSeconds);
 
             timer = _plugin?.AddTimer(customDurationSeconds, OnTimeLimitReached);
+            return true;
         }
 
         // Define event handlers
