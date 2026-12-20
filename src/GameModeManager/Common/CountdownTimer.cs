@@ -2,6 +2,8 @@
 using CounterStrikeSharp.API.Core;
 using Timer = CounterStrikeSharp.API.Modules.Timers.Timer;
 using TimerFlags = CounterStrikeSharp.API.Modules.Timers.TimerFlags;
+using CssMenuManager = CounterStrikeSharp.API.Modules.Menu.MenuManager;
+using CenterHtmlMenuInstance = CounterStrikeSharp.API.Modules.Menu.CenterHtmlMenuInstance;
 
 // Declare namespace
 namespace GameModeManager.Common
@@ -34,7 +36,10 @@ namespace GameModeManager.Common
         {
             foreach (CCSPlayerController player in PlayerExtensions.ValidPlayers(false))
             {
-                CounterStrikeSharp.API.Modules.Menu.MenuManager.GetActiveMenus().Clear();
+                // A CounterStrikeSharp center menu redraws itself every tick over the alert, so this player's is closed. Chat and
+                // console menus don't cover it and stay open.
+                if (CssMenuManager.GetActiveMenu(player) is CenterHtmlMenuInstance)
+                    CssMenuManager.CloseActiveMenu(player);
                 player.PrintToCenterAlert(message(player, (int)interval));
             }
 
