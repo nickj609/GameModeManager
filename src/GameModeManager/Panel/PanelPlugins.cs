@@ -1,5 +1,6 @@
 // Included libraries
 using System.Reflection;
+using System.Collections.Concurrent;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Core.Plugin;
@@ -17,6 +18,12 @@ namespace GameModeManager.Panel
     {
         // Define class properties
         private static readonly FieldInfo? ManagerField = typeof(Application).GetField("_pluginManager", BindingFlags.Instance | BindingFlags.NonPublic);
+        private static readonly ConcurrentDictionary<string, string> FolderOf = new();   // A plugin file's folder, by its path
+        private static Listing? _listing;
+
+        // The folders in plugins/ and plugins/disabled with a <name>/<name>.dll, in the order they're read. They change only
+        // when files are copied in, so they're read again at most once a minute and at each map start, not for every status.
+        internal sealed record Listing(List<string> Plugins, List<string> Disabled, DateTime At);
 
         // Define class methods
         // On the game thread. Null when the plugin manager can't be read (a CounterStrikeSharp update renamed it).
@@ -40,39 +47,77 @@ namespace GameModeManager.Panel
                     Protected = Path.GetFileNameWithoutExtension(context.FilePath).Equals(selfAssembly, StringComparison.OrdinalIgnoreCase)
                 });
             }
-
-            // Folders in plugins/ with a <name>/<name>.dll that CounterStrikeSharp never loaded ("disabled" is CSS's own parking place)
-            string root = Path.Combine(PluginDatabase.CssRoot, "plugins");
-            if (Directory.Exists(root))
-            {
-                foreach (string directory in Directory.GetDirectories(root))
-                {
-                    string name = Path.GetFileName(directory);
-                    if (name.Equals("disabled", StringComparison.OrdinalIgnoreCase) || plugins.Any(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
-                        continue;
-                    if (File.Exists(Path.Combine(directory, name + ".dll")))
-                        plugins.Add(new PanelPlugin { Name = name, State = "notloaded" });
-                }
-
-                // plugins/disabled/<name>: kept from loading at start. The panel can load one for this run; moving it out of
-                // disabled (so it loads on every start) stays a file change for the owner.
-                string disabled = Path.Combine(root, "disabled");
-                if (Directory.Exists(disabled))
-                {
-                    foreach (string directory in Directory.GetDirectories(disabled))
-                    {
-                        string name = Path.GetFileName(directory);
-                        if (!plugins.Any(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) && File.Exists(Path.Combine(directory, name + ".dll")))
-                            plugins.Add(new PanelPlugin { Name = name, State = "disabled" });
-                    }
-                }
-            }
+            AddUnloaded(plugins, Folders());
             return plugins;
+        }
+
+        // Folders in plugins/ with a <name>/<name>.dll that CounterStrikeSharp never loaded ("disabled" is CSS's own parking place).
+        // plugins/disabled/<name>: kept from loading at start. The panel can load one for this run; moving it out of disabled
+        // (so it loads on every start) stays a file change for the owner.
+        internal static void AddUnloaded(List<PanelPlugin> plugins, Listing listing)
+        {
+            foreach (string name in listing.Plugins)
+            {
+                if (!plugins.Any(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+                    plugins.Add(new PanelPlugin { Name = name, State = "notloaded" });
+            }
+            foreach (string name in listing.Disabled)
+            {
+                if (!plugins.Any(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+                    plugins.Add(new PanelPlugin { Name = name, State = "disabled" });
+            }
         }
 
         // Whether the plugin in plugins/<folder> is loaded now
         public static bool Loaded(string folder) =>
             Contexts()?.Any(c => c.State == CounterStrikeSharp.API.Core.Plugin.PluginState.Loaded && Folder(c.FilePath).Equals(folder, StringComparison.OrdinalIgnoreCase)) == true;
+
+        // Whether that plugin is on this server: its folder in plugins/ or plugins/disabled (where mode cfgs load it from), or
+        // loaded from anywhere. Reads the folders again, for checks made once a map.
+        public static bool Installed(string folder)
+        {
+            Listing listing = _listing = Scan(Path.Combine(PluginDatabase.CssRoot, "plugins"));
+            return listing.Plugins.Concat(listing.Disabled).Contains(folder, StringComparer.OrdinalIgnoreCase) || Loaded(folder);
+        }
+
+        // At each map start: the next status reads the folders again
+        public static void Forget()
+        {
+            _listing = null;
+        }
+
+        private static Listing Folders()
+        {
+            if (_listing is not { } listing || DateTime.UtcNow - listing.At > TimeSpan.FromMinutes(1))
+                _listing = listing = Scan(Path.Combine(PluginDatabase.CssRoot, "plugins"));
+            return listing;
+        }
+
+        internal static Listing Scan(string root)
+        {
+            var plugins = new List<string>();
+            var disabled = new List<string>();
+            if (Directory.Exists(root))
+            {
+                foreach (string directory in Directory.GetDirectories(root))
+                {
+                    string name = Path.GetFileName(directory);
+                    if (!name.Equals("disabled", StringComparison.OrdinalIgnoreCase) && File.Exists(Path.Combine(directory, name + ".dll")))
+                        plugins.Add(name);
+                }
+                string parked = Path.Combine(root, "disabled");
+                if (Directory.Exists(parked))
+                {
+                    foreach (string directory in Directory.GetDirectories(parked))
+                    {
+                        string name = Path.GetFileName(directory);
+                        if (File.Exists(Path.Combine(directory, name + ".dll")))
+                            disabled.Add(name);
+                    }
+                }
+            }
+            return new Listing(plugins, disabled, DateTime.UtcNow);
+        }
 
         // On the game thread: css_plugins load <folder>, or unload / reload by its id (reload only takes an id or module name)
         public static PanelResult Run(string action, string folder, string selfAssembly)
@@ -123,6 +168,8 @@ namespace GameModeManager.Panel
             }
         }
 
-        private static string Folder(string filePath) => new FileInfo(filePath).Directory?.Name ?? Path.GetFileNameWithoutExtension(filePath);
+        // Remembered by path: Loaded is asked several times for every status
+        private static string Folder(string filePath) =>
+            FolderOf.GetOrAdd(filePath, path => new FileInfo(path).Directory?.Name ?? Path.GetFileNameWithoutExtension(path));
     }
 }
