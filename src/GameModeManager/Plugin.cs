@@ -37,11 +37,13 @@ namespace GameModeManager
         private readonly AdminPanel _adminPanel;
         private readonly PanelAgent _panelAgent;
         private readonly StoreCredits _storeCredits;
+        private readonly RotationManager _rotationManager;
         private readonly DependencyManager<Plugin, Config> _dependencyManager;
 
         // Define class constructor
-        public Plugin(DependencyManager<Plugin, Config> dependencyManager, VoteService voteService, GameModeApi gameModeApi, MenuFactory menuFactory, MapChooserBridge mapChooser, AdminPanel adminPanel, PanelAgent panelAgent, StoreCredits storeCredits)
+        public Plugin(DependencyManager<Plugin, Config> dependencyManager, VoteService voteService, GameModeApi gameModeApi, MenuFactory menuFactory, MapChooserBridge mapChooser, AdminPanel adminPanel, PanelAgent panelAgent, StoreCredits storeCredits, RotationManager rotationManager)
         {
+            _rotationManager = rotationManager;
             _mapChooser = mapChooser;
             _adminPanel = adminPanel;
             _panelAgent = panelAgent;
@@ -105,6 +107,8 @@ namespace GameModeManager
             // The web panel's link closes, so a reload doesn't leave an old one running
             _panelAgent.Stop();
             _storeCredits.Unload();
+            // Hibernation back on, if the empty server rotation turned it off
+            _rotationManager.Unload();
             base.Unload(hotReload);
         }
     }
