@@ -34,6 +34,7 @@ namespace GameModeManager.Panel
         private const double FrameBudgetMs = 1.0;
         private const double SlowMs = 2.0;   // A request taking longer on the game thread is logged, to find what to move off it
         private const double SlowStatusMs = 5.0;   // The same for a status, which reads much more: logged once a map
+        private const string MapChanging = "The map is changing: try again in a few seconds.";
         private Config _config = new();
 
         // Define class constructor
@@ -55,8 +56,9 @@ namespace GameModeManager.Panel
         private readonly PanelStatusOrder _statusOrder = new();
         private bool _slowStatusLogged;
 
-        // From a map's end until the next one's game rules are found, a status would read the old map's: none is built then
-        private bool _mapChanging;
+        // From a map's end until the next one's game rules are found, a status would read the old map's: none is built then,
+        // and no command that changes the game runs (Handle). Set on the game thread, read on the connection's task too
+        private volatile bool _mapChanging;
         private int _mapsEnded;
 
         // Load config
@@ -189,9 +191,16 @@ namespace GameModeManager.Panel
             return b[0] == 10 || (b[0] == 172 && b[1] is >= 16 and <= 31) || (b[0] == 192 && b[1] == 168) || (b[0] == 169 && b[1] == 254);
         }
 
-        // From the connection's task: into the queue, and one Drain on the game thread's next frame if none is scheduled
+        // From the connection's task: into the queue, and one Drain on the game thread's next frame if none is scheduled.
+        // While the map changes, a command that changes the game is refused here at once: no frame runs while the next map
+        // loads, so waiting for Handle would answer after the panel stopped waiting
         private void OnCommand(PanelCommand command)
         {
+            if (_mapChanging && command.ChangesTheGame())
+            {
+                Reply(command, PanelResult.Refused(MapChanging));
+                return;
+            }
             _waiting.Enqueue(command);
             if (Interlocked.Exchange(ref _draining, 1) == 0)
                 Server.NextFrame(Drain);
@@ -230,6 +239,14 @@ namespace GameModeManager.Panel
         // On the game thread
         private void Handle(PanelCommand command)
         {
+            // Not between maps (one queued just before the map ended, or drained in the 2 seconds after the next one starts):
+            // it would act on a map that isn't there yet, as the new mode's cfg undoing a setting or a kick missing someone
+            // who is reconnecting. Refused, so the panel says so and the admin can try again
+            if (_mapChanging && command.ChangesTheGame())
+            {
+                Reply(command, PanelResult.Refused(MapChanging));
+                return;
+            }
             if (command.Name == "console")
             {
                 RunConsole(command);

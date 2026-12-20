@@ -29,6 +29,9 @@ namespace GameModeManager.Panel
         public string AdminName { get; set; } = "";
 
         public string Arg(string key) => Args.TryGetValue(key, out string? value) ? value : "";
+
+        // All but the four that only read: refused while the map changes (PanelAgent). A method, so it isn't sent as JSON
+        public bool ChangesTheGame() => Name is not ("query" or "skins" or "store" or "whois");
     }
 
     public sealed class PanelResult
