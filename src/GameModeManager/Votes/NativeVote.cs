@@ -28,8 +28,6 @@ namespace GameModeManager.Votes
         private const int VoteOptionYes = 0;
         private const int VoteOptionNo = 1;
         private const int VoteCastRemoved = 5;
-        private const int UserMessageVoteStart = 346;
-        private const int UserMessageVoteFailed = 348;
         private const int ServerSlot = 99; // The panel's "Vote by: Server"
         private const int ChangeLevelVoteType = 1; // The change level vote: 0 shows the kick icon, -1 (no type) the CS logo
         private const string ChangeLevelToken = "#SFUI_vote_changelevel"; // Built into every client: "Change current level to {s:s1}?"
@@ -82,10 +80,12 @@ namespace GameModeManager.Votes
             Active = true;
             UpdateCounts(0, 0);
 
+            // The game's messages by name (UserMessageIds), with the IDs they had when this was written as the fallback
+            int voteStart = UserMessageIds.Find("CCSUsrMsg_VoteStart", 346);
             foreach (var player in voters)
             {
                 var filter = new RecipientFilter { player };
-                var message = UserMessage.FromId(UserMessageVoteStart);
+                var message = UserMessage.FromId(voteStart);
                 message.SetInt("team", -1);
                 message.SetInt("player_slot", caller != null && caller.IsValid ? caller.Slot : ServerSlot);
                 message.SetInt("vote_type", ChangeLevelVoteType);
@@ -126,7 +126,7 @@ namespace GameModeManager.Votes
             filter.AddAllPlayers();
             if (passed)
             {
-                var message = UserMessage.FromPartialName("VotePass");
+                var message = UserMessageIds.Create("CCSUsrMsg_VotePass", 347);
                 message.SetInt("team", -1);
                 message.SetInt("vote_type", ChangeLevelVoteType);
                 message.SetString("disp_str", "#SFUI_vote_passed");
@@ -135,7 +135,7 @@ namespace GameModeManager.Votes
             }
             else
             {
-                var message = UserMessage.FromId(UserMessageVoteFailed);
+                var message = UserMessageIds.Create("CCSUsrMsg_VoteFailed", 348);
                 message.SetInt("team", -1);
                 message.SetInt("reason", 0);
                 message.Send(filter);
