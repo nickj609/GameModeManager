@@ -34,16 +34,65 @@ public class LifecycleTests
         Assert.Equal(new[] { "sv_downloadurl", "mp_x", "css_plugins", "mp_free_armor" }, read.Names);
     }
 
-    // A cfg that isn't on disk is reported, so its part can't be put back by name: the top cfg (nothing known) or the game's
-    // gamemode cfg (run again instead)
+    // A cfg that isn't on disk is reported: the top cfg (nothing known), or the game's gamemode cfg, which is in its VPK on a
+    // server. That one still has its names, the stock list's, where it runs; it runs again as well (Restore)
     [Fact]
     public void WarmupCfgMissingFilesAreReported()
     {
-        WarmupSnapshot.CfgNames read = WarmupSnapshot.Read("warmup\\dm", path => path == "warmup/dm.cfg" ? "exec gamemode_deathmatch.cfg\nexec \"unload_plugins\"\nmp_x 1" : null);
+        WarmupSnapshot.CfgNames read = WarmupSnapshot.Read("warmup\\dm", path => path == "warmup/dm.cfg" ? "mp_buytime 9999\nexec gamemode_deathmatch.cfg\nexec \"unload_plugins\"\nmp_x 1" : null);
 
         Assert.Equal(new[] { "gamemode_deathmatch.cfg", "unload_plugins.cfg" }, read.Missing);
-        Assert.Equal(new[] { "mp_x" }, read.Names);
+        Assert.Equal(new[] { "mp_buytime" }.Concat(WarmupSnapshot.StockGameModeConVars.Where(name => name != "mp_buytime")).Append("mp_x"), read.Names);
         Assert.Equal(new[] { "missing.cfg" }, WarmupSnapshot.Read("missing.cfg", _ => null).Missing);
+        Assert.Empty(WarmupSnapshot.Read("gamemode_casual.cfg", _ => null).Names);   // As the warmup's own cfg: nothing known
+    }
+
+    // A loose gamemode cfg (a server's own) is read as it is
+    [Fact]
+    public void WarmupCfgReadsALooseGameModeCfg()
+    {
+        WarmupSnapshot.CfgNames read = WarmupSnapshot.Read("w.cfg", path => path == "w.cfg" ? "exec gamemode_casual" : path == "gamemode_casual.cfg" ? "mp_y 1" : null);
+
+        Assert.Equal(new[] { "mp_y" }, read.Names);
+        Assert.Empty(read.Missing);
+    }
+
+    // Valve's stock gamemode cfgs' ConVars, kept in one list: names only, each once, and what the deathmatch one sets for the
+    // whole map among them (its time limit, rounds and bots stayed after the warmup)
+    [Fact]
+    public void StockGameModeConVarsAreNames()
+    {
+        string[] names = WarmupSnapshot.StockGameModeConVars;
+        Assert.Equal(names.Length, names.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.All(names, name => Assert.Matches("^[a-z0-9_]+$", name));
+        Assert.Equal(names.Order(StringComparer.Ordinal), names);
+        foreach (string name in new[] { "mp_timelimit", "mp_maxrounds", "mp_roundtime", "bot_quota", "mp_teammates_are_enemies", "mp_respawn_on_death_t", "mp_ct_default_primary", "sv_infinite_ammo" })
+            Assert.Contains(name, names);
+        Assert.DoesNotContain("exec", names);
+    }
+
+    // The bundled deathmatch warmup runs Valve's gamemode_deathmatch.cfg, which isn't a loose file on a server: its ConVars
+    // are snapshotted all the same
+    [Fact]
+    public void DeathmatchWarmupCoversTheGamesDeathmatchCfg()
+    {
+        WarmupSnapshot.CfgNames read = ReadBundled("warmup/dm.cfg");
+
+        Assert.Contains("gamemode_deathmatch.cfg", read.Missing);
+        Assert.Contains("mp_timelimit", read.Names);
+        Assert.Contains("mp_maxrounds", read.Names);
+        Assert.Contains("mp_respawn_on_death_ct", read.Names);
+    }
+
+    // What ends the game's warmup as GameModeManager's ends: an unload ends it without restarting the match; a map or mode
+    // change leaves it to the map
+    [Fact]
+    public void GameWarmupEndsAsGameModeManagersDoes()
+    {
+        Assert.Equal("mp_restartgame 1; mp_warmup_end", WarmupManager.GameWarmupEnd(WarmupEnd.Finished));
+        Assert.Equal("mp_warmup_end", WarmupManager.GameWarmupEnd(WarmupEnd.Unload));
+        Assert.Null(WarmupManager.GameWarmupEnd(WarmupEnd.MapChange));
+        Assert.Null(WarmupManager.GameWarmupEnd(WarmupEnd.ModeChange));
     }
 
     // Every bundled warmup cfg reads, and sets the primary it gives (or clears): its end puts back the mode's, so the warmup's
@@ -133,6 +182,82 @@ public class LifecycleTests
                 Directory.Delete(folder, true);
         }
     }
+
+    // Map rotation, the warmup's MinPlayers and Ready, and the time limit survive the reload too
+    [Fact]
+    public void ReloadStateKeepsRotationWarmupAndTimeLimit()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "gmm-reload-" + Guid.NewGuid().ToString("N"));
+        string path = Path.Combine(folder, "reload-state.json");
+        try
+        {
+            new ReloadState
+            {
+                Map = "de_dust2", Mode = "Casual",
+                RotationsEnabled = new(false, true),
+                WarmupMinPlayers = new(4, 0),
+                WarmupReady = new(true, false),
+                WarmupReadyPercent = new(80, 100),
+                TimeLimit = new() { Enabled = true, Custom = true, Duration = 600, StartTime = 120.5f, Offset = 30, SavedTimeLimit = 20, WrittenTimeLimit = 10.5f }
+            }.Save(path, NullLogger.Instance);
+
+            ReloadState read = ReloadState.Read(path, NullLogger.Instance)!;
+            Assert.Equal(new ReloadState.Kept<bool>(false, true), read.RotationsEnabled);
+            Assert.Equal(new ReloadState.Kept<int>(4, 0), read.WarmupMinPlayers);
+            Assert.Equal(new ReloadState.Kept<bool>(true, false), read.WarmupReady);
+            Assert.Equal(new ReloadState.Kept<int>(80, 100), read.WarmupReadyPercent);
+            ReloadState.TimeLimitSave limit = read.TimeLimit!;
+            Assert.True(limit.Enabled && limit.Custom);
+            Assert.Equal((600f, 120.5f, 30f, 20f, 10.5f), (limit.Duration, limit.StartTime, limit.Offset, limit.SavedTimeLimit!.Value, limit.WrittenTimeLimit));
+        }
+        finally
+        {
+            if (Directory.Exists(folder))
+                Directory.Delete(folder, true);
+        }
+    }
+
+    // A file from before they were kept leaves them as the config has them
+    [Fact]
+    public void AnOlderReloadStateKeepsNothingMore()
+    {
+        string path = Path.Combine(Path.GetTempPath(), "gmm-reload-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            File.WriteAllText(path, """{ "Map": "de_dust2", "Mode": "Casual", "MapRotations": 2 }""");
+            ReloadState read = ReloadState.Read(path, NullLogger.Instance)!;
+            Assert.Equal(2, read.MapRotations);
+            Assert.Null(read.RotationsEnabled);
+            Assert.Null(read.WarmupMinPlayers);
+            Assert.Null(read.TimeLimit);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    // What was set this map stays, unless the reload brings a changed config, which wins (the usual way to apply one)
+    [Fact]
+    public void AKeptValueGivesWayToAChangedConfig()
+    {
+        var minPlayers = new ReloadState.Kept<int>(4, 0);
+        Assert.Equal(4, minPlayers.For(0));
+        Assert.Equal(2, minPlayers.For(2));
+        var rotation = new ReloadState.Kept<bool>(false, true);
+        Assert.False(rotation.For(true));
+        Assert.False(rotation.For(false));
+        Assert.True(new ReloadState.Kept<bool>(true, true).For(true));
+    }
+
+    // A custom time limit ends when it would have, on the map's own clock
+    [Theory]
+    [InlineData(100f, 600f, 400f, 300f)]   // 300 s in, 300 left
+    [InlineData(100f, 600f, 700f, 0f)]     // Ran out while unloaded
+    [InlineData(100f, 600f, 50f, 0f)]      // A clock behind its start: not this map's
+    [InlineData(100f, 600f, 100f, 600f)]
+    public void ATimeLimitCarriesOnWhereItWas(float start, float duration, float now, float left) =>
+        Assert.Equal(left, new ReloadState.TimeLimitSave { Enabled = true, Custom = true, StartTime = start, Duration = duration }.SecondsLeft(now));
 
     [Fact]
     public void ReloadStateFindsOnlyAModeThisServerHas()

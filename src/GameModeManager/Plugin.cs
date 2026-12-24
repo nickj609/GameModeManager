@@ -43,11 +43,13 @@ namespace GameModeManager
         private readonly PluginState _pluginState;
         private readonly WarmupManager _warmupManager;
         private readonly ServerManager _serverManager;
+        private readonly TimeLimitManager _timeLimitManager;
         private readonly DependencyManager<Plugin, Config> _dependencyManager;
 
         // Define class constructor
-        public Plugin(DependencyManager<Plugin, Config> dependencyManager, VoteService voteService, GameModeApi gameModeApi, MenuFactory menuFactory, MapChooserBridge mapChooser, AdminPanel adminPanel, PanelAgent panelAgent, StoreCredits storeCredits, RotationManager rotationManager, PluginState pluginState, WarmupManager warmupManager, ServerManager serverManager)
+        public Plugin(DependencyManager<Plugin, Config> dependencyManager, VoteService voteService, GameModeApi gameModeApi, MenuFactory menuFactory, MapChooserBridge mapChooser, AdminPanel adminPanel, PanelAgent panelAgent, StoreCredits storeCredits, RotationManager rotationManager, PluginState pluginState, WarmupManager warmupManager, ServerManager serverManager, TimeLimitManager timeLimitManager)
         {
+            _timeLimitManager = timeLimitManager;
             _pluginState = pluginState;
             _warmupManager = warmupManager;
             _serverManager = serverManager;
@@ -104,8 +106,9 @@ namespace GameModeManager
             }
         }
 
-        // The mode, the modes before it, the rotation count, RTV and the scheduled warmup, as the last load left them on this
-        // map. Without them (a first load mid-map, or another map since) the config's default mode stands until the next change.
+        // The mode, the modes before it, the rotation count, RTV, the scheduled warmup and its MinPlayers and Ready, map
+        // rotation on or off, and the time limit, as the last load left them on this map. Without them (a first load mid-map, or
+        // another map since) the config's default mode stands until the next change.
         private void ResumeMap(string map)
         {
             ReloadState? saved = ReloadState.Read(StateFile, Logger);
@@ -120,6 +123,15 @@ namespace GameModeManager
                 _pluginState.Game.RtvInMode = saved.RtvInMode;
                 if (saved.WarmupScheduled)
                     _warmupManager.ScheduleWarmup(saved.WarmupMode);
+                // Set by an admin, the panel or the mode's cfg, which doesn't run again: kept unless the config changed since
+                if (saved.RotationsEnabled is { } rotations)
+                    _pluginState.Game.RotationsEnabled = rotations.For(Config.Rotation.Enabled);
+                if (saved.WarmupMinPlayers is { } minPlayers)
+                    _pluginState.Game.WarmupMinPlayers = minPlayers.For(Config.Warmup.MinPlayers);
+                if (saved.WarmupReady is { } ready)
+                    _pluginState.Game.WarmupReady = ready.For(Config.Warmup.Ready);
+                if (saved.WarmupReadyPercent is { } readyPercent)
+                    _pluginState.Game.WarmupReadyPercent = readyPercent.For(Config.Warmup.ReadyPercent);
                 Logger.LogInformation("Loaded on {Map}: the mode is still {Mode}.", map, mode.Name);
             }
             else
@@ -135,10 +147,15 @@ namespace GameModeManager
             {
                 _pluginState.ResumingMap = false;
             }
+
+            // After the map start, which turns any time limit off
+            if (saved?.TimeLimit != null && mode != null)
+                _timeLimitManager.Resume(saved.TimeLimit);
         }
 
-        // What the next load on this map needs to carry on
-        private void SaveState()
+        // What the next load on this map needs to carry on. keepTimeLimit false: the unload ended GameModeManager's warmup, so the
+        // match starts, which ends a time limit as it always does (TimeLimitManager's match start)
+        private void SaveState(bool keepTimeLimit)
         {
             string map = RunningMap();
             if (map.Length == 0)
@@ -154,6 +171,11 @@ namespace GameModeManager
                 RtvInMode = _pluginState.Game.RtvInMode,
                 WarmupScheduled = _pluginState.Game.WarmupScheduled,
                 WarmupMode = _warmupManager.RandomWarmup ? "Random" : _pluginState.Game.WarmupMode.Name,
+                RotationsEnabled = new(_pluginState.Game.RotationsEnabled, Config.Rotation.Enabled),
+                WarmupMinPlayers = new(_pluginState.Game.WarmupMinPlayers, Config.Warmup.MinPlayers),
+                WarmupReady = new(_pluginState.Game.WarmupReady, Config.Warmup.Ready),
+                WarmupReadyPercent = new(_pluginState.Game.WarmupReadyPercent, Config.Warmup.ReadyPercent),
+                TimeLimit = keepTimeLimit ? _timeLimitManager.Save() : null,
             }.Save(StateFile, Logger);
         }
 
@@ -196,12 +218,14 @@ namespace GameModeManager
         {
             // Close a running vote (its panel / menus) before the plugin goes away
             _voteService.Cancel();
-            // A running warmup's settings go back, and the mode's plugins with them: the next load knows of no warmup to end
+            // A running warmup's settings go back, the mode's plugins with them, and the game's warmup ends: the next load knows
+            // of no warmup to end, and its timer would run on (held, with a ready-up)
+            bool warmupEnds = _pluginState.Game.WarmupRunning;
             _warmupManager.EndWarmup(WarmupEnd.Unload);
             // The unload stops the hold's timers: players held for a change that won't come now are let go
             _serverManager.Unload();
             // The mode and rotation, for the next load on this map
-            SaveState();
+            SaveState(keepTimeLimit: !warmupEnds);
             _adminPanel.Unload();
             // The web panel's link closes, so a reload doesn't leave an old one running
             _panelAgent.Stop();
