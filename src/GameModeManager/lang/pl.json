@@ -245,5 +245,6 @@
   "admin.one-map": "Ten tryb ma tylko jedną mapę.",
   "timelimit.invalid-bool-error": "Nieprawidłowa wartość: {0}. Użyj true lub false.",
   "store.vip-only": "{GREEN}{0}{DEFAULT} jest tylko dla VIP-ów. Kredyty zostały zwrócone.",
-  "store.mission-credits": "Ukończone misje: {GREEN}{0}{DEFAULT}. Zdobywasz {GREEN}{1}{DEFAULT} kredytów sklepu."
+  "store.mission-credits": "Ukończone misje: {GREEN}{0}{DEFAULT}. Zdobywasz {GREEN}{1}{DEFAULT} kredytów sklepu.",
+  "general.validation.map-changing": "Mapa jest już zmieniana."
 }

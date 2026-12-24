@@ -81,6 +81,12 @@ namespace GameModeManager.Integrations.GG1MapChooser
             return _gg1.MapChanging();
         }
 
+        // GG1's next map is a mode entry: its countdown ends in a mode change (MapChooserVote), not a map change
+        public bool NextIsMode()
+        {
+            return _gg1.NextMap() is string key && IsModeEntry(key);
+        }
+
         public bool VoteInProgress()
         {
             return _gg1.VoteInProgress();

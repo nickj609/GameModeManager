@@ -162,6 +162,13 @@ namespace GameModeManager.Modes
 
         private void ChangeMode(CCSPlayerController? player, List<string> args, Action<string, object[]> warn)
         {
+            // Refused while the map already changes, before anyone is told the mode changes
+            if (_serverManager.MapChanging)
+            {
+                warn("general.validation.map-changing", Array.Empty<object>());
+                return;
+            }
+
             var (_mode, _mapName) = FindMode(args);
             if (_mode == null)
             {

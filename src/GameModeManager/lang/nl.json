@@ -245,5 +245,6 @@
   "admin.one-map": "Deze modus heeft maar één map.",
   "timelimit.invalid-bool-error": "Ongeldige waarde: {0}. Gebruik true of false.",
   "store.vip-only": "{GREEN}{0}{DEFAULT} is alleen voor VIP's. Je hebt je credits terug.",
-  "store.mission-credits": "Missies voltooid: {GREEN}{0}{DEFAULT}. Je hebt {GREEN}{1}{DEFAULT} winkelcredits verdiend."
+  "store.mission-credits": "Missies voltooid: {GREEN}{0}{DEFAULT}. Je hebt {GREEN}{1}{DEFAULT} winkelcredits verdiend.",
+  "general.validation.map-changing": "De kaart wordt al gewisseld."
 }

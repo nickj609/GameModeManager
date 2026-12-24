@@ -10,7 +10,7 @@ namespace GameModeManager.Common
 {
     // Define class
     // A center message every second, "Map changing in 5...", then the action. The message is built for each player, so it's
-    // in their language.
+    // in their language. The plugin's timer, so an unload or reload stops it rather than leaving it to count down twice.
     public class CountdownTimer
     {
         // Define class dependencies
@@ -19,17 +19,17 @@ namespace GameModeManager.Common
         private Action? callback;
 
         // Define class constructor
-        public CountdownTimer(float totalTime, Action onFinish, Func<CCSPlayerController, int, string> message)
+        public CountdownTimer(BasePlugin plugin, float totalTime, Action onFinish, Func<CCSPlayerController, int, string> message)
         {
             interval = totalTime;
             callback = onFinish;
-            StartTimer(message);
+            StartTimer(plugin, message);
         }
 
         // Define class methods
-        private void StartTimer(Func<CCSPlayerController, int, string> message)
+        private void StartTimer(BasePlugin plugin, Func<CCSPlayerController, int, string> message)
         {
-            timer = new Timer(1.0f, () => DisplayCountdown(message), TimerFlags.REPEAT | TimerFlags.STOP_ON_MAPCHANGE);
+            timer = plugin.AddTimer(1.0f, () => DisplayCountdown(message), TimerFlags.REPEAT | TimerFlags.STOP_ON_MAPCHANGE);
         }
 
         private void DisplayCountdown(Func<CCSPlayerController, int, string> message)

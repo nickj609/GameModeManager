@@ -245,5 +245,6 @@
   "admin.one-map": "Ennek a módnak csak egy pályája van.",
   "timelimit.invalid-bool-error": "Érvénytelen érték: {0}. Használj true vagy false értéket.",
   "store.vip-only": "{GREEN}{0}{DEFAULT} csak VIP-eknek jár. A kreditjeidet visszakaptad.",
-  "store.mission-credits": "Teljesített küldetések: {GREEN}{0}{DEFAULT}. {GREEN}{1}{DEFAULT} bolti kreditet kaptál."
+  "store.mission-credits": "Teljesített küldetések: {GREEN}{0}{DEFAULT}. {GREEN}{1}{DEFAULT} bolti kreditet kaptál.",
+  "general.validation.map-changing": "A pálya már váltás alatt van."
 }

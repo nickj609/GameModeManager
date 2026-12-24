@@ -3,7 +3,6 @@ using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Cvars;
 using CounterStrikeSharp.API.Modules.Entities.Constants;
-using Timer = CounterStrikeSharp.API.Modules.Timers.Timer;
 
 // Declare namespace
 namespace GameModeManager.Common
@@ -12,6 +11,7 @@ namespace GameModeManager.Common
     public class GameRules : IPluginDependency<Plugin, Config>
     {
         // Define class properties
+        private Plugin? _plugin; // Its timers stop when it unloads
         CCSGameRules? _gameRules = null;
         private CCSGameRulesProxy? _proxy;
         private bool _endRoundFailed; // The game's round-end function failed once: not offered again until a reload
@@ -36,6 +36,7 @@ namespace GameModeManager.Common
         // Define on load behavior
         public void OnLoad(Plugin plugin)
         {
+            _plugin = plugin;
             SetGameRulesAsync();
             plugin.RegisterEventHandler<EventRoundStart>(OnRoundStart);
             plugin.RegisterEventHandler<EventRoundAnnounceWarmup>(OnAnnounceWarmup);
@@ -86,7 +87,7 @@ namespace GameModeManager.Common
         public void SetGameRulesAsync()
         {
             _gameRules = null;
-            new Timer(1.0F, () =>
+            _plugin?.AddTimer(1.0F, () =>
             {
                 SetGameRules();
             });
