@@ -56,10 +56,11 @@ namespace GameModeManager.Settings
             string _status = command.ArgByIndex(1);
             string _settingName = command.ArgByIndex(2);
 
-            // set <value setting> <value>: the value's label, like "5 minutes"
+            // set <value setting> <value>: the value's label, like "5 minutes". One hidden from the menus (a conflicting plugin is
+            // loaded, a required one isn't) isn't there for the command either.
             if (_status.Equals("set", StringComparison.OrdinalIgnoreCase))
             {
-                if (!_pluginState.Game.ValueSettings.TryGetValue(_settingName, out ValueSetting? _valueSetting))
+                if (!_pluginState.Game.ValueSettings.TryGetValue(_settingName, out ValueSetting? _valueSetting) || SettingMenus.Hidden(_valueSetting))
                 {
                     PlayerFeedback.Reply(command, player, _localizer, "notify.setting", MenuNotice.Warning, "setting.not-found", _settingName);
                     return;
@@ -79,7 +80,7 @@ namespace GameModeManager.Settings
                 return;
             }
 
-            if (!_pluginState.Game.Settings.TryGetValue(_settingName, out ISetting? _setting))
+            if (!_pluginState.Game.Settings.TryGetValue(_settingName, out ISetting? _setting) || SettingMenus.Hidden(_setting))
             {
                 PlayerFeedback.Reply(command, player, _localizer, "notify.setting", MenuNotice.Warning, "setting.not-found", _settingName);
                 return;

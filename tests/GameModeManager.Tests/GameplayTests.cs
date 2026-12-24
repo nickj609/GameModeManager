@@ -2,6 +2,9 @@ using System.Globalization;
 using CounterStrikeSharp.API.Core.Translations;
 using GameModeManager.Common;
 using GameModeManager.Rotation;
+using GameModeManager.Settings;
+using GameModeManager.Shared.Models;
+using GameModeManager.Tests.Support;
 
 namespace GameModeManager.Tests;
 
@@ -89,4 +92,46 @@ public class GameplayTests
 
     [Fact]
     public void NoTimesNoneDue() => Assert.Null(RotationManager.LatestDue(new[] { new ScheduleEntry { Time = "later" } }, DateTime.Now));
+
+    // A setting with a permission header is for those admins: out of player votes unless it says "vote: true", like an action
+    [Theory]
+    [InlineData(null, null, true)]
+    [InlineData("", null, true)]
+    [InlineData("@css/root", null, false)]
+    [InlineData("@css/root", true, true)]
+    [InlineData(null, false, false)]
+    [InlineData("@css/root", false, false)]
+    public void PermissionKeepsASettingOutOfVotes(string? permission, bool? vote, bool inVotes) => Assert.Equal(inVotes, SettingsManager.InVotes(permission, vote));
+
+    // A setting hidden from the menus ("// requires:" a plugin that isn't loaded) can't be changed by another plugin either.
+    // It's refused before anything runs, so the menus need none of their services here.
+    [Fact]
+    public void HiddenSettingCantBeSetFromTheApi()
+    {
+        var menus = new SettingMenus(null!, null!, null!, null!, null!, null!, null!, null!);
+        var setting = new Setting("bunny_hop", "enable_bunny_hop.cfg", "disable_bunny_hop.cfg") { Requires = "NoSuchPlugin" };
+        Assert.True(SettingMenus.Hidden(setting));
+        Assert.False(menus.ApplyFromApi(setting, true));
+
+        var value = new ValueSetting("Round time") { Requires = "NoSuchPlugin" };
+        value.Values.Add(new SettingValue("roundtime_05.cfg", "5 minutes"));
+        Assert.False(menus.ApplyValueFromApi(value, "5 minutes"));
+    }
+
+    // "Now in effect" named next-round and restart changes from the last map on the new one. Map-change ones are for the
+    // new map's first round, so they stay.
+    [Fact]
+    public void NewMapForgetsTheLastMapsPendingChanges()
+    {
+        var menus = new SettingMenus(null!, null!, null!, null!, null!, null!, null!, null!);
+        Hidden.Call(menus, "Pending", SettingApplies.NextRound, "Round time");
+        Hidden.Call(menus, "Pending", SettingApplies.Restart, "Max rounds");
+        Hidden.Call(menus, "Pending", SettingApplies.MapChange, "Bots");
+
+        menus.OnMapStart("de_dust2");
+
+        var pending = Hidden.Field<Dictionary<SettingApplies, List<string>>>(menus, "_pending");
+        Assert.Equal(new[] { SettingApplies.MapChange }, pending.Keys);
+        Assert.Equal(new[] { "Bots" }, pending[SettingApplies.MapChange]);
+    }
 }

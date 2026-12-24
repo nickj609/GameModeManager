@@ -158,10 +158,11 @@ namespace GameModeManager.Settings
 
         // Define API methods
         // A change from another plugin (game_mode:api): no admin to name or ask, so players are only told when it applies.
-        // One that needs a restart waits for the plugin to restart the match.
+        // One that needs a restart waits for the plugin to restart the match. A setting hidden from the menus can't be changed:
+        // the plugin it conflicts with is loaded, or one it needs isn't.
         public bool ApplyFromApi(ISetting setting, bool enable)
         {
-            if (!CanChange(setting, enable))
+            if (!CanChange(setting, enable) || Hidden(setting))
                 return false;
 
             _states.Expect(setting, enable);
@@ -174,7 +175,7 @@ namespace GameModeManager.Settings
         public bool ApplyValueFromApi(ValueSetting setting, string label)
         {
             int index = setting.Values.FindIndex(value => value.Label.Equals(label, StringComparison.OrdinalIgnoreCase));
-            if (index < 0)
+            if (index < 0 || Hidden(setting))
                 return false;
 
             _states.ExpectValue(setting, index);

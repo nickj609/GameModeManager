@@ -79,6 +79,11 @@ namespace GameModeManager.Settings
             // forget them: a slot left in the list would never be asked again
             _waitingForClose.Clear();
             _changedThisMap.Clear();
+
+            // Next-round and restart changes were for the map that ended: the new map's cfgs set their own, so "Now in effect"
+            // would name them for nothing. Map-change ones stay: they're announced on this map's first round.
+            _pending.Remove(SettingApplies.NextRound);
+            _pending.Remove(SettingApplies.Restart);
         }
 
         // Define load method
