@@ -132,7 +132,7 @@ namespace GameModeManager.Panel
                     .Select(p => new PanelRosterEntry
                     {
                         SteamId = p.AuthorizedSteamID!.SteamId64.ToString(),
-                        Name = p.PlayerName,
+                        Name = PanelProtocol.Plain(p.PlayerName, 128),
                         Team = PanelServerData.TeamName(p.TeamNum),
                         Score = p.Score,
                         Kills = p.ActionTrackingServices?.MatchStats.Kills ?? 0,

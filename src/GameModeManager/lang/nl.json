@@ -247,5 +247,6 @@
   "store.vip-only": "{GREEN}{0}{DEFAULT} is alleen voor VIP's. Je hebt je credits terug.",
   "store.mission-credits": "Missies voltooid: {GREEN}{0}{DEFAULT}. Je hebt {GREEN}{1}{DEFAULT} winkelcredits verdiend.",
   "schedule.change-now": "Wisselen naar de geplande modus {GOLD}{0}{DEFAULT}.",
-  "schedule.next-map": "De geplande modus {GOLD}{0}{DEFAULT} begint bij de volgende kaart."
+  "schedule.next-map": "De geplande modus {GOLD}{0}{DEFAULT} begint bij de volgende kaart.",
+  "panel.not-allowed": "Panel.Allow op deze server sluit {0} uit."
 }

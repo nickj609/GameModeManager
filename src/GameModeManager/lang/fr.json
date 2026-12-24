@@ -247,5 +247,6 @@
   "store.vip-only": "{GREEN}{0}{DEFAULT} est réservé aux VIP. Vos crédits vous ont été rendus.",
   "store.mission-credits": "Missions terminées : {GREEN}{0}{DEFAULT}. Vous gagnez {GREEN}{1}{DEFAULT} crédits de boutique.",
   "schedule.change-now": "Passage au mode programmé {GOLD}{0}{DEFAULT}.",
-  "schedule.next-map": "Le mode programmé {GOLD}{0}{DEFAULT} commence à la prochaine carte."
+  "schedule.next-map": "Le mode programmé {GOLD}{0}{DEFAULT} commence à la prochaine carte.",
+  "panel.not-allowed": "Panel.Allow sur ce serveur exclut {0}."
 }

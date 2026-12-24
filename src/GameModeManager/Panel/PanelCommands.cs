@@ -75,8 +75,9 @@ namespace GameModeManager.Panel
             ulong.TryParse(command.AdminSteamId, out ulong steamId);
             string name = string.IsNullOrWhiteSpace(command.AdminName) ? "Admin" : command.AdminName;
             Caller caller = Caller.Panel(name, steamId);
+            // Plain in the log, so a line break in an argument (refused below) can't fake another log line
             _logger.LogInformation("[Panel] {Admin} ({SteamId}): {Command} {Args}", name, command.AdminSteamId, command.Name,
-                string.Join(" ", command.Args.Where(arg => arg.Key != "confirm").Select(arg => $"{arg.Key}={arg.Value}")));
+                string.Join(" ", command.Args.Where(arg => arg.Key != "confirm").Select(arg => PanelProtocol.Plain($"{arg.Key}={arg.Value}", 512))));
 
             try
             {
@@ -120,7 +121,7 @@ namespace GameModeManager.Panel
             catch (Exception error)
             {
                 _logger.LogError(error, "[Panel] {Command} failed", command.Name);
-                return PanelResult.Refused("GameModeManager couldn't do that. The server's log says why.");
+                return PanelResult.Failed();
             }
         }
 

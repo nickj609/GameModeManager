@@ -247,5 +247,6 @@
   "store.vip-only": "{GREEN}{0}{DEFAULT} — лише для VIP. Кредити повернено.",
   "store.mission-credits": "Виконано завдань: {GREEN}{0}{DEFAULT}. Ви отримали кредити магазину: {GREEN}{1}{DEFAULT}.",
   "schedule.change-now": "Перехід на запланований режим {GOLD}{0}{DEFAULT}.",
-  "schedule.next-map": "Запланований режим {GOLD}{0}{DEFAULT} почнеться на наступній карті."
+  "schedule.next-map": "Запланований режим {GOLD}{0}{DEFAULT} почнеться на наступній карті.",
+  "panel.not-allowed": "Panel.Allow на цьому сервері не містить {0}."
 }

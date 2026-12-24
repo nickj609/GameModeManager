@@ -1,4 +1,5 @@
 // Included libraries
+using System.Globalization;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Admin;
@@ -90,16 +91,17 @@ namespace GameModeManager.Panel
                 return PanelResult.Refused("That player isn't on the server any more.");
             if (player.UserId is not int userId)
                 return PanelResult.Refused($"That player can't be {(message ? "messaged" : "kicked")} right now.");
+            string name = PanelProtocol.Plain(player.PlayerName, 128);
             if (message)
             {
-                logger.LogInformation("[Panel] {Admin} ({SteamId}) messaged {Player} ({Target}): {Text}", command.AdminName, command.AdminSteamId, player.PlayerName, steamId, text);
+                logger.LogInformation("[Panel] {Admin} ({SteamId}) messaged {Player} ({Target}): {Text}", command.AdminName, command.AdminSteamId, name, steamId, text);
                 // Not in quotes: css_psay shows everything after the player as it was typed
                 Server.ExecuteCommand($"css_psay #{userId} {text}");
-                return PanelResult.Done($"Message sent to {player.PlayerName}.");
+                return PanelResult.Done($"Message sent to {name}.");
             }
-            logger.LogInformation("[Panel] {Admin} ({SteamId}) kicked {Player} ({Target})", command.AdminName, command.AdminSteamId, player.PlayerName, steamId);
+            logger.LogInformation("[Panel] {Admin} ({SteamId}) kicked {Player} ({Target})", command.AdminName, command.AdminSteamId, name, steamId);
             Server.ExecuteCommand($"kickid {userId} \"Kicked by an admin\"");
-            return PanelResult.Done($"Kicked {player.PlayerName}.");
+            return PanelResult.Done($"Kicked {name}.");
         }
 
         private static (List<PanelDataColumn>, List<Dictionary<string, string?>>?) Players()
@@ -114,12 +116,12 @@ namespace GameModeManager.Panel
                 .OrderBy(p => p.TeamNum).ThenByDescending(p => p.Score)
                 .Select(p => new Dictionary<string, string?>
                 {
-                    ["name"] = p.PlayerName,
+                    ["name"] = PanelProtocol.Plain(p.PlayerName, 128),
                     ["steamid"] = p.AuthorizedSteamID!.SteamId64.ToString(),
                     ["team"] = TeamName(p.TeamNum),
-                    ["score"] = p.Score.ToString(),
-                    ["kills"] = (p.ActionTrackingServices?.MatchStats.Kills ?? 0).ToString(),
-                    ["deaths"] = (p.ActionTrackingServices?.MatchStats.Deaths ?? 0).ToString(),
+                    ["score"] = p.Score.ToString(CultureInfo.InvariantCulture),
+                    ["kills"] = (p.ActionTrackingServices?.MatchStats.Kills ?? 0).ToString(CultureInfo.InvariantCulture),
+                    ["deaths"] = (p.ActionTrackingServices?.MatchStats.Deaths ?? 0).ToString(CultureInfo.InvariantCulture),
                     ["ping"] = p.Ping.ToString()
                 }).ToList();
             return (columns, rows);
@@ -141,7 +143,7 @@ namespace GameModeManager.Panel
                     rows.Add(new()
                     {
                         // admins.json names an admin by its key, which AdminData doesn't keep: the panel fills in names it has seen
-                        ["name"] = Utilities.GetPlayers().FirstOrDefault(p => p.IsValid && p.AuthorizedSteamID?.SteamId64 == id.SteamId64)?.PlayerName ?? "",
+                        ["name"] = PanelProtocol.Plain(Utilities.GetPlayers().FirstOrDefault(p => p.IsValid && p.AuthorizedSteamID?.SteamId64 == id.SteamId64)?.PlayerName, 128),
                         ["steamid"] = steamId,
                         ["groups"] = string.Join(' ', data.Groups.OrderBy(g => g)),
                         ["flags"] = string.Join(' ', data.GetAllFlags().OrderBy(f => f)),
@@ -157,7 +159,7 @@ namespace GameModeManager.Panel
                         continue;
                     rows.Add(new()
                     {
-                        ["name"] = player.PlayerName,
+                        ["name"] = PanelProtocol.Plain(player.PlayerName, 128),
                         ["steamid"] = player.AuthorizedSteamID!.SteamId64.ToString(),
                         ["groups"] = string.Join(' ', data.Groups.OrderBy(g => g)),
                         ["flags"] = string.Join(' ', data.GetAllFlags().OrderBy(f => f)),

@@ -247,5 +247,6 @@
   "store.vip-only": "{GREEN}{0}{DEFAULT} jest tylko dla VIP-ów. Kredyty zostały zwrócone.",
   "store.mission-credits": "Ukończone misje: {GREEN}{0}{DEFAULT}. Zdobywasz {GREEN}{1}{DEFAULT} kredytów sklepu.",
   "schedule.change-now": "Zmiana na zaplanowany tryb {GOLD}{0}{DEFAULT}.",
-  "schedule.next-map": "Zaplanowany tryb {GOLD}{0}{DEFAULT} zacznie się na następnej mapie."
+  "schedule.next-map": "Zaplanowany tryb {GOLD}{0}{DEFAULT} zacznie się na następnej mapie.",
+  "panel.not-allowed": "Panel.Allow na tym serwerze wyklucza {0}."
 }
