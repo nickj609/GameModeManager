@@ -245,5 +245,7 @@
   "admin.one-map": "This mode only has one map.",
   "timelimit.invalid-bool-error": "Invalid value: {0}. Use true or false.",
   "store.vip-only": "{GREEN}{0}{DEFAULT} is only for VIPs. You got your credits back.",
-  "store.mission-credits": "Missions finished: {GREEN}{0}{DEFAULT}. You earned {GREEN}{1}{DEFAULT} store credits."
+  "store.mission-credits": "Missions finished: {GREEN}{0}{DEFAULT}. You earned {GREEN}{1}{DEFAULT} store credits.",
+  "schedule.change-now": "Changing to the scheduled mode {GOLD}{0}{DEFAULT}.",
+  "schedule.next-map": "The scheduled mode {GOLD}{0}{DEFAULT} starts next map."
 }

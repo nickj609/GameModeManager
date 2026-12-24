@@ -45,4 +45,48 @@ public class GameplayTests
 
     [Fact]
     public void CustomLimitStaysWithoutAnExtend() => Assert.Equal(600f, TimeLimitManager.ExtendedDuration(25 * 60f, 900f, 600f));
+
+    // Schedules go by the clock: the entry whose time came last is the one due, so a server that hibernated through 15:00
+    // and 17:00 applies 17:00 when it wakes
+    private static readonly List<ScheduleEntry> Schedule = new()
+    {
+        new ScheduleEntry { Time = "10:00", Mode = "Casual" },
+        new ScheduleEntry { Time = "15:00", Mode = "Practice" },
+        new ScheduleEntry { Time = "17:00", Mode = "Competitive" }
+    };
+
+    [Theory]
+    [InlineData(21, 0, "Competitive", 17)]
+    [InlineData(16, 59, "Practice", 15)]
+    [InlineData(17, 0, "Competitive", 17)]
+    [InlineData(12, 30, "Casual", 10)]
+    public void LatestScheduleTimeIsDue(int hour, int minute, string mode, int dueHour)
+    {
+        DateTime now = new(2026, 12, 24, hour, minute, 0);
+        var due = RotationManager.LatestDue(Schedule, now);
+        Assert.NotNull(due);
+        Assert.Equal(mode, due.Value.Entry.Mode);
+        Assert.Equal(now.Date.AddHours(dueHour), due.Value.At);
+    }
+
+    // Before the day's first time, yesterday's last one is the latest
+    [Fact]
+    public void EarlyMorningIsYesterdaysLastEntry()
+    {
+        var due = RotationManager.LatestDue(Schedule, new DateTime(2026, 12, 24, 6, 0, 0));
+        Assert.Equal("Competitive", due!.Value.Entry.Mode);
+        Assert.Equal(new DateTime(2026, 12, 23, 17, 0, 0), due.Value.At);
+    }
+
+    // An entry comes due once: a later look at the clock finds the same time, which was already handled
+    [Fact]
+    public void AnEntryIsDueOnce()
+    {
+        var first = RotationManager.LatestDue(Schedule, new DateTime(2026, 12, 24, 17, 0, 30));
+        var later = RotationManager.LatestDue(Schedule, new DateTime(2026, 12, 24, 17, 1, 0));
+        Assert.Equal(first!.Value.At, later!.Value.At);
+    }
+
+    [Fact]
+    public void NoTimesNoneDue() => Assert.Null(RotationManager.LatestDue(new[] { new ScheduleEntry { Time = "later" } }, DateTime.Now));
 }

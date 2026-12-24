@@ -561,7 +561,7 @@ Messages to everyone stay in chat.
 | ModeVote            | What happens on the map that ends with a mode change. `"random"`: no map vote, and a random mode at the end. `"vote"`: every vote on that map (end of map, `!rtv`, `!nominate`) lists only the modes in rotation, and the winner is the next mode (a random one when nobody votes). Players are told when the match starts. Added in config version 16. |
 | CountSkippedMaps    | Maps left early (RTV, an admin's map change) count toward ModeInterval too, so "every 4 maps" means any 4 maps. Off: only maps played to the end count. An early change to another mode on the map that was due counts either way, so the mode doesn't change twice. Added in config version 16. |
 | RecentModes         | Random mode picks (rotation, `!mode random`), the mode put in map votes and mode votes skip the last this many modes played before the current one, when others are left. `0` = only the current one is skipped. Added in config version 17. |
-| ModeSchedules       | Enables mode schedules. Wins over ModeRotation.                                                                                           |
+| ModeSchedules       | Enables mode schedules. Wins over ModeRotation. The server's clock is checked every 30 seconds and when the first player joins, so a time that passes while an empty server hibernates still applies. With people mid-match the mode starts next map; an empty server, the first player to join or a warmup changes now. |
 | Schedule            | Schedule for mode rotations (24-hr format in the server's local time)                                                                                    |
 
 # Game Mode Settings
