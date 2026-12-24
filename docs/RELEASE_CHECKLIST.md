@@ -3,7 +3,7 @@
 Merging to `main` publishes a release when the version is new, so go through this first.
 
 ## Before merging
-- [ ] Set the new version in `src/GameModeManager/Plugin.cs` (`ModuleVersion`). The NuGet package uses the same number.
+- [ ] Set the new version in `src/GameModeManager/Plugin.cs` (`ModuleVersion`). The NuGet package uses the same number. Versions follow [SemVer](https://semver.org): a patch for fixes, a minor version for new features or API members, a major one for removed or changed API members or settings. `.github/scripts/check-version.ps1` (in the release workflow) fails when `src/GameModeManager.Shared` changed since the last release and the version didn't.
 - [ ] The pull request's checks pass, including the bundled plugin and Kus config checks.
 - [ ] Bundled plugins updated? Take the files from their authors' own release, run `.github/scripts/check-bundle.ps1 -Update`, and look over the changed lines in `bundle/CHECKSUMS.txt`.
 - [ ] `scripts\Check-Visuals.ps1` in the server repo prints nothing. It covers the addon's build and upload, map pictures, screenshots and the README's versions.

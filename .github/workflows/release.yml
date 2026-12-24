@@ -1,7 +1,8 @@
 name: Build & Release
 
 # Merging to main publishes a release when ModuleVersion in src/GameModeManager/Plugin.cs is a version without a release.
-# Merges that don't change the version only build. Pull requests build too, with the zip and the notes to look at.
+# Merges that don't change the version only build. Pull requests build too, with the zip and the notes to look at. A change
+# to GameModeManager.Shared fails the build until the version moves (check-version.ps1), and the wiki follows releases.
 
 permissions: {}
 
@@ -46,6 +47,13 @@ jobs:
         uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           dotnet-version: '10.0.x'
+
+      # GameModeManager.Shared changed since the last release, so ModuleVersion has to move: NuGet keeps the first upload
+      # of a version, and plugins built on the package would never see the new API
+      - name: Check the version moved with the API
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/check-version.ps1
 
       - name: Build and package
         id: package
@@ -200,10 +208,14 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit 1 }
           }
 
-  # docs/wiki is the source of the GitHub wiki: edit the pages there, because this replaces what's on the wiki
+  # docs/wiki is the source of the GitHub wiki: edit the pages there, because this replaces what's on the wiki. Only with a
+  # release, so the wiki never describes a version that isn't out yet; to publish a wiki fix between releases, run this
+  # workflow by hand (it then publishes no release, as the version has one already)
   wiki:
-    needs: build
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [build, publish]
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.build.result == 'success' &&
+      (needs.publish.result == 'success' || (github.event_name == 'workflow_dispatch' && needs.publish.result == 'skipped')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
