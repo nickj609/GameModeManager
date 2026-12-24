@@ -9,8 +9,9 @@ namespace GameModeManager.Common
     // Another plugin's database, for the web panel's Moderation page. GameModeManager never has database settings of its
     // own: it reads the connection from that plugin's own config (or its API), so only plugins that are installed light up,
     // and the panel never sees a password. Every query is a fixed, parameterized SELECT from the plugin's integration file,
-    // run inside a READ ONLY transaction with short timeouts. Writes go through the plugins' own console commands, so their
-    // in-memory caches stay right. The one exception is WriteAsync, for WeaponPaints' skins, which have no such command.
+    // run inside a READ ONLY transaction with short timeouts, and a request's reads share one budget (Budget). Writes go
+    // through the plugins' own console commands, so their in-memory caches stay right. The one exception is WriteAsync, for
+    // WeaponPaints' skins, which have no such command.
     public sealed class PluginDatabase
     {
         // Define class properties
@@ -113,9 +114,38 @@ namespace GameModeManager.Common
             }
         }
 
+        // The most a request waits for the database, connecting and every page included: the panel stops waiting for an answer
+        // after 15 s, and the pool has only 3 connections, so a slow read mustn't hold one for longer
+        public static readonly TimeSpan Budget = TimeSpan.FromSeconds(12);
+
+        // Off the game thread. The reads of one request, all within the budget: past it they're cancelled and a TimeoutException
+        // says so. A page read on its own has the same budget
+        public static async Task<T> WithinBudgetAsync<T>(Func<CancellationToken, Task<T>> read, CancellationToken stop) =>
+            await WithinAsync(read, Budget, stop);
+
+        internal static async Task<T> WithinAsync<T>(Func<CancellationToken, Task<T>> read, TimeSpan budget, CancellationToken stop)
+        {
+            using CancellationTokenSource within = CancellationTokenSource.CreateLinkedTokenSource(stop);
+            within.CancelAfter(budget);
+            try
+            {
+                return await read(within.Token);
+            }
+            // MySqlConnector stops a query it cancels on the server, which answers with an error
+            catch (Exception error) when (within.IsCancellationRequested && !stop.IsCancellationRequested && error is OperationCanceledException or MySqlException)
+            {
+                throw new TimeoutException($"The database didn't answer within {budget.TotalSeconds:0} seconds.", error);
+            }
+        }
+
         // Off the game thread. One page and the total, from a SELECT for the rows (ending in "LIMIT @limit OFFSET @offset")
-        // and a SELECT COUNT(*) with the same filters.
-        public async Task<(List<Dictionary<string, string?>> Rows, int Total)> PageAsync(string select, string count,
+        // and a SELECT COUNT(*) with the same filters. Without a count (null, where nothing shows the total) it isn't read,
+        // and the total is -1.
+        public Task<(List<Dictionary<string, string?>> Rows, int Total)> PageAsync(string select, string? count,
+            Dictionary<string, object?> parameters, int page, int pageSize, Func<string, object?, string?> format, CancellationToken stop) =>
+            WithinBudgetAsync(within => ReadPageAsync(select, count, parameters, page, pageSize, format, within), stop);
+
+        private async Task<(List<Dictionary<string, string?>> Rows, int Total)> ReadPageAsync(string select, string? count,
             Dictionary<string, object?> parameters, int page, int pageSize, Func<string, object?, string?> format, CancellationToken stop)
         {
             await using var connection = new MySqlConnection(ConnectionString);
@@ -124,9 +154,10 @@ namespace GameModeManager.Common
             await using (var start = new MySqlCommand("START TRANSACTION READ ONLY", connection))
                 await start.ExecuteNonQueryAsync(stop);
 
-            int total;
-            await using (var command = new MySqlCommand(count, connection))
+            int total = -1;
+            if (count != null)
             {
+                await using var command = new MySqlCommand(count, connection);
                 Add(command, parameters);
                 total = Convert.ToInt32(await command.ExecuteScalarAsync(stop) ?? 0);
             }

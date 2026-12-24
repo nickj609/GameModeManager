@@ -148,6 +148,30 @@ public sealed class K4SystemTests : IDisposable
         Assert.Contains(Hostile, achievements.Parameters.Values);
     }
 
+    // A board cuts its page first and counts the players above in one pass, not once for every row, and needs no window
+    // functions (MySQL 5.7, MariaDB 10.1). A search still shows each player's place on the whole board
+    [Theory]
+    [InlineData("ranks", "points")]
+    [InlineData("top", "done")]
+    [InlineData("statboard", "kills")]
+    public void BoardsCountThePlayersAboveOnce(string list, string score)
+    {
+        _css.Write("plugins/K4-System/missions.jsonc", """{ "kills_easy": { "Type": "Kills", "Target": 10, "Difficulty": "easy" } }""");
+        var (k4, _) = Connect(MySql("srv_"));
+        foreach (string search in new[] { "", "nick" })
+        {
+            string select = k4.Query(list, "", search)!.Select;
+            Assert.StartsWith("SELECT CAST(1 + COALESCE(SUM(a.players), 0) AS SIGNED) AS place, ", select);
+            Assert.Contains(" LIMIT @limit OFFSET @offset) p LEFT JOIN (SELECT score, COUNT(*) AS players FROM (SELECT ", select);
+            Assert.Contains($" GROUP BY score) a ON a.score > p.{score} GROUP BY p.", select);
+            Assert.DoesNotContain(" OVER ", select);
+            Assert.Equal(1, select.Split("@limit").Length - 1);
+            // The players above are everyone's, not only those the search found
+            string above = select[select.IndexOf("LEFT JOIN", StringComparison.Ordinal)..];
+            Assert.DoesNotContain("@like", above);
+        }
+    }
+
     [Fact]
     public void OffersOnlyItsOwnLists()
     {

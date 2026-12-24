@@ -142,7 +142,7 @@ Everything else is **in the release zip**, so copying it to `/csgo/` and restart
 | [GG1MapChooser](https://github.com/ssypchenko/GG1MapChooser) | 1.8.1 | MIT | Map votes, RTV, nominate |
 | [PMM_GG1MapChooser](https://github.com/RRimmer/PMM-GG1MapChooser) | 0.1.0 | GPL v3 | Draws votes and nominate on PanoramaMenu |
 
-Their licenses are in their folders, and the links above have their source. Their config files are set up to work together.
+The links above have their source. Their licenses, and those of the libraries in the zip (MaxMind.Db, MySqlConnector, Gameloop.Vdf, Harmony and the bundled plugins' own), are in [`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt), at the zip's root and in GameModeManager's plugin folder. Their config files are set up to work together.
 
 > [!WARNING]
 > Installing replaces these plugins and their config files: `MenuManagerCore.json`, `MenuManager_Modules_Translation.json`, `GG1MapChooser.json` and `PMM_GG1MapChooser.json`. **Back them up first if you've customized them.**
@@ -227,6 +227,9 @@ To get started, make sure all of the following prerequisites are met:
 4. After the first run, update the configuration file `GameModeManager.json`.
 
 For more information about the configuration of this plugin and the use of the [Shared API](https://github.com/nickj609/GameModeManager/wiki/Shared-API), see our [Wiki](https://github.com/nickj609/GameModeManager/wiki).
+
+## Upgrading
+GameModeManager follows [Semantic Versioning](https://semver.org): a patch release only fixes things, a minor release adds features and settings without removing any, and only a major release (3.0) removes or changes what you use. The [`GameModeManager.Shared`](https://www.nuget.org/packages/GameModeManager.Shared) API has the same version. Each release's notes say what to do beyond copying the files in, and [Upgrading](https://github.com/nickj609/GameModeManager/wiki/Upgrading) has the notes for every version and the GameModeManager version each web panel feature needs.
 
 # Need Help?
 If you have a question, check out our [FAQ](https://github.com/nickj609/GameModeManager/wiki/FAQ-(Frequently-Asked-Questions)) and if you still need help, [create a new issue](https://github.com/nickj609/GameModeManager/issues/new/choose).

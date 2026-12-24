@@ -13,7 +13,7 @@ To get started, make sure all of the following prerequsuites are met:
 2. Update each game mode configuration file (i.e. comp.cfg) to include `css_gamemode <mode>`.
 3. After the first run, update the configuration file `GameModeManager.json`.
 
-For more information regarding the configuration of this plugin, see [Configuration](https://github.com/nickj609/GameModeManager/wiki/Configuration), [Languages](https://github.com/nickj609/GameModeManager/wiki/Languages), and [Shared API](https://github.com/nickj609/GameModeManager/wiki/Shared-API).
+For more information regarding the configuration of this plugin, see [Configuration](https://github.com/nickj609/GameModeManager/wiki/Configuration), [Languages](https://github.com/nickj609/GameModeManager/wiki/Languages), and [Shared API](https://github.com/nickj609/GameModeManager/wiki/Shared-API). Updating from an older version, or using the web panel? See [Upgrading](https://github.com/nickj609/GameModeManager/wiki/Upgrading).
 
 # Need Help?
-If you have a question, check out our [FAQ](https://github.com/nickj609/GameModeManager/wiki/FAQ-(Frequently-Asked-Questions)) and if you still need help, [create a new issue](https://github.com/nickj609/GameModeManager/issues/new/choose). 
+If you have a question, check out our [FAQ](https://github.com/nickj609/GameModeManager/wiki/FAQ-(Frequently-Asked-Questions)) and if you still need help, [create a new issue](https://github.com/nickj609/GameModeManager/issues/new/choose). 

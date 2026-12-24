@@ -40,6 +40,7 @@ namespace GameModeManager.Integrations.Store
         private int _paying;
         private string _problem = "";
         private CancellationTokenSource _stop = new();
+        private readonly HashSet<string> _usedUp = new();   // VIP-only items logged as used up when bought, once each
 
         // Used by one payment run at a time, off the game thread
         private readonly HashSet<string> _known = new();
@@ -106,21 +107,46 @@ namespace GameModeManager.Integrations.Store
             }
         }
 
-        // The store has taken the credits by now and adds the item right after this, so it goes back a moment later
+        // The store has taken the credits by now and adds the item right after this, so it goes back a moment later. The store
+        // has no way to refuse a purchase first: an item used up when bought needs a category with the store's own "flag"
         private void OnPurchase(CCSPlayerController player, Dictionary<string, string> item)
         {
             if (!StoreData.IsVipOnly(item) || StoreData.IsVip(player, _config.Store.VipFlag))
                 return;
+            if (!item.TryGetValue("uniqueid", out string? id) || id.Length == 0)
+                return;
+            string name = item.TryGetValue("name", out string? named) && named.Trim('*') is { Length: > 0 } shown ? shown : id;
+            string steamId = player.SteamID.ToString();
             _plugin?.AddTimer(1, () =>
             {
-                if (!player.IsValid || StoreLink.Api() is not { } api)
-                    return;
-                string id = item["uniqueid"];
-                int credits = StoreLink.Credits(api, player);
-                if (credits < 0 || StoreLink.Items(api, player).FirstOrDefault(i => i.Id == id) is not { } owned || !StoreLink.Sell(api, player, item))
-                    return;   // Used up when bought (health ...): nothing to take back
-                StoreLink.SetCredits(api, player, credits + owned.Price);   // All of it, where selling gives a part
-                player.PrintToChat(_localizer.LocalizeWithPrefix("store.vip-only", item["name"].Trim('*')));
+                try
+                {
+                    if (!player.IsValid || StoreLink.Api() is not { } api)
+                        return;
+                    int credits = StoreLink.Credits(api, player);
+                    if (credits < 0)
+                        return;
+                    if (StoreLink.Items(api, player).FirstOrDefault(i => i.Id == id) is not { } owned)
+                    {
+                        // Used up when bought (health ...): nothing to take back, so the store has to stop selling it
+                        if (_usedUp.Add(id))
+                            _logger.LogWarning("[Store] {Item} is VIP-only but used up when bought, so a player who isn't a VIP keeps it. Put it in a category with the store's own \"flag\" (like \"@css/vip\"), which only those players see.", id);
+                        return;
+                    }
+                    if (!StoreLink.Sell(api, player, item))
+                    {
+                        // Still theirs: at least it isn't in use, and the log says who has it
+                        StoreLink.Unequip(api, player, item);
+                        _logger.LogWarning("[Store] {SteamId} bought {Item}, which is VIP-only, and the store wouldn't take it back. Remove it with the store's own commands.", steamId, id);
+                        return;
+                    }
+                    StoreLink.SetCredits(api, player, credits + owned.Price);   // All of it, where selling gives a part
+                    player.PrintToChat(_localizer.LocalizeWithPrefix("store.vip-only", name));
+                }
+                catch (Exception error) when (error is not OutOfMemoryException)
+                {
+                    Warn((error.InnerException ?? error).Message);
+                }
             });
         }
 
@@ -150,20 +176,9 @@ namespace GameModeManager.Integrations.Store
                 try
                 {
                     await PrepareAsync(store, stop);
-                    var earned = new List<Payment>();
-                    foreach (K4SystemData.Finished mission in await _k4.FinishedAsync(missions, players, _since, stop))
-                    {
-                        string key = $"{mission.SteamId}|{mission.Day}|{mission.Slot}|{mission.Id}";
-                        int amount = mission.Slot >= 0 && mission.Slot < credits.Length ? credits[mission.Slot] : 0;
-                        if (amount <= 0 || _known.Contains(key))
-                            continue;
-                        var row = new Dictionary<string, object?> { ["@steamid"] = mission.SteamId, ["@day"] = mission.Day, ["@slot"] = mission.Slot, ["@mission"] = mission.Id, ["@credits"] = amount };
-                        // 0 rows: paid before, here or on another server
-                        if (await store.ExecuteAsync($"INSERT IGNORE INTO {PaidTable} (steam_id, day, slot, mission_id, credits) VALUES (@steamid, @day, @slot, @mission, @credits)", row, stop) > 0)
-                            earned.Add(new Payment(mission.SteamId, key, amount, row));
-                        else
-                            _known.Add(key);
-                    }
+                    // 0 rows: paid before, here or on another server
+                    List<Payment> earned = await ClaimAsync(await _k4.FinishedAsync(missions, players, _since, stop), credits, _known, async row =>
+                        await store.ExecuteAsync($"INSERT IGNORE INTO {PaidTable} (steam_id, day, slot, mission_id, credits) VALUES (@steamid, @day, @slot, @mission, @credits)", row, stop) > 0);
                     if (earned.Count > 0)
                         Server.NextFrame(() => Give(store, earned));
                     _problem = "";
@@ -180,7 +195,30 @@ namespace GameModeManager.Integrations.Store
             });
         }
 
-        private sealed record Payment(string SteamId, string Key, int Credits, Dictionary<string, object?> Row);
+        internal sealed record Payment(string SteamId, string Key, int Credits, Dictionary<string, object?> Row);
+
+        // Off the game thread. The finished missions to pay now, each one once whatever the runs or servers: claim writes one
+        // down in the paid list first (the store's INSERT IGNORE) and says whether this run got it. Known holds the ones this
+        // server found paid already, so they aren't asked about again. A payment that can't be given is taken off the list
+        // again (Give), so it's claimed and paid on a later run
+        internal static async Task<List<Payment>> ClaimAsync(IEnumerable<K4SystemData.Finished> finished, int[] credits, HashSet<string> known,
+            Func<Dictionary<string, object?>, Task<bool>> claim)
+        {
+            var earned = new List<Payment>();
+            foreach (K4SystemData.Finished mission in finished)
+            {
+                string key = $"{mission.SteamId}|{mission.Day}|{mission.Slot}|{mission.Id}";
+                int amount = mission.Slot >= 0 && mission.Slot < credits.Length ? credits[mission.Slot] : 0;
+                if (amount <= 0 || known.Contains(key))
+                    continue;
+                var row = new Dictionary<string, object?> { ["@steamid"] = mission.SteamId, ["@day"] = mission.Day, ["@slot"] = mission.Slot, ["@mission"] = mission.Id, ["@credits"] = amount };
+                if (await claim(row))
+                    earned.Add(new Payment(mission.SteamId, key, amount, row));
+                else
+                    known.Add(key);
+            }
+            return earned;
+        }
 
         // On the game thread. Someone who left in the meantime is paid when they're back
         private void Give(PluginDatabase store, List<Payment> earned)
@@ -226,7 +264,7 @@ namespace GameModeManager.Integrations.Store
             await store.ExecuteAsync($"INSERT INTO {PaidTable} (steam_id, day, slot, mission_id, credits) SELECT 'start', @today, 0, '', 0 FROM DUAL " +
                 $"WHERE NOT EXISTS (SELECT 1 FROM (SELECT steam_id FROM {PaidTable} WHERE steam_id = 'start') s)", day, stop);
             await store.ExecuteAsync($"DELETE FROM {PaidTable} WHERE day < @old AND steam_id <> 'start'", day, stop);
-            var (rows, _) = await store.PageAsync($"SELECT MIN(day) AS day FROM {PaidTable} WHERE steam_id = 'start' LIMIT @limit OFFSET @offset", "SELECT 1", new(), 1, 1, (_, value) => value?.ToString(), stop);
+            var (rows, _) = await store.PageAsync($"SELECT MIN(day) AS day FROM {PaidTable} WHERE steam_id = 'start' LIMIT @limit OFFSET @offset", null, new(), 1, 1, (_, value) => value?.ToString(), stop);
             _since = rows.FirstOrDefault()?["day"] ?? today;
             _ready = store.ConnectionString;
         }

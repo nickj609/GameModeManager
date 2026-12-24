@@ -145,7 +145,7 @@ $important$sections
 2. Update each game mode configuration file (i.e. comp.cfg) to include ``css_gamemode <mode>``.
 3. After the first run, update the configuration file ``GameModeManager.json``.
 
-For more information on the configuration of these features, please see the updated [Wiki](https://github.com/$Repo/wiki).
+For more information on the configuration of these features, please see the updated [Wiki](https://github.com/$Repo/wiki). Coming from an older version, or using the web panel? See [Upgrading](https://github.com/$Repo/wiki/Upgrading).
 
 **Full Changelog**: https://github.com/$Repo/compare/$PreviousTag...v$version
 "@

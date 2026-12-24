@@ -55,8 +55,10 @@ namespace GameModeManager.Integrations.K4System
                 return new DataQuery(
                     new() { new("place", "#", "number"), new("name", "Player"), new("steamid", "SteamID", "steamid"), new("kills", "Kills", "number"), new("deaths", "Deaths", "number"),
                         new("assists", "Assists", "number"), new("headshots", "Headshots", "number"), new("mvp", "MVPs", "number"), new("lastseen", "Last seen", "time") },
-                    $"SELECT (SELECT COUNT(*) FROM {stats} b WHERE b.kills > s.kills) + 1 AS place, s.name, s.steam_id AS steamid, s.kills, s.deaths, s.assists, s.headshots, s.mvp, s.lastseen " +
-                    $"FROM {stats} s WHERE {where} ORDER BY s.kills DESC, s.steam_id LIMIT @limit OFFSET @offset",
+                    $"SELECT {Place}, p.name, p.steamid, p.kills, p.deaths, p.assists, p.headshots, p.mvp, p.lastseen " +
+                    $"FROM {Page($"SELECT s.name, s.steam_id AS steamid, s.kills, s.deaths, s.assists, s.headshots, s.mvp, s.lastseen FROM {stats} s WHERE {where} ORDER BY s.kills DESC, s.steam_id")} " +
+                    $"LEFT JOIN {Above($"SELECT kills AS score FROM {stats} WHERE kills > 0")} ON a.score > p.kills " +
+                    "GROUP BY p.steamid, p.name, p.kills, p.deaths, p.assists, p.headshots, p.mvp, p.lastseen ORDER BY p.kills DESC, p.steamid",
                     $"SELECT COUNT(*) FROM {stats} s WHERE {where}",
                     parameters,
                     (column, value) => column switch { "lastseen" => PluginDatabase.Time(value), "name" or "steamid" => value?.ToString(), _ => Plain(value) });

@@ -106,8 +106,10 @@ namespace GameModeManager.Integrations.K4System
                 }
                 return new DataQuery(
                     new() { new("place", "#", "number"), new("name", "Player"), new("steamid", "SteamID", "steamid"), new("rank", "Rank"), new("points", "Points", "number"), new("lastseen", "Last seen", "time") },
-                    $"SELECT (SELECT COUNT(*) FROM {ranks} b WHERE b.points > r.points) + 1 AS place, r.name, r.steam_id AS steamid, r.`rank`, r.points, r.lastseen, r.`rank` AS `rank.no` " +
-                    $"FROM {ranks} r WHERE {where} ORDER BY r.points DESC, r.steam_id LIMIT @limit OFFSET @offset",
+                    $"SELECT {Place}, p.name, p.steamid, p.`rank`, p.points, p.lastseen, p.`rank` AS `rank.no` " +
+                    $"FROM {Page($"SELECT r.name, r.steam_id AS steamid, r.`rank`, r.points, r.lastseen FROM {ranks} r WHERE {where} ORDER BY r.points DESC, r.steam_id")} " +
+                    $"LEFT JOIN {Above($"SELECT points AS score FROM {ranks} WHERE points > 0")} ON a.score > p.points " +
+                    "GROUP BY p.steamid, p.name, p.`rank`, p.points, p.lastseen ORDER BY p.points DESC, p.steamid",
                     $"SELECT COUNT(*) FROM {ranks} r WHERE {where}",
                     parameters,
                     (column, value) => column switch
@@ -138,9 +140,11 @@ namespace GameModeManager.Integrations.K4System
                 }
                 return new DataQuery(
                     new() { new("place", "#", "number"), new("name", "Player"), new("steamid", "SteamID", "steamid"), new("completed", "Completed", "number"), new("streak", "Streak", "number") },
-                    $"SELECT (SELECT COUNT(*) FROM {totals} b WHERE b.done > p.done) + 1 AS place, p.name, p.steam_id AS steamid, p.done AS completed, " +
+                    $"SELECT {Place}, p.name, p.steam_id AS steamid, p.done AS completed, " +
                     $"COALESCE((SELECT s.streak FROM `{setup.Prefix}k4missionstate` s WHERE s.steam_id = p.steam_id AND s.last_completed_day IN (@today, @yesterday)), 0) AS streak " +
-                    $"FROM (SELECT t.steam_id, t.done, r.name FROM {from} ORDER BY t.done DESC, t.steam_id LIMIT @limit OFFSET @offset) p ORDER BY p.done DESC, p.steam_id",
+                    $"FROM {Page($"SELECT t.steam_id, t.done, r.name FROM {from} ORDER BY t.done DESC, t.steam_id")} " +
+                    $"LEFT JOIN {Above($"SELECT done AS score FROM {totals} b")} ON a.score > p.done " +
+                    "GROUP BY p.steam_id, p.done, p.name ORDER BY p.done DESC, p.steam_id",
                     $"SELECT COUNT(*) FROM {from}",
                     parameters,
                     (column, value) => column is "place" or "completed" or "streak" ? Number(value) : value?.ToString());
@@ -277,7 +281,7 @@ namespace GameModeManager.Integrations.K4System
                 parameters[$"@p{i}"] = players[i];
             string from = $"FROM `{setup.Prefix}k4missions` WHERE completed <> 0 AND day >= IF(slot = {WeeklySlot}, @monday, @since) AND steam_id IN ({string.Join(", ", players.Select((_, i) => $"@p{i}"))})";
             var (rows, _) = await database.PageAsync($"SELECT steam_id AS steamid, slot, mission_id AS mission, DATE_FORMAT(day, '%Y-%m-%d') AS day {from} ORDER BY day LIMIT @limit OFFSET @offset",
-                $"SELECT COUNT(*) {from}", parameters, 1, 5000, (_, value) => Convert.ToString(value, CultureInfo.InvariantCulture), stop);
+                null, parameters, 1, 5000, (_, value) => Convert.ToString(value, CultureInfo.InvariantCulture), stop);
             return rows.Where(r => r["steamid"] != null && r["mission"] != null && r["day"] != null && int.TryParse(r["slot"], out _))
                 .Select(r => new Finished(r["steamid"]!, int.Parse(r["slot"]!), r["mission"]!, r["day"]!)).ToList();
         }
@@ -416,6 +420,13 @@ namespace GameModeManager.Integrations.K4System
 
         private static string Day(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         private static string Number(object? value) => Convert.ToInt64(value).ToString("N0", CultureInfo.InvariantCulture);
+
+        // A board's places, on every MySQL and MariaDB (window functions like RANK() need MySQL 8 or MariaDB 10.2): the page
+        // is cut first (p), and the players with each higher score are counted in one pass (a), not once per row. A place is
+        // one more than everyone above, so ties share it, as RANK() gives
+        private const string Place = "CAST(1 + COALESCE(SUM(a.players), 0) AS SIGNED) AS place";
+        private static string Page(string select) => $"({select} LIMIT @limit OFFSET @offset) p";
+        private static string Above(string scores) => $"(SELECT score, COUNT(*) AS players FROM ({scores}) s GROUP BY score) a";
 
         // K4 reads its settings' names in any case
         private static JsonElement? Value(JsonElement block, string name)
