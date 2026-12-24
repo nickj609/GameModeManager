@@ -277,7 +277,7 @@ namespace GameModeManager.Integrations.K4System
                 parameters[$"@p{i}"] = players[i];
             string from = $"FROM `{setup.Prefix}k4missions` WHERE completed <> 0 AND day >= IF(slot = {WeeklySlot}, @monday, @since) AND steam_id IN ({string.Join(", ", players.Select((_, i) => $"@p{i}"))})";
             var (rows, _) = await database.PageAsync($"SELECT steam_id AS steamid, slot, mission_id AS mission, DATE_FORMAT(day, '%Y-%m-%d') AS day {from} ORDER BY day LIMIT @limit OFFSET @offset",
-                $"SELECT COUNT(*) {from}", parameters, 1, 5000, (_, value) => Convert.ToString(value, CultureInfo.InvariantCulture), stop);
+                null, parameters, 1, 5000, (_, value) => Convert.ToString(value, CultureInfo.InvariantCulture), stop);
             return rows.Where(r => r["steamid"] != null && r["mission"] != null && r["day"] != null && int.TryParse(r["slot"], out _))
                 .Select(r => new Finished(r["steamid"]!, int.Parse(r["slot"]!), r["mission"]!, r["day"]!)).ToList();
         }

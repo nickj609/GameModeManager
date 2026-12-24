@@ -218,4 +218,31 @@ public class DatabaseTlsTests
             PluginDatabase.RequireTls = before;
         }
     }
+
+    // A request's reads stop at the budget and say so, while a stop from outside (GameModeManager unloading) stays a stop
+    [Fact]
+    public async Task ReadsStopAtTheBudget()
+    {
+        Assert.Equal(TimeSpan.FromSeconds(12), PluginDatabase.Budget);   // Under the panel's 15 s wait
+
+        Assert.Equal(3, await PluginDatabase.WithinAsync(_ => Task.FromResult(3), TimeSpan.FromSeconds(5), CancellationToken.None));
+
+        var late = await Assert.ThrowsAsync<TimeoutException>(() =>
+            PluginDatabase.WithinAsync(async within => { await Task.Delay(Timeout.Infinite, within); return 0; }, TimeSpan.FromMilliseconds(50), CancellationToken.None));
+        Assert.Equal("The database didn't answer within 0 seconds.", late.Message);
+
+        using var unload = new CancellationTokenSource();
+        unload.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            PluginDatabase.WithinAsync(async within => { await Task.Delay(Timeout.Infinite, within); return 0; }, TimeSpan.FromSeconds(5), unload.Token));
+
+        // Several reads share one budget: the second one doesn't get a fresh 12 s
+        int reads = 0;
+        await Assert.ThrowsAsync<TimeoutException>(() => PluginDatabase.WithinAsync<int>(async within =>
+        {
+            for (; ; reads++)
+                await Task.Delay(30, within);
+        }, TimeSpan.FromMilliseconds(100), CancellationToken.None));
+        Assert.InRange(reads, 0, 10);
+    }
 }

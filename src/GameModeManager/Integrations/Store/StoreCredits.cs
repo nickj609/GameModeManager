@@ -226,7 +226,7 @@ namespace GameModeManager.Integrations.Store
             await store.ExecuteAsync($"INSERT INTO {PaidTable} (steam_id, day, slot, mission_id, credits) SELECT 'start', @today, 0, '', 0 FROM DUAL " +
                 $"WHERE NOT EXISTS (SELECT 1 FROM (SELECT steam_id FROM {PaidTable} WHERE steam_id = 'start') s)", day, stop);
             await store.ExecuteAsync($"DELETE FROM {PaidTable} WHERE day < @old AND steam_id <> 'start'", day, stop);
-            var (rows, _) = await store.PageAsync($"SELECT MIN(day) AS day FROM {PaidTable} WHERE steam_id = 'start' LIMIT @limit OFFSET @offset", "SELECT 1", new(), 1, 1, (_, value) => value?.ToString(), stop);
+            var (rows, _) = await store.PageAsync($"SELECT MIN(day) AS day FROM {PaidTable} WHERE steam_id = 'start' LIMIT @limit OFFSET @offset", null, new(), 1, 1, (_, value) => value?.ToString(), stop);
             _since = rows.FirstOrDefault()?["day"] ?? today;
             _ready = store.ConnectionString;
         }

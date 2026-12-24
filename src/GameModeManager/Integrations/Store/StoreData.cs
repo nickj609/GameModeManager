@@ -99,13 +99,17 @@ namespace GameModeManager.Integrations.Store
                 try
                 {
                     var parameters = new Dictionary<string, object?> { ["@steamid"] = ulong.Parse(steamId) };
-                    async Task<List<Dictionary<string, string?>>> Rows(string table, string columns) =>
-                        (await database.PageAsync($"SELECT {columns} FROM `{table}` WHERE SteamID = @steamid LIMIT @limit OFFSET @offset",
-                            $"SELECT COUNT(*) FROM `{table}` WHERE SteamID = @steamid", parameters, 1, 500, (_, value) => Convert.ToString(value, CultureInfo.InvariantCulture), stop)).Rows;
-                    var credits = await Rows(setup.Players, "Credits AS credits");
-                    // Never expires: the year 1, which not every database can turn into a time
-                    var owned = await Rows(setup.Items, "UniqueId AS id, Price AS price, IF(DateOfExpiration > '2000-01-01', DATE_FORMAT(DateOfExpiration, '%Y-%m-%d %H:%i:%s'), '') AS until");
-                    var equipped = await Rows(setup.Equipped, "UniqueId AS id");
+                    // The three reads share one budget: the panel waits for one answer
+                    var (credits, owned, equipped) = await PluginDatabase.WithinBudgetAsync(async within =>
+                    {
+                        async Task<List<Dictionary<string, string?>>> Rows(string table, string columns) =>
+                            (await database.PageAsync($"SELECT {columns} FROM `{table}` WHERE SteamID = @steamid LIMIT @limit OFFSET @offset",
+                                null, parameters, 1, 500, (_, value) => Convert.ToString(value, CultureInfo.InvariantCulture), within)).Rows;
+                        // Never expires: the year 1, which not every database can turn into a time
+                        return (await Rows(setup.Players, "Credits AS credits"),
+                            await Rows(setup.Items, "UniqueId AS id, Price AS price, IF(DateOfExpiration > '2000-01-01', DATE_FORMAT(DateOfExpiration, '%Y-%m-%d %H:%i:%s'), '') AS until"),
+                            await Rows(setup.Equipped, "UniqueId AS id"));
+                    }, stop);
                     reply(Page(seen, free, new Mine(long.TryParse(credits.FirstOrDefault()?["credits"], out long has) ? has : 0, false, vip, ownsAll,
                         owned.Select(o => new StoreLink.Owned(o["id"] ?? "", int.TryParse(o["price"], out int price) ? price : 0,
                             DateTime.TryParse(o["until"], CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime until) ? until : DateTime.MinValue)).ToList(),
