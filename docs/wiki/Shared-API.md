@@ -92,7 +92,7 @@ public interface IGameModeEvents
     event Action<string, bool, int, int>? VoteFinished;      // Title, passed, yes, no
     event Action<int>? RoundRestored;                        // The round it went back to
     event Action<IMode>? WarmupStarted;                      // The warmup mode
-    event Action? WarmupEnded;
+    event Action? WarmupEnded;                               // However it ends: its time, an admin, ready-up, a map or mode change, an unload
 }
 
 public interface IGameModeApi
@@ -246,3 +246,5 @@ public class MyPlugin : BasePlugin
     }
 }
 ```
+
+**When GameModeManager reloads** (`css_plugins reload GameModeManager`, or a new DLL copied in), its events start again with no handlers, and the capability returns a new object. A plugin that must hear every event gets the capability again at each map start and, when it's a different object, subscribes again.
