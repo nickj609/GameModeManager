@@ -225,7 +225,7 @@ namespace GameModeManager.Warmup
             }
         }
 
-        // A warmup cut short by a map change, a mode change or an unload: the same teardown, without starting the match
+        // A warmup cut short by a map change, a mode change or an unload: the same teardown, without restarting the match
         public void EndWarmup(WarmupEnd how)
         {
             if (how == WarmupEnd.Finished)
