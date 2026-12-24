@@ -72,6 +72,9 @@ namespace GameModeManager.Panel
         // In the order of Groups
         public IEnumerable<string> AllowedGroups => _groups == null ? Groups.Keys : Groups.Keys.Where(_groups.Contains);
 
+        // For the hello (PanelHello): ["all"], or the groups it takes, none for read only
+        public List<string> ForHello() => _groups == null ? new() { All } : AllowedGroups.ToList();
+
         // whois only reads the signed-in person's flags, and the panel needs it for everyone's roles. Any other command in no
         // group is refused while the list is limited, so one added later can't get past it
         public bool Allows(string command) => _groups == null || command == "whois" || (GroupOf(command) is string group && _groups.Contains(group));
