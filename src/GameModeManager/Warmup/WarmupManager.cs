@@ -201,6 +201,9 @@ namespace GameModeManager.Warmup
         // run when a map loads, so a warmup cfg's settings would stay. Run them again, then the mode's cfg on top.
         private void RestoreMode()
         {
+            // Warmup cfgs give a primary (dm, scoutz_only, awp_only) that a server.cfg rarely resets, so the warmup's gun
+            // would carry into the mode. A mode that gives one sets it again in its own cfg below.
+            Server.ExecuteCommand("mp_t_default_primary \"\"; mp_ct_default_primary \"\"");
             Server.ExecuteCommand("exec server.cfg");
 
             string? gameModeConfig = GameModeConfig();
