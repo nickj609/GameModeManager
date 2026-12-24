@@ -135,8 +135,52 @@ namespace GameModeManager.Common
                 ?? assembly.GetName().Version?.ToString() ?? "(no version)";
         }
 
-        // The last loaded assembly with that name: a hot reload can leave an older copy loaded
-        public static Assembly? FindAssembly(string name) => AppDomain.CurrentDomain.GetAssemblies().LastOrDefault(assembly => assembly.GetName().Name == name);
+        // The last loaded assembly with that name: a hot reload can leave an older copy loaded. Looking through every loaded
+        // assembly is slow, and the store, VIP checks and payouts ask on every use, so the answer (found or not) is kept until
+        // another assembly loads (it may be a newer copy, or the plugin put on the server since), for a minute at most
+        public static Assembly? FindAssembly(string name)
+        {
+            int generation;
+            lock (AssemblyLock)
+            {
+                if (Assemblies.TryGetValue(name, out (Assembly? Assembly, DateTime Until) kept) && DateTime.UtcNow < kept.Until)
+                    return kept.Assembly;
+                generation = _assemblyGeneration;
+            }
+            Assembly? found = AppDomain.CurrentDomain.GetAssemblies().LastOrDefault(assembly => assembly.GetName().Name == name);
+            lock (AssemblyLock)
+            {
+                // Not kept when an assembly loaded while looking: it may be the one asked for
+                if (generation == _assemblyGeneration)
+                    Assemblies[name] = (found, DateTime.UtcNow.Add(AssemblyKept));
+            }
+            return found;
+        }
+
+        // Drops what FindAssembly found: when an assembly loads, and for tests
+        public static void ForgetAssemblies()
+        {
+            lock (AssemblyLock)
+            {
+                _assemblyGeneration++;
+                Assemblies.Clear();
+            }
+        }
+
+        private static readonly TimeSpan AssemblyKept = TimeSpan.FromMinutes(1);
+        private static readonly object AssemblyLock = new();
+        private static readonly Dictionary<string, (Assembly? Assembly, DateTime Until)> Assemblies = new();
+        private static int _assemblyGeneration;
+        private static readonly AssemblyLoadEventHandler OnAssemblyLoad = (_, _) => ForgetAssemblies();
+
+        // Every load anywhere in the server drops the kept answers. Unsubscribed when GameModeManager's own code unloads (a hot
+        // reload), so the old copy can be freed
+        static PluginBinding()
+        {
+            AppDomain.CurrentDomain.AssemblyLoad += OnAssemblyLoad;
+            if (System.Runtime.Loader.AssemblyLoadContext.GetLoadContext(typeof(PluginBinding).Assembly) is { IsCollectible: true } own)
+                own.Unloading += _ => AppDomain.CurrentDomain.AssemblyLoad -= OnAssemblyLoad;
+        }
 
         // "a", "a and b", "a, b and c"
         private static string Join(List<string> names) => names.Count <= 1 ? string.Join("", names) : $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]}";

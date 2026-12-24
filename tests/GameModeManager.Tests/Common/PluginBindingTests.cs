@@ -1,4 +1,6 @@
 using System.Reflection;
+using System.Reflection.Emit;
+using System.Runtime.Loader;
 using GameModeManager.Common;
 using Microsoft.Extensions.Logging;
 
@@ -198,6 +200,63 @@ public class PluginBindingTests
         loaded = typeof(PluginBinding).Assembly; // Another copy, without the fake plugin's types
         Assert.NotSame(first, binder.Binding());
         Assert.Equal(1 + Contract.Members.Count, logger.Messages.Count);
+    }
+
+    // A binder that finds its plugin by name keeps what it found, yet binds again as soon as a newer copy loads (a hot reload
+    // of that plugin), without being told
+    [Fact]
+    public void BindsANewCopyOnceItLoads()
+    {
+        PluginBinding.ForgetAssemblies();
+        var logger = new ListLogger();
+        var binder = new PluginBinder(Contract, logger: () => logger);
+        PluginBinding first = binder.Binding()!;
+        Assert.Same(typeof(FakePlugin).Assembly, first.Assembly);
+        Assert.Same(first, binder.Binding());
+
+        var reload = new AssemblyLoadContext("reload", isCollectible: true);
+        try
+        {
+            Assembly copy;
+            using (FileStream file = File.OpenRead(typeof(FakePlugin).Assembly.Location))
+                copy = reload.LoadFromStream(file);
+
+            Assert.Same(copy, PluginBinding.FindAssembly(Contract.Assembly));
+            PluginBinding second = binder.Binding()!;
+            Assert.Same(copy, second.Assembly);
+            Assert.NotSame(first, second);
+            Assert.True(second.On(Names));
+            Assert.Same(second, binder.Binding());
+        }
+        finally
+        {
+            reload.Unload();
+        }
+    }
+
+    // A plugin that isn't there is kept as not there too, until an assembly loads: it may be that plugin, put on the server since
+    [Fact]
+    public void FindsAPluginLoadedAfterItWasMissing()
+    {
+        string name = $"GameModeManager.Tests.Later{Guid.NewGuid():N}";
+        Assert.Null(PluginBinding.FindAssembly(name));
+        Assert.Null(PluginBinding.FindAssembly(name));
+
+        // A small assembly of that name, loaded as a plugin's would be
+        var builder = new PersistedAssemblyBuilder(new AssemblyName(name), typeof(object).Assembly);
+        builder.DefineDynamicModule(name).DefineType("Later.Plugin", TypeAttributes.Public).CreateType();
+        using var image = new MemoryStream();
+        builder.Save(image);
+        image.Position = 0;
+        var context = new AssemblyLoadContext("later", isCollectible: true);
+        try
+        {
+            Assert.Same(context.LoadFromStream(image), PluginBinding.FindAssembly(name));
+        }
+        finally
+        {
+            context.Unload();
+        }
     }
 
     // Keeps each message logged, formatted
