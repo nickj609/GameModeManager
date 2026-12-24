@@ -25,6 +25,7 @@ namespace GameModeManager.Panel
         private PanelCommands _commands;
         private PanelData _data;
         private GameModeEvents _events;
+        private StringLocalizer _localizer;
         private ILogger<PanelAgent> _logger;
         // The panel's requests wait here and the game thread takes a few a frame: a burst (a full server opening their Store
         // at once) spreads over frames instead of lengthening one tick. Each answers a few milliseconds later, unseen
@@ -37,14 +38,17 @@ namespace GameModeManager.Panel
         private const string MapChanging = "The map is changing: try again in a few seconds.";
         private const string TooLarge = "The answer is too large to send to the panel.";
         private Config _config = new();
+        private volatile PanelAllow _allow = PanelAllow.Everything;   // Read on the connection's task
+        private List<string> _allowUnknown = new();
 
         // Define class constructor
-        public PanelAgent(PanelReport report, PanelCommands commands, PanelData data, GameModeEvents events, ILogger<PanelAgent> logger)
+        public PanelAgent(PanelReport report, PanelCommands commands, PanelData data, GameModeEvents events, StringLocalizer localizer, ILogger<PanelAgent> logger)
         {
             _report = report;
             _commands = commands;
             _data = data;
             _events = events;
+            _localizer = localizer;
             _logger = logger;
         }
 
@@ -67,6 +71,7 @@ namespace GameModeManager.Panel
         public void OnConfigParsed(Config config)
         {
             _config = config;
+            _allow = PanelAllow.From(config.Panel.Allow, out _allowUnknown);
         }
 
         // Define on load behavior
@@ -90,6 +95,12 @@ namespace GameModeManager.Panel
             }
             if (url.Scheme == "ws" && !url.IsLoopback)
                 _logger.LogWarning("[Panel] Panel.Url is ws://, not wss://: the link isn't encrypted on your network.");
+            if (_allowUnknown.Count > 0)
+                _logger.LogWarning("[Panel] Panel.Allow has {Names}, which aren't command groups. The groups are all, {Groups}.",
+                    string.Join(", ", _allowUnknown), string.Join(", ", PanelAllow.Groups.Keys));
+            if (!_allow.AllowsEverything)
+                _logger.LogInformation("[Panel] Panel.Allow: the panel may send {Groups}; it may always read the status",
+                    _allow.AllowedGroups.Any() ? string.Join(", ", _allow.AllowedGroups) : "nothing else");
 
             _data.Changed = () => Server.NextFrame(QueueStatus);
             string hello = JsonSerializer.Serialize(new
@@ -199,6 +210,15 @@ namespace GameModeManager.Panel
         // loads, so waiting for Handle would answer after the panel stopped waiting
         private void OnCommand(PanelCommand command)
         {
+            // Panel.Allow, the owner's limit: refused here, so it never reaches the game thread. Logged, as a refused command
+            // can be the first sign of a leaked token
+            if (!_allow.Allows(command.Name))
+            {
+                string group = PanelAllow.GroupOf(command.Name) ?? command.Name;
+                _logger.LogInformation("[Panel] {Admin} ({SteamId}): {Command} refused, Panel.Allow leaves out {Group}", command.AdminName, command.AdminSteamId, command.Name, group);
+                Reply(command, PanelResult.Refused(PanelProtocol.Plain(_localizer.Localize("panel.not-allowed", group), 256)));
+                return;
+            }
             if (_mapChanging && command.ChangesTheGame())
             {
                 Reply(command, PanelResult.Refused(MapChanging));
@@ -351,7 +371,7 @@ namespace GameModeManager.Panel
             long started = Stopwatch.GetTimestamp();
             try
             {
-                string? consoleProblem = PanelConsole.Where(_config.Panel.Console).Problem;
+                string? consoleProblem = _allow.Allows("console") ? PanelConsole.Where(_config.Panel.Console).Problem : "Panel.Allow in GameModeManager.json leaves out the console.";
                 status = _report.Build(consoleProblem);
             }
             catch (Exception error)

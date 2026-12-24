@@ -441,7 +441,8 @@
     "DatabaseTls": false,
     "SkinPicker": true,
     "Store": true,
-    "Countries": true
+    "Countries": true,
+    "Allow": [ "all" ]
   }
 }
 ```
@@ -609,6 +610,24 @@ The optional [GameModeManager web panel](https://github.com/nickj609/GameModeMan
 | SkinPicker          | The panel's **Skins** page, where signed-in players pick their own [WeaponPaints](https://github.com/Nereziel/cs2-WeaponPaints) skins, knife, gloves, stickers, charms, agents, music kits and pins. Needs `PluginData`, WeaponPaints loaded with its MySQL or MariaDB database, and **Skins** switched on in the panel (Site settings → Features; off by default). `false`: never on this server, whatever the panel says. It's the one thing GameModeManager writes to another plugin's database: only the signed-in player's own rows. **Valve bans the login tokens (GSLT) of servers that show items players don't own: use it at your own risk.** |
 | Store               | The panel's **Store** page, where signed-in players use their own [cs2-store](https://github.com/schwarper/cs2-store) credits and items. Needs `PluginData`, cs2-store loaded with its database, and **Store** switched on in the panel (Site settings → Features; off by default). `false`: never on this server. Buying, equipping and selling go through the store's own API, for players who are on the server. |
 | Countries           | The panel's **Player countries**: each player's country, looked up on this server from their IP in [DB-IP](https://db-ip.com)'s free database (CC BY 4.0). GameModeManager downloads it to its `data` folder and refreshes it when it's a month old (at the next server start). Only the two-letter country code goes to the panel; IP addresses never leave the server. The panel can also hide it under Site settings → Features. |
+| Allow               | What the panel may do on this server, on top of each admin's own flags. `["all"]` (the default): everything. Or a list of groups, like `["maps", "settings", "actions", "rounds"]`; the panel's other commands are refused with "This server's Panel.Allow leaves out ..." and logged. The status, chat log and roles (`whois`) always go. A limit for a leaked server token or a panel bug: keep `plugins`, `moderation` and `console` out unless you use them. Groups below. |
+
+| Group      | Panel commands                                                                                                   |
+| ---------- | ---------------------------------------------------------------------------------------------------------------- |
+| maps       | Change and set the next mode or map, random mode or map, start a vote                                             |
+| settings   | Turn settings on or off, set value settings                                                                      |
+| actions    | Run actions                                                                                                      |
+| warmup     | Start, schedule and end warmup                                                                                   |
+| rounds     | Pause, unpause, timeouts, replay or restore a round, freeze players, end round, restart match                    |
+| rotation   | The Rotation page and its saves to this file                                                                     |
+| matchzy    | MatchZy's commands                                                                                               |
+| server     | Hostname and team names                                                                                          |
+| plugins    | Load, unload and reload plugins                                                                                  |
+| moderation | Bans, mutes, warnings, admins and groups (CS2-SimpleAdmin), VIPs (VIPCore), kick and message a player            |
+| console    | The console (also needs `Console`)                                                                               |
+| lists      | Read the Moderation page's lists, ranks and VIPs, and this server's players and admins                           |
+| skins      | Players' own WeaponPaints skins (also needs `SkinPicker`)                                                       |
+| store      | Players' own cs2-store credits and items (also needs `Store`)                                                    |
 
 > [!NOTE]
-> Every command from the panel is logged as `[Panel] <admin> (<SteamID>): <command>`, and players see the same chat lines as when an admin uses the in-game menus.
+> Every command from the panel is logged as `[Panel] <admin> (<SteamID>): <command>`, and players see the same chat lines as when an admin uses the in-game menus. Admin and player names reach the panel and the log without control characters.

@@ -174,6 +174,7 @@ namespace GameModeManager
         public bool SkinPicker { get; set; } = true; // The panel's Skins page (off in the panel until its owner turns it on): players pick their own WeaponPaints skins. Needs PluginData, and writes to WeaponPaints' own database (the signed-in player's rows only). Valve bans the login tokens of servers that give players items they don't own
         public bool Store { get; set; } = true; // The panel's Store page (off in the panel until its owner turns it on): players use their own cs2-store credits and items. Needs PluginData
         public bool Countries { get; set; } = true; // The panel's "Player countries": each player's country, looked up on this server from their IP in DB-IP's free database (downloaded monthly next to this plugin). Only the two-letter country code is sent; IP addresses never leave the server
+        public List<string> Allow { get; set; } = new() { "all" }; // What the panel may do on this server, on top of each admin's flags: "all", or groups (maps, settings, actions, warmup, rounds, rotation, matchzy, server, plugins, moderation, console, lists, skins, store). Others are refused; the status and roles are always read
     }
 
     // Define game mode settings

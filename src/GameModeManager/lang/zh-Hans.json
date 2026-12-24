@@ -245,5 +245,6 @@
   "admin.one-map": "此模式只有一张地图。",
   "timelimit.invalid-bool-error": "无效的值：{0}。请使用 true 或 false。",
   "store.vip-only": "{GREEN}{0}{DEFAULT} 仅限 VIP。积分已退还。",
-  "store.mission-credits": "已完成任务：{GREEN}{0}{DEFAULT}。你获得了 {GREEN}{1}{DEFAULT} 商店积分。"
+  "store.mission-credits": "已完成任务：{GREEN}{0}{DEFAULT}。你获得了 {GREEN}{1}{DEFAULT} 商店积分。",
+  "panel.not-allowed": "此服务器的 Panel.Allow 未包含 {0}。"
 }

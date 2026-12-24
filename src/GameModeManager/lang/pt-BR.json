@@ -245,5 +245,6 @@
   "admin.one-map": "Este modo tem apenas um mapa.",
   "timelimit.invalid-bool-error": "Valor inválido: {0}. Use true ou false.",
   "store.vip-only": "{GREEN}{0}{DEFAULT} é só para VIPs. Seus créditos foram devolvidos.",
-  "store.mission-credits": "Missões concluídas: {GREEN}{0}{DEFAULT}. Você ganhou {GREEN}{1}{DEFAULT} créditos da loja."
+  "store.mission-credits": "Missões concluídas: {GREEN}{0}{DEFAULT}. Você ganhou {GREEN}{1}{DEFAULT} créditos da loja.",
+  "panel.not-allowed": "O Panel.Allow deste servidor exclui {0}."
 }

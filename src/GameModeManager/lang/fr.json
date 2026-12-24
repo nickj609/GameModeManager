@@ -245,5 +245,6 @@
   "admin.one-map": "Ce mode n'a qu'une seule carte.",
   "timelimit.invalid-bool-error": "Valeur non valide : {0}. Utilisez true ou false.",
   "store.vip-only": "{GREEN}{0}{DEFAULT} est réservé aux VIP. Vos crédits vous ont été rendus.",
-  "store.mission-credits": "Missions terminées : {GREEN}{0}{DEFAULT}. Vous gagnez {GREEN}{1}{DEFAULT} crédits de boutique."
+  "store.mission-credits": "Missions terminées : {GREEN}{0}{DEFAULT}. Vous gagnez {GREEN}{1}{DEFAULT} crédits de boutique.",
+  "panel.not-allowed": "Panel.Allow sur ce serveur exclut {0}."
 }
