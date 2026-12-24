@@ -77,7 +77,7 @@ public sealed class K4SystemTests : IDisposable
         _css.Write("plugins/K4-System/missions.jsonc", """{ "kills_easy": { "Type": "Kills", "Target": 10, "Difficulty": "easy" } }""");
         _css.Write("plugins/K4-System/achievements.jsonc", """{ "first_blood": { "Type": "OpeningKills", "Goal": 1 } }""");
         (k4, _) = Connect(MySql(""));
-        Assert.Equal(new[] { "ranks", "player", "missions", "completed", "top", "pool", "stats", "statboard", "achievements", "allachievements" }, k4.Lists.Select(l => l.Id));
+        Assert.Equal(new[] { "ranks", "player", "missions", "completed", "top", "pool", "stats", "statboard", "kdboard", "hsboard", "achievements", "allachievements" }, k4.Lists.Select(l => l.Id));
     }
 
     // The lists in K4SystemData.Stats.cs take their languages from K4SystemData.cs: static fields in two files of a partial
@@ -101,6 +101,8 @@ public sealed class K4SystemTests : IDisposable
     [InlineData("ranks")]
     [InlineData("top")]
     [InlineData("statboard")]
+    [InlineData("kdboard")]
+    [InlineData("hsboard")]
     public void SearchesOnlyThroughParameters(string list)
     {
         _css.Write("plugins/K4-System/missions.jsonc", """{ "kills_easy": { "Type": "Kills", "Target": 10, "Difficulty": "easy" } }""");
@@ -154,6 +156,8 @@ public sealed class K4SystemTests : IDisposable
     [InlineData("ranks", "points")]
     [InlineData("top", "done")]
     [InlineData("statboard", "kills")]
+    [InlineData("kdboard", "rate")]
+    [InlineData("hsboard", "rate")]
     public void BoardsCountThePlayersAboveOnce(string list, string score)
     {
         _css.Write("plugins/K4-System/missions.jsonc", """{ "kills_easy": { "Type": "Kills", "Target": 10, "Difficulty": "easy" } }""");
@@ -170,6 +174,57 @@ public sealed class K4SystemTests : IDisposable
             string above = select[select.IndexOf("LEFT JOIN", StringComparison.Ordinal)..];
             Assert.DoesNotContain("@like", above);
         }
+    }
+
+    // K/D and HS% rank only players with the kills the panel asks for (its Site settings), sent as a parameter; the rate is
+    // the database's own decimal, so a place and the order agree, and players above are counted with the same minimum
+    [Theory]
+    [InlineData("kdboard", "s.kills / GREATEST(s.deaths, 1) AS rate", "SELECT kills / GREATEST(deaths, 1) AS score FROM `srv_k4stats` WHERE kills >= @min")]
+    [InlineData("hsboard", "s.headshots / s.kills AS rate", "SELECT headshots / kills AS score FROM `srv_k4stats` WHERE kills >= @min")]
+    public void RateBoardsRankOnlyPlayersWithEnoughKills(string list, string rate, string above)
+    {
+        var (k4, _) = Connect(MySql("srv_"));
+        DataQuery query = k4.Query(list, "", "", new PanelCommand { Args = new() { ["min"] = "250" } })!;
+        Assert.Equal(250, query.Parameters["@min"]);
+        Assert.Contains(rate, query.Select);
+        Assert.Contains("WHERE s.kills >= @min ORDER BY rate DESC, s.kills DESC, s.steam_id LIMIT @limit OFFSET @offset) p", query.Select);
+        Assert.Contains(above, query.Select);
+        Assert.EndsWith("ORDER BY p.rate DESC, p.kills DESC, p.steamid", query.Select);
+        Assert.Equal("SELECT COUNT(*) FROM `srv_k4stats` s WHERE s.kills >= @min", query.Count);
+        Assert.DoesNotContain("250", query.Select);
+        // The kills board's columns, so the panel shows them the same way
+        Assert.Equal(k4.Query("statboard", "", "")!.Columns.Select(c => c.Key), query.Columns.Select(c => c.Key));
+    }
+
+    [Theory]
+    [InlineData("1", 1)]
+    [InlineData("100000", 100000)]
+    [InlineData("25", 25)]
+    [InlineData("", 100)]
+    [InlineData("0", 100)]
+    [InlineData("-5", 100)]
+    [InlineData("+5", 100)]
+    [InlineData(" 50", 100)]
+    [InlineData("100001", 100)]
+    [InlineData("1e3", 100)]
+    [InlineData("50; DROP TABLE k4stats", 100)]
+    public void TakesAPlainMinimumOnly(string min, int expected) => Assert.Equal(expected, K4SystemData.Minimum(min));
+
+    // An older panel sends no minimum: 100 kills
+    [Fact]
+    public void RateBoardsNeedAHundredKillsUnlessAsked()
+    {
+        var (k4, _) = Connect(MySql(""));
+        Assert.Equal(100, k4.Query("kdboard", "", "")!.Parameters["@min"]);
+        Assert.Equal(100, k4.Query("hsboard", "", "", new PanelCommand())!.Parameters["@min"]);
+    }
+
+    [Fact]
+    public void RateBoardsNeedTheStatsModule()
+    {
+        var (k4, _) = Connect(MySql(""), """ "modules": { "stats": false }, """);
+        Assert.Null(k4.Query("kdboard", "", ""));
+        Assert.Null(k4.Query("hsboard", "", ""));
     }
 
     [Fact]

@@ -21,6 +21,9 @@ namespace GameModeManager.Panel
         // A list's fixed query for this filter and search, or null for an unknown list
         public abstract DataQuery? Query(string list, string filter, string search);
 
+        // The same with the command's other arguments, for the lists that take more (K4-System's K/D and HS% boards: "min")
+        public virtual DataQuery? Query(string list, string filter, string search, PanelCommand command) => Query(list, filter, search);
+
         // The console line for a write, from checked arguments (SteamID64, minutes, reason ...), or null when not offered
         public virtual string? Command(string list, string action, PanelCommand command) => null;
 
@@ -216,7 +219,7 @@ namespace GameModeManager.Panel
                 reply(PanelResult.Refused("Search by a name or SteamID64, up to 64 characters."));
                 return;
             }
-            DataQuery? query = source.Query(command.Arg("list"), command.Arg("filter"), search);
+            DataQuery? query = source.Query(command.Arg("list"), command.Arg("filter"), search, command);
             if (query == null)
             {
                 reply(PanelResult.Refused("That list isn't offered."));

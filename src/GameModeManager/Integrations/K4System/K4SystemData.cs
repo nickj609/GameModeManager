@@ -27,7 +27,7 @@ namespace GameModeManager.Integrations.K4System
                 if (setup.Missions != null)
                     lists.AddRange(new[] { MissionList, CompletedList, TopList, PoolList });
                 if (setup.Stats)
-                    lists.AddRange(new[] { StatsList, StatBoard });
+                    lists.AddRange(new[] { StatsList, StatBoard, KdBoard, HsBoard });
                 if (setup.Achievements != null)
                     lists.AddRange(new[] { AchievementList, AchievementPool });
                 return lists;
@@ -87,7 +87,12 @@ namespace GameModeManager.Integrations.K4System
             return PluginDatabase.FromConfig(storage, Name, file);
         }
 
-        public override DataQuery? Query(string list, string filter, string search)
+        public override DataQuery? Query(string list, string filter, string search) => Query(list, filter, search, Sample);
+
+        // The K/D and HS% boards take "min", the kills a player needs before they're ranked (the panel's Site settings)
+        public override DataQuery? Query(string list, string filter, string search, PanelCommand command) => Query(list, filter, search, Minimum(command.Arg("min")));
+
+        private DataQuery? Query(string list, string filter, string search, int min)
         {
             Setup setup = _setup;
             string ranks = $"`{setup.Prefix}k4ranks`";
@@ -194,7 +199,7 @@ namespace GameModeManager.Integrations.K4System
             }
 
             // Stats and achievements (K4SystemData.Stats.cs): the boards, and one player's
-            if (StatsQuery(setup, list, filter, search) is { } stats)
+            if (StatsQuery(setup, list, filter, search, min) is { } stats)
                 return stats;
 
             // The rest are one player's, by their exact SteamID64
