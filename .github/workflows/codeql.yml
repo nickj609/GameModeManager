@@ -1,0 +1,71 @@
+name: CodeQL
+
+# GitHub's code scanning for C#: builds GameModeManager, its API, the tests and tools as ci.yml does, and reports what
+# CodeQL finds under Security > Code scanning. Also weekly, as new queries can find things in code that hasn't changed.
+
+permissions: {}
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 5 * * 1'
+  workflow_dispatch:
+
+# A newer push to the same branch or pull request replaces a run still going
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: Analyze (C#)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: GameModeManager
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: GameModeManager
+          persist-credentials: false
+
+      # GameModeManager.csproj references MenuManagerApi from this sibling folder. Same version as ci.yml and release.yml.
+      - name: Checkout PanoramaMenuManager
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: RRimmer/PanoramaMenuManagerCS2
+          ref: MenuManagerCS2-1.3.01
+          path: PanoramaMenuManagerCS2
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          dotnet-version: '10.0.x'
+
+      # A version tag, not a commit like the other actions: pin both CodeQL steps to the commit of the v4 tag they use
+      # (Dependabot then keeps that pin current)
+      - name: Start CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: csharp
+          build-mode: manual
+          source-root: GameModeManager
+
+      # The solution, not a project: the plugin's PublicBuild target needs SolutionDir. No compiler server, so CodeQL sees
+      # every compile
+      - name: Build
+        run: dotnet build GameModeManager.sln -c Release -p:UseSharedCompilation=false
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:csharp
+          checkout_path: ${{ github.workspace }}/GameModeManager
