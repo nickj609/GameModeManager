@@ -17,6 +17,26 @@ namespace GameModeManager.Panel
         {
             DefaultIgnoreCondition = JsonIgnoreCondition.Never
         };
+
+        // A name or a chat line as the panel and the log show it: no control characters (a colour code or a line break would
+        // fake another log line or chat line) and no bidirectional overrides (which make a name read as something else), trimmed
+        // and cut at max
+        public static string Plain(string? text, int max)
+        {
+            if (string.IsNullOrEmpty(text))
+                return "";
+            var plain = new System.Text.StringBuilder(Math.Min(text.Length, max));
+            foreach (char c in text)
+            {
+                if (!char.IsControl(c) && c is not (>= '\u202A' and <= '\u202E') and not (>= '\u2066' and <= '\u2069'))
+                    plain.Append(c);
+            }
+            string trimmed = plain.ToString().Trim();
+            if (trimmed.Length <= max)
+                return trimmed;
+            int cut = char.IsHighSurrogate(trimmed[max - 1]) ? max - 1 : max;   // Not half an emoji
+            return trimmed[..cut].TrimEnd();
+        }
     }
 
     public sealed class PanelCommand
@@ -46,6 +66,9 @@ namespace GameModeManager.Panel
 
         public static PanelResult Done(string message) => new() { Ok = true, Message = message };
         public static PanelResult Refused(string message) => new() { Ok = false, Message = message };
+
+        // A command that threw: answered, so the panel doesn't wait 15 s and say it timed out
+        public static PanelResult Failed() => Refused("GameModeManager couldn't do that. The server's log says why.");
     }
 
     // What GameModeManager's menus ask after a setting change, for the panel to ask too

@@ -35,6 +35,7 @@ namespace GameModeManager.Panel
         private const double SlowMs = 2.0;   // A request taking longer on the game thread is logged, to find what to move off it
         private const double SlowStatusMs = 5.0;   // The same for a status, which reads much more: logged once a map
         private const string MapChanging = "The map is changing: try again in a few seconds.";
+        private const string TooLarge = "The answer is too large to send to the panel.";
         private Config _config = new();
 
         // Define class constructor
@@ -55,6 +56,7 @@ namespace GameModeManager.Panel
         private BasePlugin? _plugin;
         private readonly PanelStatusOrder _statusOrder = new();
         private bool _slowStatusLogged;
+        private volatile bool _largeStatusLogged;   // Set on a background task, reset on the game thread
 
         // From a map's end until the next one's game rules are found, a status would read the old map's: none is built then,
         // and no command that changes the game runs (Handle). Set on the game thread, read on the connection's task too
@@ -134,6 +136,7 @@ namespace GameModeManager.Panel
                 return;
 
             _slowStatusLogged = false;
+            _largeStatusLogged = false;
             int ended = _mapsEnded;
             _plugin.AddTimer(2.0f, () =>
             {
@@ -219,7 +222,9 @@ namespace GameModeManager.Panel
                 }
                 catch (Exception error)
                 {
+                    // Answered, so the panel says it failed (it may have half run) rather than that it timed out
                     _logger.LogError(error, "Panel: {Command} failed", command.Name);
+                    Reply(command, PanelResult.Failed());
                 }
                 double took = Stopwatch.GetElapsedTime(one).TotalMilliseconds;
                 if (took > SlowMs)
@@ -326,7 +331,14 @@ namespace GameModeManager.Panel
         private void Reply(PanelCommand command, PanelResult result)
         {
             result.Id = command.Id;
-            _connection?.Send(JsonSerializer.Serialize(result, PanelProtocol.Json));
+            _connection?.SendResult(ResultJson(result));
+        }
+
+        // A result as the panel takes it: one over its 1 MB limit would end the link, so it's answered with a refusal instead
+        internal static string ResultJson(PanelResult result)
+        {
+            string json = JsonSerializer.Serialize(result, PanelProtocol.Json);
+            return PanelConnection.Fits(json) ? json : JsonSerializer.Serialize(new PanelResult { Id = result.Id, Message = TooLarge }, PanelProtocol.Json);
         }
 
         // On the game thread. Not while the map changes: the map's start sends one once the game rules are back.
@@ -361,7 +373,15 @@ namespace GameModeManager.Panel
                 try
                 {
                     string json = JsonSerializer.Serialize(new { type = "status", status }, PanelProtocol.Json);
-                    _statusOrder.Send(number, () => connection.Send(json));
+                    if (!PanelConnection.Fits(json))
+                    {
+                        // The panel would end the link for it, and every status after would do the same
+                        if (!_largeStatusLogged)
+                            _logger.LogWarning("[Panel] The status is over the panel's 1 MB limit, so the panel isn't getting it (logged once a map). Fewer maps, modes or settings make it smaller.");
+                        _largeStatusLogged = true;
+                        return;
+                    }
+                    _statusOrder.Send(number, () => connection.SendStatus(json));
                 }
                 catch (Exception error) when (error is not OutOfMemoryException)
                 {
@@ -443,7 +463,7 @@ namespace GameModeManager.Panel
         private void OnValueSettingChanged(IValueSetting setting, string label) => Event("setting", $"{setting.Name} set to {label}");
         private void OnActionRun(IGameAction action) => Event("action", $"Action {action.Name} run");
         private void OnVoteFinished(string title, bool passed, int yes, int no) =>
-            Event("vote", $"Vote {(passed ? "passed" : "failed")} ({yes} yes, {no} no): {System.Text.RegularExpressions.Regex.Replace(title, @"[\x00-\x1F]+", "")}");
+            Event("vote", $"Vote {(passed ? "passed" : "failed")} ({yes} yes, {no} no): {PanelProtocol.Plain(title, 256)}");
         private void OnRoundRestored(int round) => Event("round", $"Back to the start of round {round}");
         private void OnWarmupStarted(IMode mode) => Event("warmup", $"Warmup started: {mode.Name}");
         private void OnWarmupEnded() => Event("warmup", "Warmup ended");
@@ -456,16 +476,14 @@ namespace GameModeManager.Panel
         {
             if (_connection?.Connected != true || player == null || !player.IsValid || player.IsBot || player.AuthorizedSteamID == null)
                 return HookResult.Continue;
-            string text = info.GetArg(1).Trim();
+            string text = PanelProtocol.Plain(info.GetArg(1), 256);
             if (text.Length == 0)
                 return HookResult.Continue;
-            if (text.Length > 256)
-                text = text[..256];
             _connection.Send(JsonSerializer.Serialize(new
             {
                 type = "chat",
                 steamId = player.AuthorizedSteamID.SteamId64.ToString(),
-                name = player.PlayerName,
+                name = PanelProtocol.Plain(player.PlayerName, 128),
                 team = PanelServerData.TeamName(player.TeamNum),
                 text,
                 teamOnly,

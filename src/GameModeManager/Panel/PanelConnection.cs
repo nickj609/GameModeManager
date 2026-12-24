@@ -3,6 +3,8 @@ using System.Text;
 using System.Text.Json;
 using System.Net.WebSockets;
 using System.Threading.Channels;
+using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.Extensions.Logging;
 
 // Declare namespace
@@ -16,15 +18,17 @@ namespace GameModeManager.Panel
     public sealed class PanelConnection
     {
         // Define class properties
-        private const int MaxMessageBytes = 1024 * 1024;
+        public const int MaxMessageBytes = 1024 * 1024;   // The panel's limit too: a bigger message ends the link
         private readonly Uri _url;
         private readonly PanelSecrets _secrets;
         private readonly string _hello;
         private readonly Action<PanelCommand> _onCommand;
         private readonly Action _onConnected;
         private readonly ILogger _logger;
-        private readonly Channel<string> _outgoing = Channel.CreateBounded<string>(new BoundedChannelOptions(256) { FullMode = BoundedChannelFullMode.DropOldest });
-        private readonly CancellationTokenSource _stop = new();
+        private readonly PanelOutbox _outbox = new();
+        private readonly CancellationTokenSource _stop = new();      // Aborts everything
+        private readonly CancellationTokenSource _closing = new();   // Stop asked for a clean close
+        private readonly ConcurrentDictionary<string, bool> _tooLargeLogged = new();
         private Task? _loop;
         private string? _lastProblem;
         private volatile bool _connected; // Set by the background task, read from the game thread and others
@@ -48,32 +52,54 @@ namespace GameModeManager.Panel
             _loop = Task.Run(() => RunAsync(_stop.Token));
         }
 
-        // Stops the loop and closes the link, waiting at most 2 seconds, so a plugin reload never leaves an old loop running
-        // (the panel would refuse the new one as a second link for this server)
+        // Closes the link with a close frame, so the panel lets this server go at once and a reloaded GameModeManager's new
+        // link isn't taken for a second one. Waits at most a second on the game thread (one round trip to the panel is usual),
+        // then aborts whatever is left, so a reload never leaves an old loop running.
         public void Stop()
         {
-            _stop.Cancel();
-            _outgoing.Writer.TryComplete();
+            _outbox.Complete();   // The writer finishes the message it's on, then sends the close frame
+            _closing.Cancel();    // A wait to reconnect, or a connect, ends at once
             try
             {
-                _loop?.Wait(TimeSpan.FromSeconds(2));
+                _loop?.Wait(TimeSpan.FromSeconds(1));
             }
             catch (AggregateException)
             {
             }
+            _stop.Cancel();
         }
 
         // From any thread. Dropped when not connected: the agent sends a full status on every (re)connect anyway.
+        // An event or a chat line: the oldest go when too many wait
         public void Send(string json)
         {
             if (Connected)
-                _outgoing.Writer.TryWrite(json);
+                _outbox.Add(json);
         }
+
+        // The answer to a command: never dropped, as the panel is waiting for it
+        public void SendResult(string json)
+        {
+            if (Connected)
+                _outbox.AddResult(json);
+        }
+
+        // A status: each one is the whole state, so only the newest waits
+        public void SendStatus(string json)
+        {
+            if (Connected)
+                _outbox.SetStatus(json);
+        }
+
+        // Whether the panel takes a message this long. A UTF-8 character is at most 3 bytes per UTF-16 char, so most are
+        // answered without counting.
+        public static bool Fits(string json) => json.Length <= MaxMessageBytes / 3 || Encoding.UTF8.GetByteCount(json) <= MaxMessageBytes;
 
         private async Task RunAsync(CancellationToken stop)
         {
             int failures = 0;
-            while (!stop.IsCancellationRequested)
+            using var ending = CancellationTokenSource.CreateLinkedTokenSource(stop, _closing.Token);
+            while (!ending.IsCancellationRequested)
             {
                 bool wasUp = false;
                 TimeSpan wait = TimeSpan.Zero;
@@ -88,35 +114,41 @@ namespace GameModeManager.Panel
                         socket.Options.SetRequestHeader("CF-Access-Client-Secret", _secrets.AccessClientSecret);
                     }
 
-                    using (var connectTimeout = CancellationTokenSource.CreateLinkedTokenSource(stop))
+                    using (var connectTimeout = CancellationTokenSource.CreateLinkedTokenSource(ending.Token))
                     {
                         connectTimeout.CancelAfter(TimeSpan.FromSeconds(15));
                         await socket.ConnectAsync(_url, connectTimeout.Token);
                     }
-                    await SendTextAsync(socket, _hello, stop);
+                    await SendTextAsync(socket, _hello, ending.Token);
 
-                    string? first = await ReceiveTextAsync(socket, stop);
+                    string? first = await ReceiveTextAsync(socket, ending.Token);
                     string? refused = null;
                     using (JsonDocument answer = JsonDocument.Parse(first ?? "{}"))
                     {
-                        string type = TypeOf(answer);
+                        string type = TypeOf(answer.RootElement);
                         if (type != "welcome")
-                            refused = type == "error" && answer.RootElement.TryGetProperty("message", out var message) ? message.GetString() ?? "" : "no welcome";
+                            refused = type == "error" && answer.RootElement.TryGetProperty("message", out var message) && message.ValueKind == JsonValueKind.String
+                                ? message.GetString() ?? ""
+                                : "no welcome";
                     }
                     if (refused != null)
                     {
                         // A protocol or version mismatch won't fix itself in a minute
-                        Problem($"The panel refused this server: {refused}");
+                        Problem($"The panel refused this server: {PanelProtocol.Plain(refused, 256)}");
                         wait = TimeSpan.FromMinutes(5);
                         throw new InvalidDataException(refused);
                     }
 
+                    // What the last link didn't get to send isn't for this one: the panel failed its commands when it dropped
+                    _outbox.Clear();
                     _connected = wasUp = true;
                     failures = 0;
                     _logger.LogInformation("[Panel] Connected to {Url}", _url.GetLeftPart(UriPartial.Authority));
                     _lastProblem = null;
-                    _onConnected();
+                    if (!_closing.IsCancellationRequested)
+                        _onConnected();
 
+                    // Reading stops only for an abort, not for Stop's close: the panel's answer to the close frame ends it
                     using var linkDown = CancellationTokenSource.CreateLinkedTokenSource(stop);
                     Task writer = WriteLoopAsync(socket, linkDown.Token);
                     try
@@ -134,8 +166,13 @@ namespace GameModeManager.Panel
                         await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "bye", closeTimeout.Token);
                     }
                 }
-                catch (OperationCanceledException) when (stop.IsCancellationRequested)
+                catch (OperationCanceledException) when (ending.IsCancellationRequested)
                 {
+                    break;
+                }
+                catch (Exception error) when (_closing.IsCancellationRequested && error is WebSocketException or IOException)
+                {
+                    // Stopping: the panel ended the link as it answered the close
                     break;
                 }
                 catch (Exception error) when (error is WebSocketException or OperationCanceledException or JsonException or InvalidDataException or IOException)
@@ -145,11 +182,17 @@ namespace GameModeManager.Panel
                     if (wait == TimeSpan.Zero)
                         Problem($"Can't reach the panel at {_url.GetLeftPart(UriPartial.Authority)}: {error.Message}");
                 }
+                catch (Exception error)
+                {
+                    // Anything else must not end the loop: its task would fault unseen, and this server would be off the panel,
+                    // with nothing in the log, until GameModeManager reloads
+                    _logger.LogError(error, "[Panel] The link to the panel failed");
+                }
                 finally
                 {
                     _connected = false;
                     if (wasUp)
-                        _logger.LogInformation(stop.IsCancellationRequested ? "[Panel] Link to the panel closed" : "[Panel] Link to the panel closed; reconnecting");
+                        _logger.LogInformation(ending.IsCancellationRequested ? "[Panel] Link to the panel closed" : "[Panel] Link to the panel closed; reconnecting");
                 }
 
                 if (wait == TimeSpan.Zero)
@@ -160,7 +203,7 @@ namespace GameModeManager.Panel
                 }
                 try
                 {
-                    await Task.Delay(wait, stop);
+                    await Task.Delay(wait, ending.Token);
                 }
                 catch (OperationCanceledException)
                 {
@@ -185,12 +228,83 @@ namespace GameModeManager.Panel
                 if (text == null)
                     return;
 
-                using JsonDocument document = JsonDocument.Parse(text);
-                if (TypeOf(document) != "command")
-                    continue;   // Anything else is from a newer panel; ignored, not fatal
-                PanelCommand? command = document.Deserialize<PanelCommand>(PanelProtocol.Json);
-                if (command != null && command.Id.Length > 0)
+                // While Stop closes the link, nothing more goes to the game thread: the plugin is unloading
+                if (_closing.IsCancellationRequested)
+                    continue;
+                PanelCommand? command = ReadCommand(text, out string? unreadable);
+                if (unreadable != null)
+                {
+                    // A command with an id but fields of the wrong kind: a panel bug, answered so the panel doesn't wait for it
+                    _logger.LogWarning("[Panel] A command from the panel couldn't be read, so it was refused");
+                    Answer(unreadable, PanelResult.Failed());
+                    continue;
+                }
+                if (command == null)
+                    continue;   // Not JSON, not a command (a newer panel's message: ignored, not fatal), or no id to answer
+                try
+                {
                     _onCommand(command);
+                }
+                catch (Exception error)
+                {
+                    _logger.LogError(error, "[Panel] {Command} failed", command.Name);
+                    Answer(command.Id, PanelResult.Failed());
+                }
+            }
+        }
+
+        private void Answer(string id, PanelResult result)
+        {
+            result.Id = id;
+            SendResult(JsonSerializer.Serialize(result, PanelProtocol.Json));
+        }
+
+        // A command from the panel, or null for anything else. Each field is checked before it's read: "id": null or a number
+        // where text belongs would otherwise throw out of the read loop. A command that has an id but can't be read sets
+        // unreadable, so it can be answered. Names are made plain here, for the log and for players' chat.
+        internal static PanelCommand? ReadCommand(string text, out string? unreadable)
+        {
+            unreadable = null;
+            JsonDocument document;
+            try
+            {
+                document = JsonDocument.Parse(text);
+            }
+            catch (JsonException)
+            {
+                return null;
+            }
+            using (document)
+            {
+                JsonElement root = document.RootElement;
+                if (TypeOf(root) != "command")
+                    return null;
+                string id = root.TryGetProperty("id", out JsonElement idElement) && idElement.ValueKind == JsonValueKind.String ? idElement.GetString() ?? "" : "";
+                if (id.Length is 0 or > 128)
+                    return null;
+
+                PanelCommand? command;
+                try
+                {
+                    command = root.Deserialize<PanelCommand>(PanelProtocol.Json);
+                }
+                catch (JsonException)
+                {
+                    command = null;
+                }
+                if (command == null)
+                {
+                    unreadable = id;
+                    return null;
+                }
+                // The arguments stay as they came: each command checks its own, and refuses a line break rather than losing it
+                command.Id = id;
+                command.Type ??= "";
+                command.Name = PanelProtocol.Plain(command.Name, 64);
+                command.AdminSteamId = PanelProtocol.Plain(command.AdminSteamId, 32);
+                command.AdminName = PanelProtocol.Plain(command.AdminName, 64);
+                command.Args = command.Args?.ToDictionary(arg => arg.Key, arg => arg.Value ?? "") ?? new();
+                return command;
             }
         }
 
@@ -198,15 +312,38 @@ namespace GameModeManager.Panel
         {
             try
             {
-                while (await _outgoing.Reader.WaitToReadAsync(linkDown))
+                while (await _outbox.WaitAsync(linkDown))
                 {
-                    while (_outgoing.Reader.TryRead(out string? json))
-                        await SendTextAsync(socket, json, linkDown);
+                    while (_outbox.TryTake(out string? json))
+                    {
+                        byte[] bytes = Encoding.UTF8.GetBytes(json);
+                        if (bytes.Length > MaxMessageBytes)
+                        {
+                            // The panel would end the link for it, and the next status would do the same again
+                            string kind = KindOf(json);
+                            if (_tooLargeLogged.TryAdd(kind, true))
+                                _logger.LogWarning("[Panel] A {Kind} message is over the panel's 1 MB limit ({Bytes} bytes), so it wasn't sent", kind, bytes.Length);
+                            continue;
+                        }
+                        await socket.SendAsync(bytes, WebSocketMessageType.Text, true, linkDown);
+                    }
                 }
+                // Stop: a close frame, not an abort
+                using var closeTimeout = CancellationTokenSource.CreateLinkedTokenSource(linkDown);
+                closeTimeout.CancelAfter(TimeSpan.FromSeconds(1));
+                await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "bye", closeTimeout.Token);
             }
-            catch (Exception error) when (error is OperationCanceledException or WebSocketException or ChannelClosedException)
+            catch (Exception error) when (error is OperationCanceledException or WebSocketException or ChannelClosedException or IOException or ObjectDisposedException)
             {
             }
+        }
+
+        // The message's type ("status", "result" ...): the serializer writes it first
+        private static string KindOf(string json)
+        {
+            const string start = "{\"type\":\"";
+            int end = json.StartsWith(start, StringComparison.Ordinal) ? json.IndexOf('"', start.Length) : -1;
+            return end > start.Length && end - start.Length <= 16 ? json[start.Length..end] : "panel";
         }
 
         private static async Task SendTextAsync(ClientWebSocket socket, string text, CancellationToken stop)
@@ -231,9 +368,107 @@ namespace GameModeManager.Panel
             }
         }
 
-        private static string TypeOf(JsonDocument document) =>
-            document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty("type", out JsonElement type)
+        private static string TypeOf(JsonElement root) =>
+            root.ValueKind == JsonValueKind.Object && root.TryGetProperty("type", out JsonElement type) && type.ValueKind == JsonValueKind.String
                 ? type.GetString() ?? ""
                 : "";
+    }
+
+    // Define class
+    // What waits to go to the panel, in the order it came, so a result still goes before the status that follows it. Results
+    // are never dropped: the panel waits for each. A status is the whole state, so a newer one replaces one still waiting
+    // (at the end, after the results before it). Events and chat lines lose the oldest when more than 256 wait.
+    // Any thread adds; the link's writer takes.
+    internal sealed class PanelOutbox
+    {
+        // Define class properties
+        public const int MaxOthers = 256;
+        private enum Kind { Result, Status, Other }
+        private readonly object _lock = new();
+        private readonly LinkedList<(Kind Kind, string Json)> _waiting = new();
+        private LinkedListNode<(Kind Kind, string Json)>? _status;
+        private int _others;
+        private volatile bool _complete;
+        // Rung after each add; it holds one ring, so the writer wakes once for any number of adds
+        private readonly Channel<bool> _bell = Channel.CreateBounded<bool>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
+
+        // Define class methods
+        public void AddResult(string json) => Add(Kind.Result, json);
+
+        public void SetStatus(string json) => Add(Kind.Status, json);
+
+        public void Add(string json) => Add(Kind.Other, json);
+
+        private void Add(Kind kind, string json)
+        {
+            lock (_lock)
+            {
+                if (_complete)
+                    return;
+                if (kind == Kind.Status && _status != null)
+                    _waiting.Remove(_status);
+                if (kind == Kind.Other && _others >= MaxOthers)
+                {
+                    LinkedListNode<(Kind Kind, string Json)>? oldest = _waiting.First;
+                    while (oldest != null && oldest.Value.Kind != Kind.Other)
+                        oldest = oldest.Next;
+                    if (oldest != null)
+                    {
+                        _waiting.Remove(oldest);
+                        _others--;
+                    }
+                }
+                LinkedListNode<(Kind Kind, string Json)> added = _waiting.AddLast((kind, json));
+                if (kind == Kind.Status)
+                    _status = added;
+                else if (kind == Kind.Other)
+                    _others++;
+            }
+            _bell.Writer.TryWrite(true);
+        }
+
+        public bool TryTake([NotNullWhen(true)] out string? json)
+        {
+            lock (_lock)
+            {
+                json = null;
+                if (_complete || _waiting.First is not { } first)
+                    return false;
+                _waiting.RemoveFirst();
+                if (first == _status)
+                    _status = null;
+                else if (first.Value.Kind == Kind.Other)
+                    _others--;
+                json = first.Value.Json;
+                return true;
+            }
+        }
+
+        public void Clear()
+        {
+            lock (_lock)
+            {
+                _waiting.Clear();
+                _status = null;
+                _others = 0;
+            }
+        }
+
+        // For good: nothing more is added or taken, and WaitAsync says false
+        public void Complete()
+        {
+            lock (_lock)
+                _complete = true;
+            _bell.Writer.TryComplete();
+        }
+
+        // True when something may be waiting; false once Complete is called
+        public async ValueTask<bool> WaitAsync(CancellationToken cancel)
+        {
+            if (_complete || !await _bell.Reader.WaitToReadAsync(cancel))
+                return false;
+            _bell.Reader.TryRead(out _);
+            return !_complete;
+        }
     }
 }
