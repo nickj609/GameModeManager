@@ -173,7 +173,7 @@ namespace GameModeManager.Modes
             {
                 if (player != null)
                 {
-                    Server.PrintToChatAll(_localizer.LocalizeWithPrefix("changemode.message", player.PlayerName, _mode.Name));
+                    PlayerFeedback.ChatAll(_localizer, "changemode.message", player.PlayerName, _mode.Name);
                     PlayerFeedback.Notify(player, _localizer, "notify.mode", MenuNotice.Success, "admin.done.changemode", _mode.Name);
                 }
 
@@ -190,7 +190,7 @@ namespace GameModeManager.Modes
 
             if (player != null)
             {
-                Server.PrintToChatAll(_localizer.LocalizeWithPrefix("changemode.map-message", player.PlayerName, _mode.Name, _map.DisplayName));
+                PlayerFeedback.ChatAll(_localizer, "changemode.map-message", player.PlayerName, _mode.Name, _map.DisplayName);
                 PlayerFeedback.Notify(player, _localizer, "notify.mode", MenuNotice.Success, "admin.done.changemode-map", _mode.Name, _map.DisplayName);
             }
 

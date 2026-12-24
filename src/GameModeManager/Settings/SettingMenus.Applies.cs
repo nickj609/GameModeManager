@@ -57,7 +57,7 @@ namespace GameModeManager.Settings
             if (!_pending.TryGetValue(applies, out List<string>? names) || names.Count == 0)
                 return;
 
-            Server.PrintToChatAll(_localizer.LocalizeWithPrefix("setting.now-in-effect", string.Join(", ", names)));
+            PlayerFeedback.ChatAll(_localizer, "setting.now-in-effect", string.Join(", ", names));
             names.Clear();
         }
 
@@ -83,12 +83,12 @@ namespace GameModeManager.Settings
             switch (applies)
             {
                 case SettingApplies.NextRound:
-                    Server.PrintToChatAll(_localizer.LocalizeWithPrefix("setting.applies-round", name));
+                    PlayerFeedback.ChatAll(_localizer, "setting.applies-round", name);
                     Pending(SettingApplies.NextRound, name);
                     WatchForClose(player, name, applies, fromAdminPanel);
                     return false;
                 case SettingApplies.MapChange:
-                    Server.PrintToChatAll(_localizer.LocalizeWithPrefix("setting.applies-map", name));
+                    PlayerFeedback.ChatAll(_localizer, "setting.applies-map", name);
                     Pending(SettingApplies.MapChange, name);
                     return false;
                 case SettingApplies.Restart:
@@ -106,18 +106,18 @@ namespace GameModeManager.Settings
             if (applies == SettingApplies.Restart)
             {
                 Pending(SettingApplies.Restart, name);
-                Server.PrintToChatAll(_localizer.LocalizeWithPrefix("restart.vote-message", name));
+                PlayerFeedback.ChatAll(_localizer, "restart.vote-message", name);
                 Server.ExecuteCommand("mp_restartgame 1");
             }
             else if (applies == SettingApplies.NextRound)
             {
                 Pending(SettingApplies.NextRound, name);
-                Server.PrintToChatAll(_localizer.LocalizeWithPrefix("setting.applies-round", name));
+                PlayerFeedback.ChatAll(_localizer, "setting.applies-round", name);
             }
             else if (applies == SettingApplies.MapChange)
             {
                 Pending(SettingApplies.MapChange, name);
-                Server.PrintToChatAll(_localizer.LocalizeWithPrefix("setting.applies-map", name));
+                PlayerFeedback.ChatAll(_localizer, "setting.applies-map", name);
             }
         }
 
@@ -164,7 +164,7 @@ namespace GameModeManager.Settings
             Ask(player, _localizer.Localize("setting.restart-title"), new List<(string, Action)>
             {
                 (_localizer.Localize("setting.restart-now"), () => RestartMatch(player, names)),
-                (_localizer.Localize("setting.restart-later"), () => Server.PrintToChatAll(_localizer.LocalizeWithPrefix("setting.applies-restart", names)))
+                (_localizer.Localize("setting.restart-later"), () => PlayerFeedback.ChatAll(_localizer, "setting.applies-restart", names))
             }, inAdminPanel);
         }
 
@@ -190,14 +190,14 @@ namespace GameModeManager.Settings
 
         private void RestartMatch(CCSPlayerController player, string names)
         {
-            Server.PrintToChatAll(_localizer.LocalizeWithPrefix("restart.message", player.PlayerName, names));
+            PlayerFeedback.ChatAll(_localizer, "restart.message", player.PlayerName, names);
             Server.ExecuteCommand("mp_restartgame 1");
         }
 
         private void EndRound(CCSPlayerController player, string names)
         {
             if (_gameRules.EndRoundAsDraw())
-                Server.PrintToChatAll(_localizer.LocalizeWithPrefix("setting.round-ended", player.PlayerName, names));
+                PlayerFeedback.ChatAll(_localizer, "setting.round-ended", player.PlayerName, names);
             else
                 PlayerFeedback.Send(player, _localizer, "notify.setting", MenuNotice.Warning, "setting.round-end-failed");
         }

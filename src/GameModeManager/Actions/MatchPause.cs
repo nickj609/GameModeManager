@@ -91,7 +91,7 @@ namespace GameModeManager.Actions
                 MatchZyMatch.Pause();
             else
                 Server.ExecuteCommand("mp_pause_match");
-            Server.PrintToChatAll(_localizer.LocalizeWithPrefix(now ? "pause.message" : "pause.pending-message", admin));
+            PlayerFeedback.ChatAll(_localizer, now ? "pause.message" : "pause.pending-message", admin);
         }
 
         // Also cancels a pause that's still waiting for the next round
@@ -108,7 +108,7 @@ namespace GameModeManager.Actions
                 MatchZyMatch.Unpause();
             else
                 Server.ExecuteCommand("mp_unpause_match");
-            Server.PrintToChatAll(_localizer.LocalizeWithPrefix("unpause.message", admin));
+            PlayerFeedback.ChatAll(_localizer, "unpause.message", admin);
         }
 
         public void Timeout(CCSPlayerController player, bool counterTerrorists) => Timeout(player.PlayerName, counterTerrorists);
@@ -121,7 +121,7 @@ namespace GameModeManager.Actions
             // Counted as waiting until the round starts, so a second one can't be called before the game shows the first
             _timeoutPending = true;
             Server.ExecuteCommand(counterTerrorists ? "timeout_ct_start" : "timeout_terrorist_start");
-            Server.PrintToChatAll(_localizer.LocalizeWithPrefix("timeout.message", admin, counterTerrorists ? "CT" : "T"));
+            PlayerFeedback.ChatAll(_localizer, "timeout.message", admin, counterTerrorists ? "CT" : "T");
         }
 
         private void Expect(PauseState state)

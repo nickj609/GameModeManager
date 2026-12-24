@@ -110,7 +110,7 @@ namespace GameModeManager.Votes
             return StartYesNo(caller, () => title, onPassed, nativeSubject, allowNative);
         }
 
-        // The same, with a title localized for each voter's menu. Chat and the native panel use the server's language.
+        // The same, with a title localized for each voter's menu and chat line. The native panel has one title for everyone.
         // allowNative false keeps the vote on the menu whatever the style.
         public bool StartYesNo(CCSPlayerController caller, Func<string> localizedTitle, Action onPassed, string? nativeSubject = null, bool allowNative = true)
         {
@@ -140,8 +140,8 @@ namespace GameModeManager.Votes
             _vote = vote;
             _lastStarted[caller.SteamId] = DateTime.UtcNow;
 
-            Server.PrintToChatAll(_localizer.LocalizeWithPrefix("vote.started", caller.Name, title));
-            Server.PrintToChatAll(_localizer.LocalizeWithPrefix("general.votes-needed", 0, vote.Needed));
+            PlayerFeedback.ChatAll(_localizer, "vote.started", caller.Name, localizedTitle);
+            PlayerFeedback.ChatAll(_localizer, "general.votes-needed", 0, vote.Needed);
 
             if (vote.Native)
             {
@@ -180,7 +180,7 @@ namespace GameModeManager.Votes
             _vote = vote;
             _lastStarted[caller.SteamID] = DateTime.UtcNow;
 
-            Server.PrintToChatAll(_localizer.LocalizeWithPrefix("vote.started", caller.PlayerName, question));
+            PlayerFeedback.ChatAll(_localizer, "vote.started", caller.PlayerName, question);
 
             foreach (var player in voters)
                 OpenChoiceMenu(player, vote);
@@ -372,7 +372,7 @@ namespace GameModeManager.Votes
                 return;
             }
 
-            Server.PrintToChatAll(_localizer.LocalizeWithPrefix(passed ? "vote.passed" : "vote.failed", vote.Yes, vote.No, vote.Needed));
+            PlayerFeedback.ChatAll(_localizer, passed ? "vote.passed" : "vote.failed", vote.Yes, vote.No, vote.Needed);
             _events.RaiseVoteFinished(PlainText(vote.Title), passed, vote.Yes, vote.No);
             _logger.LogInformation("Vote \"{Title}\" {Result}: {Yes} yes, {No} no, {Needed} needed{TimeUp}",
                 PlainText(vote.Title), passed ? "passed" : "failed", vote.Yes, vote.No, vote.Needed, timeUp ? " (time up)" : "");
@@ -386,16 +386,16 @@ namespace GameModeManager.Votes
             var counts = vote.Answers.Select((answer, i) => (Answer: answer, Votes: vote.Picks.Count(p => p.Value == i))).ToList();
             int most = counts.Max(c => c.Votes);
 
-            Server.PrintToChatAll(_localizer.LocalizeWithPrefix("vote.choice-results", vote.Title));
+            PlayerFeedback.ChatAll(_localizer, "vote.choice-results", vote.Title);
             foreach (var (answer, votes) in counts)
-                Server.PrintToChatAll(_localizer.LocalizeWithPrefix("vote.choice-result", answer, votes));
+                PlayerFeedback.ChatAll(_localizer, "vote.choice-result", answer, votes);
 
             if (most == 0)
-                Server.PrintToChatAll(_localizer.LocalizeWithPrefix("vote.choice-none"));
+                PlayerFeedback.ChatAll(_localizer, "vote.choice-none");
             else if (counts.Count(c => c.Votes == most) > 1)
-                Server.PrintToChatAll(_localizer.LocalizeWithPrefix("vote.choice-tie"));
+                PlayerFeedback.ChatAll(_localizer, "vote.choice-tie");
             else
-                Server.PrintToChatAll(_localizer.LocalizeWithPrefix("vote.choice-winner", counts.First(c => c.Votes == most).Answer, most, vote.Picks.Count));
+                PlayerFeedback.ChatAll(_localizer, "vote.choice-winner", counts.First(c => c.Votes == most).Answer, most, vote.Picks.Count);
 
             _logger.LogInformation("Vote \"{Title}\" ended: {Result}", PlainText(vote.Title), string.Join(", ", counts.Select(c => $"{c.Answer} {c.Votes}")));
         }

@@ -126,7 +126,7 @@ namespace GameModeManager.Maps
 
         public void ChangeMap(Caller caller, IMap map)
         {
-            Server.PrintToChatAll(_localizer.LocalizeWithPrefix("changemap.message", caller.Name, map.DisplayName));
+            PlayerFeedback.ChatAll(_localizer, "changemap.message", caller.Name, map.DisplayName);
             PlayerFeedback.Notify(caller, _localizer, "notify.map", MenuNotice.Success, "admin.done.changemap", map.DisplayName);
             _serverManager.ChangeMapInPool(map);
         }

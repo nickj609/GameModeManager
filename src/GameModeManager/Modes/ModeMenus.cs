@@ -174,7 +174,7 @@ namespace GameModeManager.Modes
 
         public void ChangeMode(Caller caller, IMode mode)
         {
-            Server.PrintToChatAll(_localizer.LocalizeWithPrefix("changemode.message", caller.Name, mode.Name));
+            PlayerFeedback.ChatAll(_localizer, "changemode.message", caller.Name, mode.Name);
             PlayerFeedback.Notify(caller, _localizer, "notify.mode", MenuNotice.Success, "admin.done.changemode", mode.Name);
             _serverManager.ChangeMode(mode);
         }
