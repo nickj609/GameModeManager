@@ -15,18 +15,21 @@ namespace GameModeManager.Rotation
     public class ServerManager : IPluginDependency<Plugin, Config>
     {
         // Define class dependencies
+        private Plugin? _plugin;
         private PluginState _pluginState;
         private StringLocalizer _localizer;
         private Config _config = new Config();
         private ILogger<ServerManager> _logger;
         private MapChooserBridge _mapChooser;
+        private WarmupManager _warmupManager;
         private GameModeEvents _events;
 
         // Define class constructor
-        public ServerManager(PluginState pluginState, ILogger<ServerManager> logger, StringLocalizer localizer, MapChooserBridge mapChooser, GameModeEvents events)
+        public ServerManager(PluginState pluginState, ILogger<ServerManager> logger, StringLocalizer localizer, MapChooserBridge mapChooser, WarmupManager warmupManager, GameModeEvents events)
         {
             _logger = logger;
             _mapChooser = mapChooser;
+            _warmupManager = warmupManager;
             _events = events;
             _localizer = localizer;
             _pluginState = pluginState;
@@ -35,9 +38,15 @@ namespace GameModeManager.Rotation
         // Define class properties
         private Timer? _holdTimer;
         private float _holdStarted;
+        private float _holdLimit;
         private bool _holdTimedOut;
         private const float HoldLimit = 180f; // Longest a map change holds players: host_workshop_map keeps the old map running while it downloads
-        private bool MapChanging => _holdTimer != null || _pluginState.Game.CountdownRunning;
+        private const float ShortHoldLimit = 15f; // A map or changelevel to a map on disk changes within seconds: longer, and it failed
+
+        // A change under way: GameModeManager's countdown or hold, or GG1MapChooser's countdown (from its decision, before the
+        // hold sees it). Another change, or a vote, is refused then: it would be announced and lost, or race the first. GG1's
+        // flag stops counting once the hold has timed out, so a change it never made can't refuse every other one.
+        public bool MapChanging => _holdTimer != null || _pluginState.Game.CountdownRunning || (!_holdTimedOut && _mapChooser.MapChanging() == true);
 
         // Load config
         public void OnConfigParsed(Config config)
@@ -49,6 +58,7 @@ namespace GameModeManager.Rotation
         // Every map change ends in one of these commands, whoever started it, so they start the hold too
         public void OnLoad(Plugin plugin)
         {
+            _plugin = plugin;
             foreach (string command in new[] { "map", "changelevel", "host_workshop_map", "ds_workshop_changelevel" })
                 plugin.AddCommandListener(command, OnMapChangeCommand, HookMode.Pre);
         }
@@ -61,30 +71,48 @@ namespace GameModeManager.Rotation
             _pluginState.Game.CountdownRunning = false;
             _countdownShown = false;
 
-            // GG1MapChooser counts down 5 seconds before its command: hold players from when it decides, and show the countdown
-            new Timer(0.5f, () =>
+            // GG1MapChooser counts down 5 seconds before its command: hold players from when it decides, and show the countdown.
+            // A mode entry's win ends in a mode change, so the warmup leaves the mode's cfg to the new mode.
+            _plugin?.AddTimer(0.5f, () =>
             {
                 if (!_holdTimedOut && _mapChooser.MapChanging() == true)
                 {
-                    HoldPlayers();
+                    HoldPlayers(modeChange: _mapChooser.NextIsMode());
                     ShowCountdown();
                 }
             }, TimerFlags.REPEAT | TimerFlags.STOP_ON_MAPCHANGE);
         }
 
+        // Called from Plugin.Unload: the hold's and countdown's timers stop with the plugin, so players held for a change that
+        // now won't come are let go
+        public void Unload()
+        {
+            if (_holdTimer == null)
+                return;
+            _holdTimer = null;
+            PlayerExtensions.UnfreezePlayers();
+        }
+
         // Define command handlers
+        // From the server: the console, a cfg or another plugin. map and changelevel only change to a map on disk, so anything
+        // else (a typo) is refused by the game and holds nobody, and the change takes seconds, so the hold is short. The
+        // workshop commands download first.
         private HookResult OnMapChangeCommand(CCSPlayerController? player, CommandInfo command)
         {
+            if (player != null)
+                return HookResult.Continue;
+
             // The server's first map command comes before the game is ready, with nobody to hold
-            if (player == null)
+            try
             {
-                try
-                {
-                    HoldPlayers();
-                }
-                catch (NativeException)
-                {
-                }
+                string name = command.ArgByIndex(0);
+                bool workshop = name.Equals("host_workshop_map", StringComparison.OrdinalIgnoreCase) || name.Equals("ds_workshop_changelevel", StringComparison.OrdinalIgnoreCase);
+                string map = command.ArgCount > 1 ? command.ArgByIndex(1) : "";
+                if (workshop || (map.Length > 0 && Server.IsMapValid(map)))
+                    HoldPlayers(limit: workshop ? HoldLimit : ShortHoldLimit);
+            }
+            catch (NativeException)
+            {
             }
 
             return HookResult.Continue;
@@ -93,17 +121,14 @@ namespace GameModeManager.Rotation
         // Define class methods
         // The one place players get frozen for a map change. They stay frozen until the map ends: a new round, a respawn
         // or a closing menu would otherwise free them while a workshop map downloads.
-        public void HoldPlayers()
+        public void HoldPlayers(bool modeChange = false, float limit = HoldLimit)
         {
             if (_holdTimer != null)
                 return;
 
-            // Warmup ends with the map. Its cfg unloaded the mode's plugins, so put the mode back for the next map.
-            if (_pluginState.Game.WarmupRunning)
-            {
-                _pluginState.Game.WarmupRunning = false;
-                Server.ExecuteCommand($"exec {_pluginState.Game.CurrentMode.Config}");
-            }
+            // Warmup ends with the map. A map change puts the mode back for the next map (its cfg brings back the plugins the
+            // warmup's cfg unloaded); a mode change leaves that to the new mode's cfg.
+            _warmupManager.EndWarmup(modeChange ? WarmupEnd.ModeChange : WarmupEnd.MapChange);
 
             if (_config.Warmup.PerMap)
             {
@@ -115,15 +140,16 @@ namespace GameModeManager.Rotation
             PlayerExtensions.FreezePlayers();
 
             _holdStarted = Server.CurrentTime;
-            _holdTimer = new Timer(0.5f, () =>
+            _holdLimit = limit;
+            _holdTimer = _plugin?.AddTimer(0.5f, () =>
             {
-                if (Server.CurrentTime - _holdStarted < HoldLimit)
+                if (Server.CurrentTime - _holdStarted < _holdLimit)
                 {
                     PlayerExtensions.FreezePlayers();
                     return;
                 }
 
-                _logger.LogError("The map did not change within {Limit} seconds: unfreezing players.", HoldLimit);
+                _logger.LogError("The map did not change within {Limit} seconds: unfreezing players.", _holdLimit);
                 _holdTimedOut = true;
                 _holdTimer?.Kill();
                 _holdTimer = null;
@@ -131,9 +157,10 @@ namespace GameModeManager.Rotation
             }, TimerFlags.REPEAT | TimerFlags.STOP_ON_MAPCHANGE);
         }
 
-        public void ChangeMap(IMap nextMap, int delay)
+        // False when a change is already under way: this one is refused (MapChanging)
+        public bool ChangeMap(IMap nextMap, int delay)
         {
-            ChangeMap(delay, () => RunMapCommand(nextMap));
+            return ChangeMap(delay, () => RunMapCommand(nextMap));
         }
 
         private void RunMapCommand(IMap nextMap)
@@ -148,10 +175,10 @@ namespace GameModeManager.Rotation
         }
 
         // A map of the current mode, changed by GG1MapChooser so its recently played list knows about it
-        public void ChangeMapInPool(IMap map)
+        public bool ChangeMapInPool(IMap map)
         {
             if (_mapChooser.Available)
-                ChangeMap(_config.Maps.Delay, () =>
+                return ChangeMap(_config.Maps.Delay, () =>
                 {
                     _mapChooser.ChangeToMap(map);
 
@@ -163,24 +190,26 @@ namespace GameModeManager.Rotation
                     });
                 });
             else
-                ChangeMap(map, _config.Maps.Delay);
+                return ChangeMap(map, _config.Maps.Delay);
         }
 
-        private void ChangeMap(int delay, Action change)
+        // False, and nothing happens, when a change is already under way. continuing: this is the change under way, such as the
+        // mode GG1 counted down to.
+        private bool ChangeMap(int delay, Action change, bool modeChange = false, bool continuing = false)
         {
-            if (_pluginState.Game.CountdownRunning)
+            if (!continuing && MapChanging)
             {
-                _logger.LogInformation("A map change is already counting down: this request is ignored.");
-                return;
+                _logger.LogInformation("A map change is already under way: this request is ignored.");
+                return false;
             }
 
-            HoldPlayers();
+            HoldPlayers(modeChange);
 
             // No delay: GG1MapChooser has already counted down its own 5 seconds (ShowCountdown), so change now
-            if (delay <= 0)
+            if (delay <= 0 || _plugin == null)
             {
                 change();
-                return;
+                return true;
             }
 
             // Display Countdown
@@ -188,15 +217,19 @@ namespace GameModeManager.Rotation
             SharpTimerPlugin.HideHud();
 
             _pluginState.Game.CountdownRunning = true;
-            new CountdownTimer(delay, () =>
+            new CountdownTimer(_plugin, delay, () =>
             {
-                // Change map
-                change();
-
-                // Disable countdown flag
-                _pluginState.Game.CountdownRunning = false;
-
+                // Cleared even if the change fails: left set, it would refuse every change and rotation after it
+                try
+                {
+                    change();
+                }
+                finally
+                {
+                    _pluginState.Game.CountdownRunning = false;
+                }
             }, CountdownText);
+            return true;
         }
 
         private string CountdownText(CCSPlayerController player, int seconds)
@@ -210,31 +243,30 @@ namespace GameModeManager.Rotation
         private const int MapChooserDelay = 5;
         private void ShowCountdown()
         {
-            if (_countdownShown)
+            if (_countdownShown || _plugin == null)
                 return;
             _countdownShown = true;
             SharpTimerPlugin.HideHud();
-            new CountdownTimer(MapChooserDelay, () => { }, CountdownText);
+            new CountdownTimer(_plugin, MapChooserDelay, () => { }, CountdownText);
         }
         private bool _countdownShown;
 
-        public void ChangeMode(IMode mode)
+        public bool ChangeMode(IMode mode)
         {
-            ChangeMode(mode, _config.Maps.Delay);
+            return ChangeMode(mode, _config.Maps.Delay);
         }
 
         // A map from the mode's own list, picked by !mode <mode> <map>
-        public void ChangeMode(IMode mode, IMap map)
+        public bool ChangeMode(IMode mode, IMap map)
         {
-            ChangeMode(mode, _config.Maps.Delay, map);
+            return ChangeMode(mode, _config.Maps.Delay, map);
         }
 
-        public void ChangeMode(IMode mode, int delay, IMap? map = null)
+        // No delay is the change GG1MapChooser counted down to (its vote's winner was a mode), or one this class already holds
+        // players for (ChangeToNextMap), so it isn't refused as a second change
+        public bool ChangeMode(IMode mode, int delay, IMap? map = null)
         {
-            _logger.LogInformation($"Current mode: {_pluginState.Game.CurrentMode.Name}");
-            _logger.LogInformation($"New mode: {mode.Name}");
-
-            ChangeMap(delay, () =>
+            bool accepted = ChangeMap(delay, () =>
             {
                 // The new mode's cfg sets its own warmup waiting and ready-up, else the config's apply
                 ResetWarmupOptions();
@@ -252,8 +284,12 @@ namespace GameModeManager.Rotation
                     nextMap = mode.DefaultMap;
 
                 // The cfg runs first: its game_type and game_mode apply when the next map loads
-                new Timer(0.25f, () => RunMapCommand(nextMap), TimerFlags.STOP_ON_MAPCHANGE);
-            });
+                _plugin?.AddTimer(0.25f, () => RunMapCommand(nextMap), TimerFlags.STOP_ON_MAPCHANGE);
+            }, modeChange: true, continuing: delay <= 0);
+
+            if (accepted)
+                _logger.LogInformation("Changing the mode from {Current} to {Mode}", _pluginState.Game.CurrentMode.Name, mode.Name);
+            return accepted;
         }
 
         // GG1MapChooser picks the next map (its vote, else random from the mode's pool); GameModeManager only
@@ -291,7 +327,7 @@ namespace GameModeManager.Rotation
             // GG1 skips the change while its vote runs, which would leave the server sitting on the win panel
             if (_mapChooser.VoteInProgress())
             {
-                new Timer(1.0f, ChangeToNextMap, TimerFlags.STOP_ON_MAPCHANGE);
+                _plugin?.AddTimer(1.0f, ChangeToNextMap, TimerFlags.STOP_ON_MAPCHANGE);
                 return;
             }
 
@@ -322,13 +358,13 @@ namespace GameModeManager.Rotation
         // timers stop at a map change, so a change GG1 did make is never overridden.
         private void UnlessMapChanges(Action fallback)
         {
-            new Timer(2.0f, () =>
+            _plugin?.AddTimer(2.0f, () =>
             {
                 bool? changing = _mapChooser.Available ? _mapChooser.MapChanging() : false;
                 if (changing == false)
                     fallback();
                 else if (changing == null)
-                    new Timer(8.0f, fallback, TimerFlags.STOP_ON_MAPCHANGE);
+                    _plugin?.AddTimer(8.0f, fallback, TimerFlags.STOP_ON_MAPCHANGE);
             }, TimerFlags.STOP_ON_MAPCHANGE);
         }
 

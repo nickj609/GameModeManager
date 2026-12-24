@@ -248,5 +248,6 @@
   "store.mission-credits": "Pabeigtās misijas: {GREEN}{0}{DEFAULT}. Tu nopelnīji {GREEN}{1}{DEFAULT} veikala kredītus.",
   "schedule.change-now": "Pāriet uz ieplānoto režīmu {GOLD}{0}{DEFAULT}.",
   "schedule.next-map": "Ieplānotais režīms {GOLD}{0}{DEFAULT} sāksies nākamajā kartē.",
-  "panel.not-allowed": "Šī servera Panel.Allow neietver {0}."
+  "panel.not-allowed": "Šī servera Panel.Allow neietver {0}.",
+  "general.validation.map-changing": "Karte jau tiek mainīta."
 }

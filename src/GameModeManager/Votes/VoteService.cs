@@ -26,6 +26,7 @@ namespace GameModeManager.Votes
         private GameRules _gameRules;
         private NativeVote _nativeVote;
         private MapChooserBridge _mapChooser;
+        private ServerManager _serverManager;
         private GameModeEvents _events;
         private PluginState _pluginState;
         private StringLocalizer _localizer;
@@ -33,12 +34,13 @@ namespace GameModeManager.Votes
         private Config _config = new Config();
 
         // Define class constructor
-        public VoteService(PluginState pluginState, IStringLocalizer iLocalizer, ILogger<VoteService> logger, GameRules gameRules, NativeVote nativeVote, MapChooserBridge mapChooser, GameModeEvents events)
+        public VoteService(PluginState pluginState, IStringLocalizer iLocalizer, ILogger<VoteService> logger, GameRules gameRules, NativeVote nativeVote, MapChooserBridge mapChooser, ServerManager serverManager, GameModeEvents events)
         {
             _logger = logger;
             _gameRules = gameRules;
             _nativeVote = nativeVote;
             _mapChooser = mapChooser;
+            _serverManager = serverManager;
             _events = events;
             _pluginState = pluginState;
             _localizer = new StringLocalizer(iLocalizer, "vote.prefix");
@@ -209,6 +211,12 @@ namespace GameModeManager.Votes
             if (_mapChooser.VoteInProgress())
             {
                 PlayerFeedback.Send(caller, _localizer, "notify.vote", MenuNotice.Warning, "vote.map-vote-in-progress");
+                return false;
+            }
+            // While the map changes, a change the vote passed would be refused and its result lost
+            if (_serverManager.MapChanging)
+            {
+                PlayerFeedback.Send(caller, _localizer, "notify.vote", MenuNotice.Warning, "general.validation.map-changing");
                 return false;
             }
             if (!_config.Votes.AllowInWarmup && (_gameRules.WarmupRunning || _pluginState.Game.WarmupRunning))

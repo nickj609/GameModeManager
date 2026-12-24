@@ -248,5 +248,6 @@
   "store.mission-credits": "Teljesített küldetések: {GREEN}{0}{DEFAULT}. {GREEN}{1}{DEFAULT} bolti kreditet kaptál.",
   "schedule.change-now": "Váltás az ütemezett {GOLD}{0}{DEFAULT} módra.",
   "schedule.next-map": "Az ütemezett {GOLD}{0}{DEFAULT} mód a következő pályán indul.",
-  "panel.not-allowed": "A szerver Panel.Allow beállítása kizárja a(z) {0} csoportot."
+  "panel.not-allowed": "A szerver Panel.Allow beállítása kizárja a(z) {0} csoportot.",
+  "general.validation.map-changing": "A pálya már váltás alatt van."
 }

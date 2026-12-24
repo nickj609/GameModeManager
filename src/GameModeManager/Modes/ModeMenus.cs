@@ -174,6 +174,12 @@ namespace GameModeManager.Modes
 
         public void ChangeMode(Caller caller, IMode mode)
         {
+            // Refused while the map already changes, before anyone is told the mode changes
+            if (_serverManager.MapChanging)
+            {
+                PlayerFeedback.Send(caller, _localizer, "notify.mode", MenuNotice.Warning, "general.validation.map-changing");
+                return;
+            }
             PlayerFeedback.ChatAll(_localizer, "changemode.message", caller.Name, mode.Name);
             PlayerFeedback.Notify(caller, _localizer, "notify.mode", MenuNotice.Success, "admin.done.changemode", mode.Name);
             _serverManager.ChangeMode(mode);

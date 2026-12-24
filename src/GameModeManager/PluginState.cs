@@ -12,6 +12,10 @@ namespace GameModeManager
         public GameController Game;
         public TimeLimitController TimeLimit;
 
+        // True while GameModeManager, loaded with a map already running, does that map's start (Plugin.Load). What only a real
+        // map start needs, such as the mode's settings cfg and a restart, has been done and is skipped.
+        public bool ResumingMap;
+
         // Define class constructor
         public PluginState()
         {

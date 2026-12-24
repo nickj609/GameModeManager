@@ -1,7 +1,9 @@
 ﻿// Included libraries
 using GameModeManager.Shared;
+using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using Microsoft.Extensions.Logging;
+using GameModeManager.Shared.Models;
 using CounterStrikeSharp.API.Core.Capabilities;
 using Microsoft.Extensions.DependencyInjection;
 using static CounterStrikeSharp.API.Core.Listeners;
@@ -38,11 +40,17 @@ namespace GameModeManager
         private readonly PanelAgent _panelAgent;
         private readonly StoreCredits _storeCredits;
         private readonly RotationManager _rotationManager;
+        private readonly PluginState _pluginState;
+        private readonly WarmupManager _warmupManager;
+        private readonly ServerManager _serverManager;
         private readonly DependencyManager<Plugin, Config> _dependencyManager;
 
         // Define class constructor
-        public Plugin(DependencyManager<Plugin, Config> dependencyManager, VoteService voteService, GameModeApi gameModeApi, MenuFactory menuFactory, MapChooserBridge mapChooser, AdminPanel adminPanel, PanelAgent panelAgent, StoreCredits storeCredits, RotationManager rotationManager)
+        public Plugin(DependencyManager<Plugin, Config> dependencyManager, VoteService voteService, GameModeApi gameModeApi, MenuFactory menuFactory, MapChooserBridge mapChooser, AdminPanel adminPanel, PanelAgent panelAgent, StoreCredits storeCredits, RotationManager rotationManager, PluginState pluginState, WarmupManager warmupManager, ServerManager serverManager)
         {
+            _pluginState = pluginState;
+            _warmupManager = warmupManager;
+            _serverManager = serverManager;
             _rotationManager = rotationManager;
             _mapChooser = mapChooser;
             _adminPanel = adminPanel;
@@ -68,8 +76,85 @@ namespace GameModeManager
             _dependencyManager.OnPluginLoad(this);
             RegisterListener<OnMapStart>(_dependencyManager.OnMapStart);
 
+            // Loaded while a map runs (css_plugins reload or load, or a new DLL copied in): no map start comes for it, so this
+            // map's start runs now, with the mode the last load saved. At a server start there's no map yet, and it comes.
+            string map = RunningMap();
+            if (map.Length > 0)
+                ResumeMap(map);
+            else
+                ReloadState.Delete(StateFile);
+
             // Load services
             Capabilities.RegisterPluginCapability(_gameCapability, () => _gameModeApi);
+        }
+
+        // Where an unload leaves the mode for the next load (ReloadState)
+        private string StateFile => Path.Combine(ModuleDirectory, "data", "reload-state.json");
+
+        // The map being played, or "" before the first map
+        private static string RunningMap()
+        {
+            try
+            {
+                return Server.MapName ?? "";
+            }
+            catch (Exception)
+            {
+                return "";
+            }
+        }
+
+        // The mode, the modes before it, the rotation count, RTV and the scheduled warmup, as the last load left them on this
+        // map. Without them (a first load mid-map, or another map since) the config's default mode stands until the next change.
+        private void ResumeMap(string map)
+        {
+            ReloadState? saved = ReloadState.Read(StateFile, Logger);
+            ReloadState.Delete(StateFile);
+
+            IMode? mode = saved != null && saved.AppliesTo(map, DateTime.UtcNow) ? saved.FindMode(_pluginState.Game.Modes) : null;
+            if (saved != null && mode != null)
+            {
+                _pluginState.Game.CurrentMode = mode;
+                _pluginState.Game.RecentModes = saved.RecentModes.ToList();
+                _pluginState.Game.MapRotations = saved.MapRotations;
+                _pluginState.Game.RtvInMode = saved.RtvInMode;
+                if (saved.WarmupScheduled)
+                    _warmupManager.ScheduleWarmup(saved.WarmupMode);
+                Logger.LogInformation("Loaded on {Map}: the mode is still {Mode}.", map, mode.Name);
+            }
+            else
+                Logger.LogWarning("Loaded on {Map} with no mode saved for it: the mode is {Mode}, the config's default, until the next mode change.", map, _pluginState.Game.CurrentMode.Name);
+
+            // Every service's map start, but what only a real one needs (ModeManager's settings cfg and restart) is skipped
+            _pluginState.ResumingMap = true;
+            try
+            {
+                _dependencyManager.OnMapStart(map);
+            }
+            finally
+            {
+                _pluginState.ResumingMap = false;
+            }
+        }
+
+        // What the next load on this map needs to carry on
+        private void SaveState()
+        {
+            string map = RunningMap();
+            if (map.Length == 0)
+                return;
+
+            new ReloadState
+            {
+                Map = map,
+                SavedUtc = DateTime.UtcNow,
+                Mode = _pluginState.Game.CurrentMode.Name,
+                RecentModes = _pluginState.Game.RecentModes.ToList(),
+                MapRotations = _pluginState.Game.MapRotations,
+                RtvInMode = _pluginState.Game.RtvInMode,
+                WarmupScheduled = _pluginState.Game.WarmupScheduled,
+                WarmupMode = _warmupManager.RandomWarmup ? "Random" : _pluginState.Game.WarmupMode.Name,
+            }.Save(StateFile, Logger);
         }
 
         // Define class methods
@@ -111,6 +196,12 @@ namespace GameModeManager
         {
             // Close a running vote (its panel / menus) before the plugin goes away
             _voteService.Cancel();
+            // A running warmup's settings go back, and the mode's plugins with them: the next load knows of no warmup to end
+            _warmupManager.EndWarmup(WarmupEnd.Unload);
+            // The unload stops the hold's timers: players held for a change that won't come now are let go
+            _serverManager.Unload();
+            // The mode and rotation, for the next load on this map
+            SaveState();
             _adminPanel.Unload();
             // The web panel's link closes, so a reload doesn't leave an old one running
             _panelAgent.Stop();

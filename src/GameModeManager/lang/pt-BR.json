@@ -248,5 +248,6 @@
   "store.mission-credits": "Missões concluídas: {GREEN}{0}{DEFAULT}. Você ganhou {GREEN}{1}{DEFAULT} créditos da loja.",
   "schedule.change-now": "Mudando para o modo agendado {GOLD}{0}{DEFAULT}.",
   "schedule.next-map": "O modo agendado {GOLD}{0}{DEFAULT} começa no próximo mapa.",
-  "panel.not-allowed": "O Panel.Allow deste servidor exclui {0}."
+  "panel.not-allowed": "O Panel.Allow deste servidor exclui {0}.",
+  "general.validation.map-changing": "O mapa já está mudando."
 }

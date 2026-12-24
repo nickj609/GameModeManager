@@ -248,5 +248,6 @@
   "store.mission-credits": "已完成任务：{GREEN}{0}{DEFAULT}。你获得了 {GREEN}{1}{DEFAULT} 商店积分。",
   "schedule.change-now": "正在切换到计划模式{GOLD}{0}{DEFAULT}。",
   "schedule.next-map": "计划模式{GOLD}{0}{DEFAULT}将在下一张地图开始。",
-  "panel.not-allowed": "此服务器的 Panel.Allow 未包含 {0}。"
+  "panel.not-allowed": "此服务器的 Panel.Allow 未包含 {0}。",
+  "general.validation.map-changing": "地图已在更换中。"
 }

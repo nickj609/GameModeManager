@@ -33,6 +33,19 @@ namespace GameModeManager.Warmup
             _localizer = localizer;
             _pluginState = pluginState;
             _warmupManager = warmupManager;
+
+            // A warmup starts with its timer running (WarmupManager unpauses it), and its end, however it ends, lets go of a
+            // pause held here: left on, the next warmup's countdown would stand still
+            _warmupManager.Started += () =>
+            {
+                _ready.Clear();
+                _paused = false;
+            };
+            _warmupManager.Ended += () =>
+            {
+                _ready.Clear();
+                SetPaused(false);
+            };
         }
 
         // Define class properties
@@ -67,10 +80,12 @@ namespace GameModeManager.Warmup
         }
 
         // Define on map start behavior
+        // The timer pause outlives the map: one held here when the map changed is let go, so the next warmup doesn't freeze.
+        // Only GameModeManager's own: MatchZy's warmup pauses it too.
         public void OnMapStart(string mapName)
         {
             _ready.Clear();
-            _paused = false;
+            SetPaused(false);
         }
 
         // Define class methods

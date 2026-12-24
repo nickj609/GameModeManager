@@ -248,5 +248,6 @@
   "store.mission-credits": "Missions finished: {GREEN}{0}{DEFAULT}. You earned {GREEN}{1}{DEFAULT} store credits.",
   "schedule.change-now": "Changing to the scheduled mode {GOLD}{0}{DEFAULT}.",
   "schedule.next-map": "The scheduled mode {GOLD}{0}{DEFAULT} starts next map.",
-  "panel.not-allowed": "This server's Panel.Allow leaves out {0}."
+  "panel.not-allowed": "This server's Panel.Allow leaves out {0}.",
+  "general.validation.map-changing": "The map is already changing."
 }

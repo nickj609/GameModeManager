@@ -126,6 +126,12 @@ namespace GameModeManager.Maps
 
         public void ChangeMap(Caller caller, IMap map)
         {
+            // Refused while the map already changes, before anyone is told it changes
+            if (_serverManager.MapChanging)
+            {
+                PlayerFeedback.Send(caller, _localizer, "notify.map", MenuNotice.Warning, "general.validation.map-changing");
+                return;
+            }
             PlayerFeedback.ChatAll(_localizer, "changemap.message", caller.Name, map.DisplayName);
             PlayerFeedback.Notify(caller, _localizer, "notify.map", MenuNotice.Success, "admin.done.changemap", map.DisplayName);
             _serverManager.ChangeMapInPool(map);

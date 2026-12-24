@@ -2,7 +2,6 @@
 using CounterStrikeSharp.API;
 using Microsoft.Extensions.Logging;
 using GameModeManager.Shared.Models;
-using Timer = CounterStrikeSharp.API.Modules.Timers.Timer;
 
 // Declare namespace
 namespace GameModeManager.Modes
@@ -11,6 +10,7 @@ namespace GameModeManager.Modes
     public class ModeManager : IPluginDependency<Plugin, Config>
     {
         // Define class dependencies
+        private Plugin? _plugin;
         private PluginState _pluginState;
         private MapGroupManager _mapGroupManager;
         private ILogger<ModeManager> _logger;
@@ -30,12 +30,16 @@ namespace GameModeManager.Modes
             _config = config;
         }
 
+        // Loaded mid-map, this map's settings cfg ran when it started, and a restart would end the match being played
         public void OnMapStart(string map)
         {
+            if (_pluginState.ResumingMap)
+                return;
+
             string _modeConfig = PluginExtensions.RemoveCfgExtension(_pluginState.Game.CurrentMode.Config);
             string _settingsConfig = $"{_modeConfig}_settings.cfg";
 
-            new Timer(.5f, () =>
+            _plugin?.AddTimer(.5f, () =>
             {
                 Server.ExecuteCommand($"exec {_settingsConfig}");
                 Server.ExecuteCommand("mp_restartgame 1");
@@ -44,6 +48,8 @@ namespace GameModeManager.Modes
 
         public void OnLoad(Plugin plugin)
         {
+            _plugin = plugin;
+
             // The modes are built from the map groups: load them now if MapGroupManager hasn't yet
             _mapGroupManager.Load();
 
