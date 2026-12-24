@@ -2,6 +2,7 @@
 using MenuManager;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
+using Microsoft.Extensions.Logging;
 using GameModeManager.Shared.Models;
 using CounterStrikeSharp.API.Modules.Admin;
 using CounterStrikeSharp.API.Modules.Commands;
@@ -23,11 +24,13 @@ namespace GameModeManager.Modes
         private RtvSwitch _rtvSwitch;
         private GameModeEvents _events;
         private AdminPanel _adminPanel;
-
+        private ILogger<ModeCommands> _logger;
+        private readonly HashSet<string> _unknownModes = new(StringComparer.OrdinalIgnoreCase); // Names css_gamemode already warned about
 
         // Define class constructor
-        public ModeCommands(AdminPanel adminPanel, RtvSwitch rtvSwitch, PluginState pluginState, StringLocalizer localizer, ServerManager serverManager, ModeMenus modeMenus, MapMenus mapMenus, MapChooserBridge mapChooser, GameModeEvents events)
+        public ModeCommands(AdminPanel adminPanel, RtvSwitch rtvSwitch, PluginState pluginState, StringLocalizer localizer, ServerManager serverManager, ModeMenus modeMenus, MapMenus mapMenus, MapChooserBridge mapChooser, GameModeEvents events, ILogger<ModeCommands> logger)
         {
+            _logger = logger;
             _adminPanel = adminPanel;
             _rtvSwitch = rtvSwitch;
             _events = events;
@@ -95,6 +98,10 @@ namespace GameModeManager.Modes
                         _mapMenus.Load();
                     }
                 }
+                // A mode cfg naming a mode that isn't in the list (Kus's awp.cfg says "Awp Only", the default list "Awp") leaves
+                // the current mode as it was: its maps, votes and next rotation. Said once per name, since every map runs it.
+                else if (_unknownModes.Add(command.ArgByIndex(1)))
+                    _logger.LogWarning("css_gamemode \"{Name}\" isn't a mode in GameModes.List, so the current mode stays {Mode}. Use the same name in the mode's cfg and the list.", command.ArgByIndex(1), _pluginState.Game.CurrentMode.Name);
             }
         }
 
