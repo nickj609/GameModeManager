@@ -34,6 +34,13 @@ internal static class Hidden
         return (T)field.GetValue(target)!;
     }
 
+    public static void SetField(object target, string name, object? value)
+    {
+        FieldInfo field = target.GetType().GetField(name, Any)
+            ?? throw new InvalidOperationException($"{target.GetType().Name}.{name} is gone: update this test.");
+        field.SetValue(target, value);
+    }
+
     // A property of a private type, like a record's
     public static T Property<T>(object target, string name)
     {
