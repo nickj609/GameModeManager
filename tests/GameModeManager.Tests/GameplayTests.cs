@@ -5,6 +5,7 @@ using GameModeManager.Rotation;
 using GameModeManager.Settings;
 using GameModeManager.Shared.Models;
 using GameModeManager.Tests.Support;
+using Microsoft.Extensions.Logging;
 
 namespace GameModeManager.Tests;
 
@@ -133,5 +134,58 @@ public class GameplayTests
         var pending = Hidden.Field<Dictionary<SettingApplies, List<string>>>(menus, "_pending");
         Assert.Equal(new[] { SettingApplies.MapChange }, pending.Keys);
         Assert.Equal(new[] { "Bots" }, pending[SettingApplies.MapChange]);
+    }
+
+    // CustomTimeLimit 0 made the empty server's rotation timer fire every frame, and ReadyPercent wasn't checked at all
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-30)]
+    public void CustomTimeLimitMustBeAboveZero(int seconds)
+    {
+        var config = new Config();
+        config.Rotation.CustomTimeLimit = seconds;
+        var logger = new WarningCounter();
+        config.Validate(logger);
+        Assert.Equal(600, config.Rotation.CustomTimeLimit);
+        Assert.Equal(1, logger.Warnings);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    [InlineData(101)]
+    public void ReadyPercentIsFromOneToAHundred(int percent)
+    {
+        var config = new Config();
+        config.Warmup.ReadyPercent = percent;
+        var logger = new WarningCounter();
+        config.Validate(logger);
+        Assert.Equal(100, config.Warmup.ReadyPercent);
+        Assert.Equal(1, logger.Warnings);
+    }
+
+    [Fact]
+    public void GoodValuesStay()
+    {
+        var config = new Config();
+        config.Rotation.CustomTimeLimit = 300;
+        config.Warmup.ReadyPercent = 60;
+        var logger = new WarningCounter();
+        config.Validate(logger);
+        Assert.Equal(300, config.Rotation.CustomTimeLimit);
+        Assert.Equal(60, config.Warmup.ReadyPercent);
+        Assert.Equal(0, logger.Warnings);
+    }
+
+    private sealed class WarningCounter : ILogger
+    {
+        public int Warnings { get; private set; }
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == LogLevel.Warning)
+                Warnings++;
+        }
     }
 }
