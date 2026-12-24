@@ -142,7 +142,7 @@ Everything else is **in the release zip**, so copying it to `/csgo/` and restart
 | [GG1MapChooser](https://github.com/ssypchenko/GG1MapChooser) | 1.8.1 | MIT | Map votes, RTV, nominate |
 | [PMM_GG1MapChooser](https://github.com/RRimmer/PMM-GG1MapChooser) | 0.1.0 | GPL v3 | Draws votes and nominate on PanoramaMenu |
 
-Their licenses are in their folders, and the links above have their source. Their config files are set up to work together.
+The links above have their source. Their licenses, and those of the libraries in the zip (MaxMind.Db, MySqlConnector, Gameloop.Vdf, Harmony and the bundled plugins' own), are in [`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt), at the zip's root and in GameModeManager's plugin folder. Their config files are set up to work together.
 
 > [!WARNING]
 > Installing replaces these plugins and their config files: `MenuManagerCore.json`, `MenuManager_Modules_Translation.json`, `GG1MapChooser.json` and `PMM_GG1MapChooser.json`. **Back them up first if you've customized them.**
