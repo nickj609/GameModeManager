@@ -30,7 +30,10 @@ namespace GameModeManager.Rotation
         // Define class properties
         private Plugin? _plugin;
         private Timer? timer;
-        private ConVar? timeLimit; 
+        private ConVar? timeLimit;
+        private float? _savedTimeLimit;  // mp_timelimit before a custom limit changed it, put back when that limit ends
+        private float _writtenTimeLimit; // What the custom limit wrote, so a value set since (a cfg, an admin) isn't undone
+        private float _customOffset;     // Seconds of the match played when the custom limit started
         private decimal StandardTimeLimitValue => (decimal)(timeLimit?.GetPrimitiveValue<float>() ?? 0F) * 60M;
         private bool StandardUnlimitedTime => StandardTimeLimitValue <= 0;
 
@@ -136,14 +139,18 @@ namespace GameModeManager.Rotation
             timeLimit = ConVar.Find("mp_timelimit");
         }
 
-        public void DisableTimeLimit()
+        // restore false keeps mp_timelimit as the custom limit set it until the next map start: putting it back while the map
+        // change counts down could end this match first
+        public void DisableTimeLimit(bool restore = true)
         {
             if (timer != null)
             {
                 timer.Kill();
                 timer = null;
             }
-            
+            if (restore)
+                RestoreTimeLimit();
+
             _pluginState.TimeLimit.CustomLimit = false;
             _pluginState.TimeLimit.Enabled = false;
             _pluginState.TimeLimit.Duration = 0f;
@@ -154,8 +161,16 @@ namespace GameModeManager.Rotation
         // GG1MapChooser's "extend map" vote raises mp_timelimit: keep playing until the new limit, then rotate
         private void OnTimeLimitReached()
         {
-            if (_pluginState.TimeLimit.CustomLimit && StandardTimeLimitValue > (decimal)_pluginState.TimeLimit.Duration + 1)
-                _pluginState.TimeLimit.Duration = (float)StandardTimeLimitValue;
+            if (_pluginState.TimeLimit.CustomLimit)
+            {
+                float extended = ExtendedDuration((float)StandardTimeLimitValue, _customOffset, _pluginState.TimeLimit.Duration);
+                if (extended != _pluginState.TimeLimit.Duration)
+                {
+                    // The extended value is the custom limit's now, so it's put back like the one this wrote
+                    _pluginState.TimeLimit.Duration = extended;
+                    _writtenTimeLimit = timeLimit?.GetPrimitiveValue<float>() ?? _writtenTimeLimit;
+                }
+            }
 
             decimal remaining = timeRemaining;
             if (remaining > 1)
@@ -167,7 +182,45 @@ namespace GameModeManager.Rotation
 
             _logger.LogDebug("Time limit reached, triggering rotation.");
             _serverManager.TriggerRotation();
-            DisableTimeLimit();
+            DisableTimeLimit(restore: false);
+        }
+
+        // mp_timelimit counts from the match start, so a limit of so many seconds from now is that much after the time played.
+        // Writing the seconds alone would end a match already longer than them at the next round.
+        internal static float CustomTimeLimitMinutes(float played, float seconds)
+        {
+            return (Math.Max(0f, played) + seconds) / 60f;
+        }
+
+        // GG1MapChooser's "extend map" vote adds minutes to mp_timelimit: the custom limit's new length from its own start.
+        // Unchanged when mp_timelimit is still what the custom limit wrote.
+        internal static float ExtendedDuration(float timeLimitSeconds, float offset, float duration)
+        {
+            float extended = timeLimitSeconds - offset;
+            return extended > duration + 1 ? extended : duration;
+        }
+
+        // Seconds of this match played, as mp_timelimit counts them. None in warmup, nor before the game rules are found.
+        private float MatchPlayed()
+        {
+            if (_gameRules.WarmupRunning || _gameRules.GameStartTime <= 0)
+                return 0f;
+            return Math.Max(0f, Server.CurrentTime - _gameRules.GameStartTime);
+        }
+
+        // mp_timelimit as it was before the custom limit, unless something set it since: a cfg, an admin or a new map's mode
+        private void RestoreTimeLimit()
+        {
+            if (_savedTimeLimit is not float saved)
+                return;
+            _savedTimeLimit = null;
+
+            ConVar? cvar = ConVar.Find("mp_timelimit");
+            if (cvar != null && Math.Abs(cvar.GetPrimitiveValue<float>() - _writtenTimeLimit) < 0.01f)
+            {
+                cvar.SetValue(saved);
+                _logger.LogDebug("mp_timelimit put back to {Minutes}.", saved);
+            }
         }
 
         // From mp_timelimit's time left. False, with nothing started, when it's 0 or its time is up.
@@ -212,15 +265,20 @@ namespace GameModeManager.Rotation
                  return false;
              }
 
-            _pluginState.TimeLimit.CustomLimit = true; 
-            _pluginState.TimeLimit.Enabled = true; 
-            _pluginState.TimeLimit.Duration = customDurationSeconds; 
-            _pluginState.TimeLimit.CustomStartTime = Server.CurrentTime; 
+            _pluginState.TimeLimit.CustomLimit = true;
+            _pluginState.TimeLimit.Enabled = true;
+            _pluginState.TimeLimit.Duration = customDurationSeconds;
+            _pluginState.TimeLimit.CustomStartTime = Server.CurrentTime;
 
-            // Set time limit cvar
-            var timeLimitConVar = ConVar.Find("mp_timelimit");
-            timeLimitConVar?.SetValue(customDurationSeconds / 60f); 
-            LoadCvar(); 
+            // The game ends the match on mp_timelimit too, and GG1MapChooser extends it, so it says when this limit ends
+            LoadCvar();
+            if (timeLimit != null)
+            {
+                _customOffset = MatchPlayed();
+                _savedTimeLimit = timeLimit.GetPrimitiveValue<float>();
+                _writtenTimeLimit = CustomTimeLimitMinutes(_customOffset, customDurationSeconds);
+                timeLimit.SetValue(_writtenTimeLimit);
+            }
 
             _logger.LogDebug("Starting custom timer for {Seconds} seconds.", customDurationSeconds);
 
