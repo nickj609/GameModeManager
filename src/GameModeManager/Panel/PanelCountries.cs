@@ -1,4 +1,5 @@
 // Included libraries
+using System.Globalization;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Sockets;
@@ -116,7 +117,7 @@ namespace GameModeManager.Panel
                 if (!fresh && !await DownloadAsync(path) && !File.Exists(path))
                     return;
                 _reader = new Reader(path, FileAccessMode.Memory);
-                _logger.LogInformation("[Panel] Country lookups ready (DB-IP, {Date:yyyy-MM})", File.GetLastWriteTimeUtc(path));
+                _logger.LogInformation("[Panel] Country lookups ready (DB-IP, {Date})", File.GetLastWriteTimeUtc(path).ToString("yyyy-MM", CultureInfo.InvariantCulture));
             }
             catch (Exception error)
             {
@@ -124,12 +125,17 @@ namespace GameModeManager.Panel
             }
         }
 
-        // DB-IP publishes each month's file as dbip-country-lite-YYYY-MM.mmdb.gz; early in a month it may not be out yet
+        // DB-IP publishes each month's file as dbip-country-lite-YYYY-MM.mmdb.gz. In the invariant culture: CounterStrikeSharp
+        // sets every thread's culture to the server's language, and Thai, Persian or Saudi Arabic dates are another calendar's
+        internal static string DownloadUrl(DateTime month) =>
+            string.Create(CultureInfo.InvariantCulture, $"https://download.db-ip.com/free/dbip-country-lite-{month:yyyy-MM}.mmdb.gz");
+
+        // Early in a month its file may not be out yet
         private async Task<bool> DownloadAsync(string path)
         {
             foreach (DateTime month in new[] { DateTime.UtcNow, DateTime.UtcNow.AddMonths(-1) })
             {
-                string url = $"https://download.db-ip.com/free/dbip-country-lite-{month:yyyy-MM}.mmdb.gz";
+                string url = DownloadUrl(month);
                 string temp = path + ".download";
                 try
                 {
@@ -141,7 +147,7 @@ namespace GameModeManager.Panel
                         await gz.CopyToAsync(file);
                     using (new Reader(temp, FileAccessMode.Memory)) { }   // Readable before it replaces the old one
                     File.Move(temp, path, overwrite: true);
-                    _logger.LogInformation("[Panel] Downloaded DB-IP's country database ({Month:yyyy-MM})", month);
+                    _logger.LogInformation("[Panel] Downloaded DB-IP's country database ({Month})", month.ToString("yyyy-MM", CultureInfo.InvariantCulture));
                     return true;
                 }
                 catch (Exception error)
