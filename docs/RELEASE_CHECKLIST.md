@@ -11,7 +11,7 @@ Merging to `main` publishes a release when the version is new, so go through thi
 - [ ] If menu files changed, you've seen the uploaded addon on a PC that isn't using your local build.
 - [ ] Tested on the test server with `.\test-build.ps1`: `css_pmm_gg1`, `!game`, `!modes`, `!rtv`, `!nominate`, `!menu`, a match ending, and a workshop map change.
 - [ ] If `docs/wiki` changed, it reads correctly. It replaces the matching pages on the wiki.
-- [ ] The pull request description is ready, because it becomes the release notes.
+- [ ] The pull request description is ready, because it becomes the release notes. Anything a server owner or a plugin using the API must do beyond copying the files in goes under **Upgrade notes**, and in `docs/wiki/Upgrading.md` with a row in its panel table when the web panel uses something new.
 
 ## After merging
 - [ ] The release and its zip are on GitHub.

@@ -228,5 +228,8 @@ To get started, make sure all of the following prerequisites are met:
 
 For more information about the configuration of this plugin and the use of the [Shared API](https://github.com/nickj609/GameModeManager/wiki/Shared-API), see our [Wiki](https://github.com/nickj609/GameModeManager/wiki).
 
+## Upgrading
+GameModeManager follows [Semantic Versioning](https://semver.org): a patch release only fixes things, a minor release adds features and settings without removing any, and only a major release (3.0) removes or changes what you use. The [`GameModeManager.Shared`](https://www.nuget.org/packages/GameModeManager.Shared) API has the same version. Each release's notes say what to do beyond copying the files in, and [Upgrading](https://github.com/nickj609/GameModeManager/wiki/Upgrading) has the notes for every version and the GameModeManager version each web panel feature needs.
+
 # Need Help?
 If you have a question, check out our [FAQ](https://github.com/nickj609/GameModeManager/wiki/FAQ-(Frequently-Asked-Questions)) and if you still need help, [create a new issue](https://github.com/nickj609/GameModeManager/issues/new/choose).
