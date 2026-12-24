@@ -30,6 +30,9 @@ public class PanelConsoleTests
     [InlineData("status ; rcon_password x")]
     [InlineData("echo \"x\";\"sv_password\" y")]   // ...or in quotes
     [InlineData("say hi\tsv_password")]
+    [InlineData("tv_password")]
+    [InlineData("tv_password secret")]
+    [InlineData("status; TV_RelayPassword x")]
     [InlineData("find rcon_password")]
     [InlineData("alias x rcon_password;x")]
     [InlineData("echo my_rcon_password_is")]       // rcon_password anywhere at all

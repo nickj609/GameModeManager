@@ -14,7 +14,8 @@ namespace GameModeManager.Panel
     {
         // Define class properties
         private const int Auth = 3, AuthResponse = 2, ExecCommand = 2;
-        private static readonly string[] Blocked = { "rcon_password", "sv_password", "rcon" };
+        // The panel blocks the same (CommandService.ConsoleBlocked): the passwords anywhere in the line, and rcon as a word
+        private static readonly string[] Passwords = { "rcon_password", "sv_password", "tv_password", "tv_relaypassword" };
 
         public sealed record Target(string Host, int Port, string Password);
 
@@ -45,8 +46,8 @@ namespace GameModeManager.Panel
             if (trimmed.Any(c => char.IsControl(c) && c != '\t'))
                 return "A command can't have control characters.";
             // Anywhere in the line, as ; runs several commands. This stops slips: the console is full control of the server
-            if (trimmed.Split(new[] { ' ', ';', '"', '\t' }).Any(word => Blocked.Contains(word.ToLowerInvariant()))
-                || trimmed.Contains("rcon_password", StringComparison.OrdinalIgnoreCase) || trimmed.Contains("sv_password", StringComparison.OrdinalIgnoreCase))
+            if (trimmed.Split(new[] { ' ', ';', '"', '\t' }).Any(word => word.Equals("rcon", StringComparison.OrdinalIgnoreCase))
+                || Passwords.Any(name => trimmed.Contains(name, StringComparison.OrdinalIgnoreCase)))
                 return "The panel doesn't send commands that show or change the server's passwords.";
             return null;
         }
