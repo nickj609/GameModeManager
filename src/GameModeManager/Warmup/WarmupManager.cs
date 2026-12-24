@@ -17,7 +17,7 @@ namespace GameModeManager.Warmup
         Finished,   // Its time ran out, an admin or the API ended it, everyone was ready, or the server emptied: the match starts
         MapChange,  // The map is changing: the mode's cfg runs again for the next map, bringing back the plugins the warmup unloaded
         ModeChange, // The mode is changing: the new mode's cfg runs next, so the old one's doesn't
-        Unload,     // GameModeManager unloads or reloads: the mode comes back and the game's own warmup carries on to its end
+        Unload,     // GameModeManager unloads or reloads: the mode comes back and the game's warmup ends, without a match restart
     }
 
     // Define class
@@ -221,15 +221,11 @@ namespace GameModeManager.Warmup
            if (_pluginState.Game.WarmupRunning)
             {
                 TearDown(WarmupEnd.Finished);
-                Server.ExecuteCommand($"mp_restartgame 1; mp_warmup_end");
-                PlayerFeedback.ChatAll(_localizer, "warmup.end.message",  _pluginState.Game.CurrentMode.Name); 
-
-                if (_pluginState.Game.PerMapWarmup)
-                    _pluginState.Game.WarmupScheduled = false;
+                PlayerFeedback.ChatAll(_localizer, "warmup.end.message",  _pluginState.Game.CurrentMode.Name);
             }
         }
 
-        // A warmup cut short by a map change, a mode change or an unload: the same teardown, without starting the match
+        // A warmup cut short by a map change, a mode change or an unload: the same teardown, without restarting the match
         public void EndWarmup(WarmupEnd how)
         {
             if (how == WarmupEnd.Finished)
@@ -253,7 +249,25 @@ namespace GameModeManager.Warmup
 
             Ended?.Invoke();
             _events.RaiseWarmupEnded();
+
+            // The game's own warmup, which GameModeManager started (mp_warmup_start), ends too; a warmup per map is then over
+            if (GameWarmupEnd(how) is string end)
+            {
+                Server.ExecuteCommand(end);
+                if (_pluginState.Game.PerMapWarmup)
+                    _pluginState.Game.WarmupScheduled = false;
+            }
         }
+
+        // What ends the game's warmup when GameModeManager's ends. Finished: the match starts over, so the warmup's kills and
+        // money don't count. Unload: the game's warmup ends as it is, without a restart, as nothing would end it after (its
+        // timer held by a ready-up, or a warmup time longer than the map). A map or mode change ends it with the map.
+        internal static string? GameWarmupEnd(WarmupEnd how) => how switch
+        {
+            WarmupEnd.Finished => "mp_restartgame 1; mp_warmup_end",
+            WarmupEnd.Unload => "mp_warmup_end",
+            _ => null
+        };
 
         // Define event handlers
         // The first player of the map starts it, even when several finish loading together, or the first after the server was empty

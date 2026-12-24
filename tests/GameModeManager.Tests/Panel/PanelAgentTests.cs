@@ -206,6 +206,26 @@ public class PanelAgentTests
         Assert.True(PanelAllow.Everything.Allows("some_newer_command"));   // Refused by name later, as before
     }
 
+    // The hello says what Panel.Allow takes, so the panel turns off the rest: "all", the groups in their order, or none
+    [Fact]
+    public void TheHelloSaysWhatPanelAllowTakes()
+    {
+        static string[] Sent(params string[] allow)
+        {
+            using var hello = System.Text.Json.JsonDocument.Parse(PanelHello.Json("Test", "2.7.0", "1.0.379", PanelAllow.From(allow, out _)));
+            System.Text.Json.JsonElement root = hello.RootElement;
+            Assert.Equal("hello", root.GetProperty("type").GetString());
+            Assert.Equal(PanelProtocol.Version, root.GetProperty("protocol").GetInt32());
+            Assert.Equal("2.7.0", root.GetProperty("gmmVersion").GetString());
+            return root.GetProperty("allow").EnumerateArray().Select(group => group.GetString()!).ToArray();
+        }
+
+        Assert.Equal(new[] { "all" }, Sent("all"));
+        Assert.Equal(new[] { "all" }, Sent(new Config().Panel.Allow.ToArray()));
+        Assert.Equal(new[] { "maps", "warmup", "console" }, Sent("console", "Warmup", "maps", "nonsense"));
+        Assert.Empty(Sent());
+    }
+
     // Every command PanelCommands, PanelAgent and PanelData handle is in a group, so none slips past Panel.Allow
     [Fact]
     public void EveryCommandIsInAGroup()

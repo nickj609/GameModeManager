@@ -36,8 +36,9 @@ namespace GameModeManager.Warmup
                 return;
             }
 
-            // The game's own gamemode cfgs may not be loose files: run the current one again before the rest goes back
-            if (read.Missing.Any(file => Path.GetFileName(file).StartsWith("gamemode_", StringComparison.OrdinalIgnoreCase)))
+            // The game's own gamemode cfgs are in its VPK, not loose files: their names come from StockGameModeConVars, and the
+            // current one runs again before the rest goes back, for any the game added since
+            if (read.Missing.Any(IsGameModeConfig))
                 _gameModeConfig = GameModeConfig();
 
             foreach (string name in read.Names)
@@ -120,8 +121,52 @@ namespace GameModeManager.Warmup
             };
         }
 
+        // The game's gamemode cfgs (gamemode_deathmatch.cfg ...), which a warmup cfg can exec
+        private static bool IsGameModeConfig(string cfg) => Path.GetFileName(cfg).StartsWith("gamemode_", StringComparison.OrdinalIgnoreCase);
+
+        // Every ConVar Valve's stock gamemode cfgs set: gamemode_casual, _competitive, _competitive2v2, _deathmatch, _armsrace
+        // and _demolition, the ones GameModeConfig runs. On a server they're inside the game's VPK (game/csgo/pak01_dir.vpk,
+        // cfg folder), where they can't be read; the names are from SteamDatabase's copy of them (GameTracking-CS2,
+        // game/csgo/cfg, as of 17 Nov 2026). An exec'd gamemode cfg that isn't a loose file counts as setting all of them.
+        // More names than one cfg sets cost nothing: one the warmup didn't change goes back to the value it already has, and
+        // one this game doesn't have is skipped. After a CS2 update that adds one, add it here.
+        internal static readonly string[] StockGameModeConVars =
+        {
+            "ammo_grenade_limit_flashbang", "ammo_grenade_limit_total", "bot_autodifficulty_threshold_high", "bot_autodifficulty_threshold_low",
+            "bot_chatter", "bot_defer_to_human_goals", "bot_defer_to_human_items", "bot_difficulty", "bot_quota",
+            "bot_quota_mode", "cash_player_bomb_defused", "cash_player_bomb_planted", "cash_player_damage_hostage",
+            "cash_player_interact_with_hostage", "cash_player_killed_enemy_default", "cash_player_killed_enemy_factor",
+            "cash_player_killed_hostage", "cash_player_killed_teammate", "cash_player_rescued_hostage", "cash_team_bonus_shorthanded",
+            "cash_team_elimination_bomb_map", "cash_team_elimination_hostage_map_ct", "cash_team_elimination_hostage_map_t",
+            "cash_team_hostage_alive", "cash_team_hostage_interaction", "cash_team_loser_bonus", "cash_team_loser_bonus_consecutive_rounds",
+            "cash_team_planted_bomb_but_defused", "cash_team_rescued_hostage", "cash_team_terrorist_win_bomb", "cash_team_win_by_defusing_bomb",
+            "cash_team_win_by_hostage_rescue", "cash_team_win_by_time_running_out_bomb", "cash_team_win_by_time_running_out_hostage",
+            "contributionscore_assist_reqs", "contributionscore_kill_reqs", "contributionscore_participation", "ff_damage_reduction_bullets",
+            "ff_damage_reduction_grenade", "ff_damage_reduction_grenade_self", "ff_damage_reduction_other", "healthshot_health",
+            "healthshot_healthboost_time", "mp_afterroundmoney", "mp_bot_ai_bt", "mp_buy_allow_grenades", "mp_buy_anywhere",
+            "mp_buy_during_immunity", "mp_buytime", "mp_ct_default_melee", "mp_ct_default_primary", "mp_ct_default_secondary",
+            "mp_death_drop_defuser", "mp_death_drop_grenade", "mp_death_drop_gun", "mp_default_team_winner_no_objective",
+            "mp_defuser_allocation", "mp_display_kill_assists", "mp_endwarmup_player_count", "mp_force_pick_time",
+            "mp_forcecamera", "mp_free_armor", "mp_freezetime", "mp_friendlyfire", "mp_halftime", "mp_limitteams",
+            "mp_match_can_clinch", "mp_maxmoney", "mp_maxrounds", "mp_playercashawards", "mp_promoted_item_enabled",
+            "mp_randomspawn", "mp_randomspawn_los", "mp_respawn_immunitytime", "mp_respawn_on_death_ct", "mp_respawn_on_death_t",
+            "mp_round_restart_delay", "mp_roundtime", "mp_roundtime_defuse", "mp_roundtime_hostage", "mp_solid_teammates",
+            "mp_starting_losses", "mp_startmoney", "mp_t_default_melee", "mp_t_default_primary", "mp_t_default_secondary",
+            "mp_team_intro_type", "mp_teamcashawards", "mp_teammates_are_enemies", "mp_technical_timeout_duration_s",
+            "mp_technical_timeout_per_team", "mp_timelimit", "mp_warmuptime", "mp_warmuptime_all_players_connected",
+            "mp_weapons_allow_map_placed", "mp_weapons_allow_typecount", "mp_weapons_allow_zeus", "mp_weapons_glow_on_ground",
+            "mp_win_panel_display_time", "r_decals_overide_fadestarttime_params", "spec_freeze_time", "spec_replay_enable",
+            "sv_allow_annotations_access_level", "sv_allow_approximate_spawns", "sv_allow_votes", "sv_annotation_limits_max_rounds_per_half",
+            "sv_auto_full_alltalk_during_warmup_half_end", "sv_deadtalk", "sv_disconnected_players_cleanup_delay",
+            "sv_gameinstructor_enable", "sv_grenade_trajectory_time_spectator", "sv_health_approach_enabled", "sv_health_approach_speed",
+            "sv_ignoregrenaderadio", "sv_infinite_ammo", "sv_max_deathmatch_respawns_per_tick", "sv_minimum_desired_chicken_count",
+            "sv_sellback_enabled", "sv_spawn_random_nudge_offset", "sv_talk_enemy_dead", "sv_talk_enemy_living",
+            "sv_vote_to_changelevel_before_match_point", "tv_delay"
+        };
+
         // The names a cfg sets, and those of the cfgs it execs, in the order they run (each once). Commands are among them
-        // (css_plugins, bot_kick): only ConVars are kept, when the snapshot is taken. Missing: the cfgs that couldn't be read.
+        // (css_plugins, bot_kick): only ConVars are kept, when the snapshot is taken. Missing: the cfgs that couldn't be read;
+        // a gamemode cfg among them still has its names, from StockGameModeConVars.
         public sealed record CfgNames(List<string> Names, List<string> Missing);
 
         public static CfgNames Read(string cfg, Func<string, string?> readFile)
@@ -143,6 +188,9 @@ namespace GameModeManager.Warmup
             if (text == null)
             {
                 missing.Add(cfg);
+                // Not the warmup's own cfg: that missing means nothing is known (Take)
+                if (depth > 0 && IsGameModeConfig(cfg))
+                    names.AddRange(StockGameModeConVars.Where(seen.Add));
                 return;
             }
 

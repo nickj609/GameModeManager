@@ -286,6 +286,60 @@ namespace GameModeManager.Rotation
             return true;
         }
 
+        // For the next load on this map (ReloadState): the limit counting down, and what it wrote over mp_timelimit to put back
+        // when it ends. Null when there's neither.
+        public ReloadState.TimeLimitSave? Save()
+        {
+            if (!_pluginState.TimeLimit.Enabled && _savedTimeLimit == null)
+                return null;
+
+            return new ReloadState.TimeLimitSave
+            {
+                Enabled = _pluginState.TimeLimit.Enabled,
+                Custom = _pluginState.TimeLimit.CustomLimit,
+                Duration = _pluginState.TimeLimit.Duration,
+                StartTime = _pluginState.TimeLimit.CustomStartTime,
+                Offset = _customOffset,
+                SavedTimeLimit = _savedTimeLimit,
+                WrittenTimeLimit = _writtenTimeLimit
+            };
+        }
+
+        // Loaded again on the same map: the limit the last load had carries on, after this map's start turned it off. A custom
+        // limit ends when it would have; mp_timelimit's own counts its time left again. One that ran out meanwhile isn't
+        // started: the game ends the match on mp_timelimit, which still holds it.
+        public void Resume(ReloadState.TimeLimitSave saved)
+        {
+            if (!_config.Commands.TimeLimit)
+                return;
+
+            if (saved.Enabled && saved.Custom)
+            {
+                float left = saved.SecondsLeft(Server.CurrentTime);
+                if (left > 0)
+                {
+                    _pluginState.TimeLimit.CustomLimit = true;
+                    _pluginState.TimeLimit.Enabled = true;
+                    _pluginState.TimeLimit.Duration = saved.Duration;
+                    _pluginState.TimeLimit.CustomStartTime = saved.StartTime;
+                    timer = _plugin?.AddTimer(left, OnTimeLimitReached);
+                    _logger.LogInformation("Time limit kept from the last load: {Seconds:0}s left.", left);
+                }
+            }
+            else if (saved.Enabled)
+            {
+                // The time played needs the game rules, which this map's start looks up a second later
+                _gameRules.SetGameRules();
+                if (EnableTimeLimit())
+                    _logger.LogInformation("Time limit kept from the last load: {Seconds:0}s left.", TimeRemaining());
+            }
+
+            // Last: EnableTimeLimit starts by putting back what an earlier limit wrote
+            _customOffset = saved.Offset;
+            _savedTimeLimit = saved.SavedTimeLimit;
+            _writtenTimeLimit = saved.WrittenTimeLimit;
+        }
+
         // Define event handlers
         public HookResult EventRoundAnnounceMatchStartHandler(EventRoundAnnounceMatchStart @event, GameEventInfo info)
         {

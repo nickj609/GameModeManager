@@ -39,6 +39,21 @@ namespace GameModeManager.Panel
         }
     }
 
+    // The link's first message. Allow: Panel.Allow's groups, or "all" (2.7.0+), so the panel turns off what this server
+    // would refuse instead of sending it; an older agent sends none, and the panel takes it as all
+    public sealed class PanelHello
+    {
+        public string Type { get; set; } = "hello";
+        public int Protocol { get; set; } = PanelProtocol.Version;
+        public string Server { get; set; } = "";
+        public string GmmVersion { get; set; } = "";
+        public string CssVersion { get; set; } = "";
+        public List<string> Allow { get; set; } = new() { PanelAllow.All };
+
+        public static string Json(string server, string gmmVersion, string cssVersion, PanelAllow allow) =>
+            JsonSerializer.Serialize(new PanelHello { Server = server, GmmVersion = gmmVersion, CssVersion = cssVersion, Allow = allow.ForHello() }, PanelProtocol.Json);
+    }
+
     public sealed class PanelCommand
     {
         public string Type { get; set; } = "";

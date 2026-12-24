@@ -103,14 +103,8 @@ namespace GameModeManager.Panel
                     _allow.AllowedGroups.Any() ? string.Join(", ", _allow.AllowedGroups) : "nothing else");
 
             _data.Changed = () => Server.NextFrame(QueueStatus);
-            string hello = JsonSerializer.Serialize(new
-            {
-                type = "hello",
-                protocol = PanelProtocol.Version,
-                server = _config.Panel.ServerName,
-                gmmVersion = plugin.ModuleVersion,
-                cssVersion = CounterStrikeSharp.API.Api.GetVersionString()
-            }, PanelProtocol.Json);
+            // With Panel.Allow, so the panel turns off what this server would refuse
+            string hello = PanelHello.Json(_config.Panel.ServerName, plugin.ModuleVersion, CounterStrikeSharp.API.Api.GetVersionString(), _allow);
 
             _connection = new PanelConnection(url, secrets, hello, OnCommand, () => Server.NextFrame(SendStatus), _logger);
             _connection.Start();
