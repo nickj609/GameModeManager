@@ -62,7 +62,8 @@ public interface IGameModeControl
     bool SetNextMode(IMode mode);
 
     // Players are told when a change applies (next round, after a restart, next map). One that needs a restart
-    // isn't restarted: call RestartMatch when ready.
+    // isn't restarted: call RestartMatch when ready. False for a setting hidden from the menus ("// conflicts:" or
+    // "// requires:" in its cfg).
     bool SetSetting(ISetting setting, bool enable);
     bool SetValue(IValueSetting setting, string value);   // By the value's label, like "5 minutes"
 

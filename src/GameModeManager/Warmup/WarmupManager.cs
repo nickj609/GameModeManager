@@ -160,7 +160,7 @@ namespace GameModeManager.Warmup
                 Server.ExecuteCommand($"mp_warmuptime {_config.Warmup.Time:0}; mp_warmuptime_all_players_connected {_config.Warmup.Time:0}");
 
             Server.ExecuteCommand("mp_do_warmup_period 1; mp_warmup_online_enabled 1; mp_warmup_start");
-            Server.PrintToChatAll(_localizer.LocalizeWithPrefix("warmup.start.message",  warmupMode.Name));
+            PlayerFeedback.ChatAll(_localizer, "warmup.start.message",  warmupMode.Name);
 
             new Timer(StartSettleTime, () =>
             {
@@ -187,7 +187,7 @@ namespace GameModeManager.Warmup
             {
                 RestoreMode();
                 Server.ExecuteCommand($"mp_restartgame 1; mp_warmup_end");
-                Server.PrintToChatAll(_localizer.LocalizeWithPrefix("warmup.end.message",  _pluginState.Game.CurrentMode.Name)); 
+                PlayerFeedback.ChatAll(_localizer, "warmup.end.message",  _pluginState.Game.CurrentMode.Name); 
 
                 if (_pluginState.Game.PerMapWarmup)
                     _pluginState.Game.WarmupScheduled = false;

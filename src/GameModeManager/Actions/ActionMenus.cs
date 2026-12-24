@@ -245,7 +245,7 @@ namespace GameModeManager.Actions
             {
                 MatchZyMatch.Restore(backup.Round);
                 _events.RaiseRoundRestored(backup.Round);
-                Server.PrintToChatAll(_localizer.LocalizeWithPrefix("restore.message", caller.Name, backup.Round));
+                PlayerFeedback.ChatAll(_localizer, "restore.message", caller.Name, backup.Round);
                 PlayerFeedback.Notify(caller, _localizer, "notify.action", MenuNotice.Success, "admin.done.restore", backup.Round);
                 return;
             }
@@ -256,9 +256,9 @@ namespace GameModeManager.Actions
                 return;
             }
 
-            Server.PrintToChatAll(_localizer.LocalizeWithPrefix("restore.message", caller.Name, backup.Round));
+            PlayerFeedback.ChatAll(_localizer, "restore.message", caller.Name, backup.Round);
             if (_roundBackups.PausesAfterRestore())
-                Server.PrintToChatAll(_localizer.LocalizeWithPrefix("restore.paused"));
+                PlayerFeedback.ChatAll(_localizer, "restore.paused");
             PlayerFeedback.Notify(caller, _localizer, "notify.action", MenuNotice.Success, "admin.done.restore", backup.Round);
         }
 
@@ -281,7 +281,7 @@ namespace GameModeManager.Actions
 
         public void Run(Caller caller, GameAction action)
         {
-            Server.PrintToChatAll(_localizer.LocalizeWithPrefix("action.message", caller.Name, action.Name));
+            PlayerFeedback.ChatAll(_localizer, "action.message", caller.Name, action.Name);
             PlayerFeedback.Notify(caller, _localizer, "notify.action", MenuNotice.Success, "admin.done.action", action.Name);
             Server.ExecuteCommand($"exec {action.File}");
             _events.RaiseActionRun(action);

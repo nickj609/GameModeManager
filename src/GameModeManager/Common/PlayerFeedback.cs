@@ -43,6 +43,25 @@ namespace GameModeManager.Common
                 Deliver(player, localizer, titleKey, notice, key, args, player.PrintToChat);
         }
 
+        // A chat line for everyone (a mode change, a vote, a setting), each in their own language. One line for all would be in
+        // the language of whoever caused it: CounterStrikeSharp runs a command in its caller's language. An argument that is
+        // itself localized, like a vote's title, is passed as a Func<string> and worked out in each player's language too.
+        // SourceTV gets the server's language, so demos still have the line.
+        public static void ChatAll(StringLocalizer localizer, string key, params object[] args)
+        {
+            foreach (CCSPlayerController player in Utilities.GetPlayers().Where(p => !p.IsBot || p.IsHLTV))
+            {
+                using var _temporaryCulture = MenuLanguages.For(player);
+                player.PrintToChat(localizer.LocalizeWithPrefix(key, InLanguage(args)));
+            }
+        }
+
+        // The arguments in the current language: a Func<string> is localized now, anything else stays as it is
+        internal static object[] InLanguage(object[] args)
+        {
+            return args.Any(arg => arg is Func<string>) ? args.Select(arg => arg is Func<string> localized ? localized() : arg).ToArray() : args;
+        }
+
         // From a command: the chat line goes where the command came from (chat, the player's console or the server console)
         public static void Reply(CommandInfo command, CCSPlayerController? player, StringLocalizer localizer, string titleKey, MenuNotice notice, string key, params object[] args)
         {

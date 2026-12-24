@@ -46,7 +46,7 @@ namespace GameModeManager.Settings
         // true: then the caller doesn't reopen its own page, because "Not now" goes back through reopen.
         public bool ChangeSetting(CCSPlayerController player, ISetting setting, bool enable, Action<CCSPlayerController>? reopen = null, bool fromAdminPanel = false)
         {
-            Server.PrintToChatAll(_localizer.LocalizeWithPrefix(enable ? "enable.changesetting.message" : "disable.changesetting.message", player.PlayerName, setting.DisplayName));
+            PlayerFeedback.ChatAll(_localizer, enable ? "enable.changesetting.message" : "disable.changesetting.message", player.PlayerName, setting.DisplayName);
             PlayerFeedback.Notify(player, _localizer, "notify.setting", MenuNotice.Success, enable ? "admin.done.setting-enabled" : "admin.done.setting-disabled", setting.DisplayName);
             _states.Expect(setting, enable);
             RunFile(setting.Name, enable ? setting.Enable : setting.Disable);
@@ -69,7 +69,7 @@ namespace GameModeManager.Settings
         public bool SetValue(CCSPlayerController player, ValueSetting setting, int index, Action<CCSPlayerController>? reopen = null, bool fromAdminPanel = false)
         {
             string label = setting.Values[index].Label;
-            Server.PrintToChatAll(_localizer.LocalizeWithPrefix("setvalue.changesetting.message", player.PlayerName, setting.Name, label));
+            PlayerFeedback.ChatAll(_localizer, "setvalue.changesetting.message", player.PlayerName, setting.Name, label);
             PlayerFeedback.Notify(player, _localizer, "notify.setting", MenuNotice.Success, "admin.done.setting-set", setting.Name, label);
             _states.ExpectValue(setting, index);
             RunFile(setting.Name, setting.Values[index].File);
@@ -158,10 +158,11 @@ namespace GameModeManager.Settings
 
         // Define API methods
         // A change from another plugin (game_mode:api): no admin to name or ask, so players are only told when it applies.
-        // One that needs a restart waits for the plugin to restart the match.
+        // One that needs a restart waits for the plugin to restart the match. A setting hidden from the menus can't be changed:
+        // the plugin it conflicts with is loaded, or one it needs isn't.
         public bool ApplyFromApi(ISetting setting, bool enable)
         {
-            if (!CanChange(setting, enable))
+            if (!CanChange(setting, enable) || Hidden(setting))
                 return false;
 
             _states.Expect(setting, enable);
@@ -174,7 +175,7 @@ namespace GameModeManager.Settings
         public bool ApplyValueFromApi(ValueSetting setting, string label)
         {
             int index = setting.Values.FindIndex(value => value.Label.Equals(label, StringComparison.OrdinalIgnoreCase));
-            if (index < 0)
+            if (index < 0 || Hidden(setting))
                 return false;
 
             _states.ExpectValue(setting, index);
@@ -188,7 +189,7 @@ namespace GameModeManager.Settings
         // panel can ask what the menus ask ("Changes need a match restart", "Changes apply next round") and send the answer.
         public SettingApplies ChangeFromPanel(Caller caller, ISetting setting, bool enable)
         {
-            Server.PrintToChatAll(_localizer.LocalizeWithPrefix(enable ? "enable.changesetting.message" : "disable.changesetting.message", caller.Name, setting.DisplayName));
+            PlayerFeedback.ChatAll(_localizer, enable ? "enable.changesetting.message" : "disable.changesetting.message", caller.Name, setting.DisplayName);
             PlayerFeedback.Notify(caller, _localizer, "notify.setting", MenuNotice.Success, enable ? "admin.done.setting-enabled" : "admin.done.setting-disabled", setting.DisplayName);
             _states.Expect(setting, enable);
             RunFile(setting.Name, enable ? setting.Enable : setting.Disable);
@@ -199,7 +200,7 @@ namespace GameModeManager.Settings
         public SettingApplies SetValueFromPanel(Caller caller, ValueSetting setting, int index)
         {
             string label = setting.Values[index].Label;
-            Server.PrintToChatAll(_localizer.LocalizeWithPrefix("setvalue.changesetting.message", caller.Name, setting.Name, label));
+            PlayerFeedback.ChatAll(_localizer, "setvalue.changesetting.message", caller.Name, setting.Name, label);
             PlayerFeedback.Notify(caller, _localizer, "notify.setting", MenuNotice.Success, "admin.done.setting-set", setting.Name, label);
             _states.ExpectValue(setting, index);
             RunFile(setting.Name, setting.Values[index].File);
@@ -210,7 +211,7 @@ namespace GameModeManager.Settings
         // The panel's answer to "Restart now": the same chat line as the menus' (names = the changed settings)
         public void RestartFromPanel(string admin, string names)
         {
-            Server.PrintToChatAll(_localizer.LocalizeWithPrefix("restart.message", admin, names));
+            PlayerFeedback.ChatAll(_localizer, "restart.message", admin, names);
             Server.ExecuteCommand("mp_restartgame 1");
         }
 
@@ -219,7 +220,7 @@ namespace GameModeManager.Settings
         {
             if (!_gameRules.EndRoundAsDraw())
                 return false;
-            Server.PrintToChatAll(_localizer.LocalizeWithPrefix("setting.round-ended", admin, names));
+            PlayerFeedback.ChatAll(_localizer, "setting.round-ended", admin, names);
             return true;
         }
 
@@ -230,9 +231,9 @@ namespace GameModeManager.Settings
                 return applies;
             Pending(applies, name);
             if (applies == SettingApplies.NextRound)
-                Server.PrintToChatAll(_localizer.LocalizeWithPrefix("setting.applies-round", name));
+                PlayerFeedback.ChatAll(_localizer, "setting.applies-round", name);
             else if (applies == SettingApplies.MapChange)
-                Server.PrintToChatAll(_localizer.LocalizeWithPrefix("setting.applies-map", name));
+                PlayerFeedback.ChatAll(_localizer, "setting.applies-map", name);
             return applies;
         }
 
@@ -248,7 +249,7 @@ namespace GameModeManager.Settings
                 SettingApplies.MapChange => "setting.applies-map",
                 _ => "setting.applies-restart"
             };
-            Server.PrintToChatAll(_localizer.LocalizeWithPrefix(key, name));
+            PlayerFeedback.ChatAll(_localizer, key, name);
         }
     }
 }

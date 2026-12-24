@@ -546,7 +546,7 @@ Messages to everyone stay in chat.
 | PerMap              | Enables or disables per map warmup (i.e. map configs).                                                                                    |
 | MinPlayers          | Warmup waits for this many players on a team. Until then the game's own warmup countdown is paused (`mp_warmup_pausetimer`), and carries on once they're there. `0` = it doesn't wait. A mode or map cfg can set its own with `css_warmup_minplayers <n>`. Added in config version 17. |
 | Ready               | Ready-up: players type `!ready` (and `!unready`), the countdown stays paused, and the warmup ends once `ReadyPercent` of the players on a team are ready. A mode or map cfg can turn it on or off with `css_warmup_ready <true|false> [percent]`. Added in config version 17. |
-| ReadyPercent        | Share of players who must be ready, from 1 to 100. Default 100.                                                                           |
+| ReadyPercent        | Share of players who must be ready, from 1 to 100 (another value uses 100). Default 100.                                                  |
 | Default             | Default warmup mode. `"Random"` picks a different one each time a warmup starts.                                                          |
 | List                | Warmup modes with their names. Every other cfg in `cfg/warmup/` is a warmup mode too, named by its `// name: ...` header (else its file name), so a new warmup only needs its cfg. |
 
@@ -555,13 +555,13 @@ Messages to everyone stay in chat.
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | Enabled             | Enables rotations. When off, GameModeManager leaves the map alone at the end of a match.                                                  |
 | WhenServerEmpty     | Enables rotation on server empty.                                                                                                         |
-| CustomTimeLimit     | Custom time limit in seconds for rotations on server empty.                                                                               |
+| CustomTimeLimit     | Seconds between rotations while the server is empty (WhenServerEmpty). Must be above 0: 0 or less uses 600.                               |
 | ModeRotation        | Enables game mode rotation. Turned off at load if ModeSchedules is on, because the schedule wins.                                         |
 | ModeInterval        | Changes game mode every x map rotations. (If ModeRotation is enabled)                                                                     |
 | ModeVote            | What happens on the map that ends with a mode change. `"random"`: no map vote, and a random mode at the end. `"vote"`: every vote on that map (end of map, `!rtv`, `!nominate`) lists only the modes in rotation, and the winner is the next mode (a random one when nobody votes). Players are told when the match starts. Added in config version 16. |
 | CountSkippedMaps    | Maps left early (RTV, an admin's map change) count toward ModeInterval too, so "every 4 maps" means any 4 maps. Off: only maps played to the end count. An early change to another mode on the map that was due counts either way, so the mode doesn't change twice. Added in config version 16. |
 | RecentModes         | Random mode picks (rotation, `!mode random`), the mode put in map votes and mode votes skip the last this many modes played before the current one, when others are left. `0` = only the current one is skipped. Added in config version 17. |
-| ModeSchedules       | Enables mode schedules. Wins over ModeRotation.                                                                                           |
+| ModeSchedules       | Enables mode schedules. Wins over ModeRotation. The server's clock is checked every 30 seconds and when the first player joins, so a time that passes while an empty server hibernates still applies. With people mid-match the mode starts next map; an empty server, the first player to join or a warmup changes now. |
 | Schedule            | Schedule for mode rotations (24-hr format in the server's local time)                                                                                    |
 
 # Game Mode Settings

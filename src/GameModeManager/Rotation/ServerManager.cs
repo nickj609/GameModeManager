@@ -282,7 +282,7 @@ namespace GameModeManager.Rotation
             }
 
             IMode nextMode = _mapChooser.PickRandom(modes)!; // For this many players, and not played recently, when it can
-            Server.PrintToChatAll(_localizer.LocalizeWithPrefix("rotation.change-mode", nextMode.Name));
+            PlayerFeedback.ChatAll(_localizer, "rotation.change-mode", nextMode.Name);
             ChangeMode(nextMode);
         }
 

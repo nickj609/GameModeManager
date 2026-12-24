@@ -171,8 +171,10 @@ namespace GameModeManager.Players
                         {
                             MenuFactory.Api?.CloseMenu(player);
                             PlayerFeedback.NotifyText(player, _localizer, "commands.menu-currentmode", MenuNotice.Success, _pluginState.Game.CurrentMode.Name);
+                            // A menu choice runs in the server's language: the chat line in the player's, like the notification
                             if (player != null && PlayerFeedback.ChatLine)
-                                player.PrintToChat(_localizer.Localize("currentmode.message", _pluginState.Game.CurrentMode.Name));
+                                using (MenuLanguages.For(player))
+                                    player.PrintToChat(_localizer.Localize("currentmode.message", _pluginState.Game.CurrentMode.Name));
                         });
                         break;
                     case "!currentmap":
@@ -181,7 +183,8 @@ namespace GameModeManager.Players
                             MenuFactory.Api?.CloseMenu(player);
                             PlayerFeedback.NotifyText(player, _localizer, "commands.menu-currentmap", MenuNotice.Success, _pluginState.Game.CurrentMap.DisplayName);
                             if (PlayerFeedback.ChatLine)
-                                player.PrintToChat(_localizer.Localize("currentmap.message", _pluginState.Game.CurrentMap.DisplayName));
+                                using (MenuLanguages.For(player))
+                                    player.PrintToChat(_localizer.Localize("currentmap.message", _pluginState.Game.CurrentMap.DisplayName));
                         });
                         break;
                 }

@@ -107,7 +107,7 @@ namespace GameModeManager.Warmup
 
             if (readyUp && !waiting && allReady)
             {
-                Server.PrintToChatAll(_localizer.LocalizeWithPrefix("warmup.all-ready"));
+                PlayerFeedback.ChatAll(_localizer, "warmup.all-ready");
                 SetPaused(false);
                 _warmupManager.EndWarmup();
                 return;
@@ -121,9 +121,9 @@ namespace GameModeManager.Warmup
                 return;
             _secondsToReminder = ReminderSeconds;
             if (waiting)
-                Server.PrintToChatAll(_localizer.LocalizeWithPrefix("warmup.waiting-players", players.Count, minPlayers));
+                PlayerFeedback.ChatAll(_localizer, "warmup.waiting-players", players.Count, minPlayers);
             else
-                Server.PrintToChatAll(_localizer.LocalizeWithPrefix("warmup.ready-status", ready, players.Count));
+                PlayerFeedback.ChatAll(_localizer, "warmup.ready-status", ready, players.Count);
         }
 
         // The game's warmup countdown stops while paused, and carries on from there
@@ -173,7 +173,7 @@ namespace GameModeManager.Warmup
                 return;
 
             List<CCSPlayerController> players = PlayersOnTeams();
-            Server.PrintToChatAll(_localizer.LocalizeWithPrefix("warmup.ready-player", player.PlayerName, players.Count(p => _ready.Contains(p.Slot)), players.Count));
+            PlayerFeedback.ChatAll(_localizer, "warmup.ready-player", player.PlayerName, players.Count(p => _ready.Contains(p.Slot)), players.Count);
         }
 
         [CommandHelper(whoCanExecute: CommandUsage.CLIENT_ONLY)]
@@ -185,7 +185,7 @@ namespace GameModeManager.Warmup
                 return;
 
             List<CCSPlayerController> players = PlayersOnTeams();
-            Server.PrintToChatAll(_localizer.LocalizeWithPrefix("warmup.unready-player", player.PlayerName, players.Count(p => _ready.Contains(p.Slot)), players.Count));
+            PlayerFeedback.ChatAll(_localizer, "warmup.unready-player", player.PlayerName, players.Count(p => _ready.Contains(p.Slot)), players.Count);
         }
 
         // Only in GameModeManager's warmup with ready-up on. Otherwise silent: another plugin (MatchZy) may use !ready too.

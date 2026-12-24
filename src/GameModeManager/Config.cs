@@ -238,6 +238,7 @@ namespace GameModeManager
         public GameModeSettings GameModes { get; set; } = new();
         public StoreSettings Store { get; set; } = new();
         public PanelSettings Panel { get; set; } = new();
+        private const int DefaultCustomTimeLimit = 600;
 
         // The checks that only need the config itself. tools/ConfigCheck runs these on Kus's config.
         public void Validate(ILogger logger)
@@ -313,10 +314,11 @@ namespace GameModeManager
                     Rotation.ModeRotation = false;
                 }
             }
-            if (Rotation.CustomTimeLimit < 0)
+            // 0 seconds would rotate an empty server every frame. Only the empty server's rotation uses it, so it's a warning.
+            if (Rotation.CustomTimeLimit <= 0)
             {
-                logger.LogError("Invalid: Rotation CustomTimeLimit cannot be negative.");
-                throw new Exception("Invalid: Rotation CustomTimeLimit cannot be negative.");
+                logger.LogWarning("Rotation CustomTimeLimit {Value} isn't above 0: using {Default} seconds.", Rotation.CustomTimeLimit, DefaultCustomTimeLimit);
+                Rotation.CustomTimeLimit = DefaultCustomTimeLimit;
             }
             if (Rotation.ModeInterval <= 0)
             {
@@ -377,6 +379,12 @@ namespace GameModeManager
             {
                 logger.LogError("Invalid: Warmup Time cannot be negative.");
                 throw new Exception("Invalid: Warmup Time cannot be negative.");
+            }
+            // 0 would end ready-up with nobody ready, over 100 never. css_warmup_ready takes 1 to 100 as well.
+            if (Warmup.ReadyPercent < 1 || Warmup.ReadyPercent > 100)
+            {
+                logger.LogWarning("Warmup ReadyPercent {Value} isn't from 1 to 100: using 100.", Warmup.ReadyPercent);
+                Warmup.ReadyPercent = 100;
             }
 
             // Config version check
