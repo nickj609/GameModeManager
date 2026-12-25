@@ -10,8 +10,8 @@ namespace GameModeManager.Common
     // own: it reads the connection from that plugin's own config (or its API), so only plugins that are installed light up,
     // and the panel never sees a password. Every query is a fixed, parameterized SELECT from the plugin's integration file,
     // run inside a READ ONLY transaction with short timeouts, and a request's reads share one budget (Budget). Writes go
-    // through the plugins' own console commands, so their in-memory caches stay right. The one exception is WriteAsync, for
-    // WeaponPaints' skins, which have no such command.
+    // through the plugins' own console commands, so their in-memory caches stay right. The exceptions are WriteAsync, for
+    // WeaponPaints' skins, which have no such command, and ExecuteAsync, for GameModeManager's own table of paid missions.
     public sealed class PluginDatabase
     {
         // Define class properties
@@ -24,6 +24,8 @@ namespace GameModeManager.Common
         {
             ConnectionString = connectionString;
         }
+
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime Written, JsonElement Root)> Configs = new();
 
         // Define class methods
         // The counterstrikesharp folder (plugins/, configs/ ...)
@@ -39,8 +41,16 @@ namespace GameModeManager.Common
                     continue;
                 try
                 {
+                    // Asked for every minute, on the game thread: read again only when it was written. One written just now isn't
+                    // kept, as a second save in the same moment would look the same
+                    DateTime written = File.GetLastWriteTimeUtc(path);
+                    if (Configs.TryGetValue(path, out var kept) && kept.Written == written)
+                        return kept.Root;
                     using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path), new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
-                    return document.RootElement.Clone();
+                    JsonElement root = document.RootElement.Clone();
+                    if (DateTime.UtcNow - written > TimeSpan.FromSeconds(2))
+                        Configs[path] = (written, root);
+                    return root;
                 }
                 catch (Exception error) when (error is JsonException or IOException)
                 {
@@ -195,8 +205,16 @@ namespace GameModeManager.Common
             return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(name)))[..12];
         }
 
-        // Off the game thread. Fixed, parameterized statements, all or nothing
-        public async Task WriteAsync(List<(string Sql, Dictionary<string, object?> Parameters)> statements, CancellationToken stop)
+        // Off the game thread. Fixed, parameterized statements, all or nothing, within the budget: a long list on a slow database
+        // is taken back rather than saved after the panel said it failed
+        public Task WriteAsync(List<(string Sql, Dictionary<string, object?> Parameters)> statements, CancellationToken stop) =>
+            WithinBudgetAsync(async within =>
+            {
+                await WriteAllAsync(statements, within);
+                return true;
+            }, stop);
+
+        private async Task WriteAllAsync(List<(string Sql, Dictionary<string, object?> Parameters)> statements, CancellationToken stop)
         {
             await using var connection = new MySqlConnection(ConnectionString);
             await connection.OpenAsync(stop);
@@ -207,7 +225,9 @@ namespace GameModeManager.Common
                 Add(command, parameters);
                 await command.ExecuteNonQueryAsync(stop);
             }
-            await transaction.CommitAsync(stop);   // Disposed without it (an error): rolled back
+            // Disposed without it (an error): rolled back. Not cancelled half-way: whether it was saved would be unknown
+            stop.ThrowIfCancellationRequested();
+            await transaction.CommitAsync(CancellationToken.None);
         }
 
         // Off the game thread. One fixed, parameterized statement; how many rows it changed

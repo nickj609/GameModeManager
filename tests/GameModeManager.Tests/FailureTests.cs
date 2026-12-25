@@ -7,6 +7,7 @@ using GameModeManager.Common;
 using GameModeManager.Integrations.GG1MapChooser;
 using GameModeManager.Maps;
 using GameModeManager.Modes;
+using GameModeManager.Votes;
 using GameModeManager.Warmup;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -190,5 +191,25 @@ public class FailureTests
             .ToDictionary(m => m.Groups[1].Value, m => int.Parse(m.Groups[2].Value));
         Assert.True(on["mp_startmoney"] >= 800 && on["mp_maxmoney"] >= 10000 && on["mp_buytime"] >= 15 && on["mp_max_armor"] == 2);
         Assert.Equal(0, on["mp_afterroundmoney"]);
+    }
+
+    // Six of ten needed. Five leave: three of the five still here pass it, where the five who left counted as No
+    [Theory]
+    [InlineData(10, 60, 6)]
+    [InlineData(5, 60, 3)]
+    [InlineData(3, 51, 2)]
+    [InlineData(1, 60, 1)]
+    [InlineData(0, 60, 1)]
+    public void AVoteNeedsAShareOfThoseHere(int players, int percentage, int needed) => Assert.Equal(needed, VoteService.NeededOf(players, percentage));
+
+    // "Votes": null ended in an error that named nothing
+    [Fact]
+    public void AnEmptyConfigSettingIsNamed()
+    {
+        Assert.Null(Config.EmptySetting(new Config(), ""));
+        Assert.Equal("Votes", Config.EmptySetting(new Config { Votes = null! }, ""));
+        Assert.Equal("Votes.Style", Config.EmptySetting(new Config { Votes = new() { Style = null! } }, ""));
+        Assert.Equal("GameModes.List[0].Name", Config.EmptySetting(new Config { GameModes = new() { List = new() { new ModeEntry { Name = null! } } } }, ""));
+        Assert.Equal("GameModes.List[0]", Config.EmptySetting(new Config { GameModes = new() { List = new() { null! } } }, ""));
     }
 }

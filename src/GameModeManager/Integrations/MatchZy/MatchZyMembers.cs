@@ -13,6 +13,7 @@ namespace GameModeManager.Integrations.MatchZy
         private const string Plugin = "MatchZy.MatchZy";
 
         public static readonly PluginMember MatchLive = PluginMember.Field(Plugin, "isMatchLive", "bool");
+        public static readonly PluginMember MatchSetup = PluginMember.Field(Plugin, "isMatchSetup", "bool");
         public static readonly PluginMember Paused = PluginMember.Field(Plugin, "isPaused", "bool");
         public static readonly PluginMember Practice = PluginMember.Field(Plugin, "isPractice", "bool");
         public static readonly PluginMember Veto = PluginMember.Field(Plugin, "isVeto", "bool");
@@ -26,10 +27,11 @@ namespace GameModeManager.Integrations.MatchZy
         // Without its live flag GameModeManager can't tell a live match, so it takes MatchZy to be running one: pauses and
         // restores go through MatchZy, whose own state stays right.
         public static readonly PluginFeature Live = new("telling whether a MatchZy match is live (pauses and restores go through MatchZy meanwhile)", MatchLive);
+        public static readonly PluginFeature Series = new("leaving a loaded series' maps to MatchZy (rotation, the schedule and votes go on during one)", MatchSetup);
         public static readonly PluginFeature Pause = new("reading MatchZy's pause (the game's own is shown instead)", Paused);
         public static readonly PluginFeature Switches = new("the MatchZy page's switches", Practice, Veto, PreVeto, KnifeRound, Playout, Whitelist);
         public static readonly PluginFeature Ready = new("ready-up marks", ReadyUp, ReadyStatus);
 
-        public static readonly PluginContract Contract = new("MatchZy", "MatchZy", "plugins/MatchZy/MatchZy.dll", ContractSource.Server, Live, Pause, Switches, Ready);
+        public static readonly PluginContract Contract = new("MatchZy", "MatchZy", "plugins/MatchZy/MatchZy.dll", ContractSource.Server, Live, Series, Pause, Switches, Ready);
     }
 }

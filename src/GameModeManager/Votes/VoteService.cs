@@ -59,6 +59,7 @@ namespace GameModeManager.Votes
             public string NativeSubject = "";
             public int Needed;
             public Timer? Timer;
+            public Timer? Watch;   // For a map vote starting meanwhile
             public HashSet<int> Eligible = new();
             public Dictionary<int, bool> Ballots = new();
             public List<string> Answers = new();
@@ -86,6 +87,8 @@ namespace GameModeManager.Votes
                 {
                     _vote.Ballots.Remove(player.Slot);
                     _vote.Picks.Remove(player.Slot);
+                    // The share of the players still here: with the first number, those who left would count as No
+                    _vote.Needed = Math.Min(_vote.Needed, NeededOf(_vote.Eligible.Count, _config.Votes.Percentage));
                     Server.NextFrame(Evaluate);
                 }
                 return HookResult.Continue;
@@ -137,7 +140,7 @@ namespace GameModeManager.Votes
                 Native = (nativeSubject != null || titleToken != null) && _config.Votes.Style.Equals("native", StringComparison.OrdinalIgnoreCase),
                 NativeSubject = titleToken != null ? PlainText(title) : nativeSubject ?? "",
                 Eligible = voters.Select(p => p.Slot).ToHashSet(),
-                Needed = Math.Max(1, (int)Math.Ceiling(voters.Count * _config.Votes.Percentage / 100.0)),
+                Needed = NeededOf(voters.Count, _config.Votes.Percentage),
             };
             _vote = vote;
             _lastStarted[caller.SteamId] = DateTime.UtcNow;
@@ -163,6 +166,7 @@ namespace GameModeManager.Votes
             }
 
             vote.Timer = _plugin?.AddTimer(_config.Votes.Duration, () => Finish(timeUp: true), TimerFlags.STOP_ON_MAPCHANGE);
+            vote.Watch = _plugin?.AddTimer(1.0f, GiveWayToMapVote, TimerFlags.REPEAT | TimerFlags.STOP_ON_MAPCHANGE);
             return true;
         }
 
@@ -188,7 +192,22 @@ namespace GameModeManager.Votes
                 OpenChoiceMenu(player, vote);
 
             vote.Timer = _plugin?.AddTimer(_config.Votes.Duration, () => Finish(timeUp: true), TimerFlags.STOP_ON_MAPCHANGE);
+            vote.Watch = _plugin?.AddTimer(1.0f, GiveWayToMapVote, TimerFlags.REPEAT | TimerFlags.STOP_ON_MAPCHANGE);
             return true;
+        }
+
+        // Yes votes a vote of so many players needs
+        internal static int NeededOf(int players, int percentage) => Math.Max(1, (int)Math.Ceiling(players * percentage / 100.0));
+
+        // GG1MapChooser starts its vote at the end of a map, or on RTV, and can't know of this one. Two at once share the screen
+        // and the players' menus, and the map is the one that can't wait.
+        private void GiveWayToMapVote()
+        {
+            if (_vote == null || !_mapChooser.VoteInProgress())
+                return;
+            _logger.LogInformation("Vote \"{Title}\" cancelled: a map vote started.", PlainText(_vote.Title));
+            Cancel();
+            PlayerFeedback.ChatAll(_localizer, "vote.map-vote-started");
         }
 
         // Tells the caller why when a vote can't start. A web panel caller has no player, so the "can you vote" check is skipped.
@@ -211,6 +230,12 @@ namespace GameModeManager.Votes
             if (_mapChooser.VoteInProgress())
             {
                 PlayerFeedback.Send(caller, _localizer, "notify.vote", MenuNotice.Warning, "vote.map-vote-in-progress");
+                return false;
+            }
+            // MatchZy runs the match: its maps, and what changes in it, are the match's
+            if (MatchZyMatch.Series)
+            {
+                PlayerFeedback.Send(caller, _localizer, "notify.vote", MenuNotice.Warning, "vote.series");
                 return false;
             }
             // While the map changes, a change the vote passed would be refused and its result lost
@@ -257,8 +282,22 @@ namespace GameModeManager.Votes
             var vote = _vote;
             _vote = null;
             vote.Timer?.Kill();
+            vote.Watch?.Kill();
             if (vote.Native)
                 _nativeVote.End(false, "");
+            else
+                CloseBallots(vote);
+        }
+
+        // The ballot menu of players who haven't answered. Answering closes it.
+        private static void CloseBallots(ActiveVote vote)
+        {
+            foreach (int slot in vote.Eligible.Where(slot => !vote.HasVoted(slot)))
+            {
+                CCSPlayerController? player = Utilities.GetPlayerFromSlot(slot);
+                if (player != null && player.IsValid && MenuFactory.Api?.HasOpenedMenu(player) == true)
+                    MenuFactory.Api.CloseMenu(player);
+            }
         }
 
         private void OpenBallotMenu(CCSPlayerController player, string title)
@@ -359,20 +398,13 @@ namespace GameModeManager.Votes
 
             _vote = null;
             vote.Timer?.Kill();
+            vote.Watch?.Kill();
             bool passed = vote.Yes >= vote.Needed;
 
             if (vote.Native)
                 _nativeVote.End(passed, vote.NativeSubject);
             else
-            {
-                // Close the ballot menu of players who never answered
-                foreach (int slot in vote.Eligible.Where(s => !vote.HasVoted(s)))
-                {
-                    var player = Utilities.GetPlayerFromSlot(slot);
-                    if (player != null && player.IsValid && MenuFactory.Api?.HasOpenedMenu(player) == true)
-                        MenuFactory.Api.CloseMenu(player);
-                }
-            }
+                CloseBallots(vote);
 
             if (vote.Answers.Count > 0)
             {

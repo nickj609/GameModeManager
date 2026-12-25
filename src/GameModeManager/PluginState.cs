@@ -16,6 +16,9 @@ namespace GameModeManager
         // map start needs, such as the mode's settings cfg and a restart, has been done and is skipped.
         public bool ResumingMap;
 
+        // When this map started (RoundBackups). A reload keeps it (ReloadState).
+        public DateTime MapStartedUtc = DateTime.UtcNow;
+
         // Define class constructor
         public PluginState()
         {

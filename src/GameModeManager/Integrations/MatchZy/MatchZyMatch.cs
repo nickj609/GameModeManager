@@ -27,6 +27,10 @@ namespace GameModeManager.Integrations.MatchZy
         // A MatchZy match is live (its isMatchLive): not warmup, practice or waiting for players to ready up. While MatchZy is
         // loaded and that can't be read, it's taken as live, so pauses and restores go through MatchZy.
         public static bool Live => Read(MatchZyMembers.Live, MatchZyMembers.MatchLive) ?? Loaded;
+
+        // A match loaded into MatchZy (matchzy_loadmatch, Get5), from then until its last map is over: MatchZy picks and changes
+        // its maps, so rotation, the schedule, votes and RTV wait. Not a pug or scrim, which is one map.
+        public static bool Series => Read(MatchZyMembers.Series, MatchZyMembers.MatchSetup) ?? false;
         public static bool Practice => Read(MatchZyMembers.Switches, MatchZyMembers.Practice) ?? false;
         public static bool Veto => Read(MatchZyMembers.Switches, MatchZyMembers.Veto) == true || Read(MatchZyMembers.Switches, MatchZyMembers.PreVeto) == true;
 

@@ -15,20 +15,21 @@ namespace GameModeManager.Actions
     public class RoundBackups : IPluginDependency<Plugin, Config>
     {
         // Define class dependencies
+        private PluginState _pluginState;
         private GameRules _gameRules;
         private GameModeEvents _events;
         private ILogger<RoundBackups> _logger;
 
         // Define class constructor
-        public RoundBackups(GameRules gameRules, GameModeEvents events, ILogger<RoundBackups> logger)
+        public RoundBackups(PluginState pluginState, GameRules gameRules, GameModeEvents events, ILogger<RoundBackups> logger)
         {
             _logger = logger;
+            _pluginState = pluginState;
             _gameRules = gameRules;
             _events = events;
         }
 
         // Define class properties
-        private DateTime _mapStart = DateTime.UtcNow;
         private static readonly Regex Token = new("%[a-z0-9]+%");
         private string _fileNameOf = "";   // The prefix and pattern _fileName was made from
         private Regex? _fileName;
@@ -40,7 +41,8 @@ namespace GameModeManager.Actions
         // Files from earlier maps have the same names, so only the ones written since this map started count
         public void OnMapStart(string mapName)
         {
-            _mapStart = DateTime.UtcNow.AddSeconds(-5);
+            if (!_pluginState.ResumingMap)
+                _pluginState.MapStartedUtc = DateTime.UtcNow.AddSeconds(-5);
         }
 
         // Define class methods
@@ -70,7 +72,7 @@ namespace GameModeManager.Actions
                     .Select(path => (Path: path, Match: name.Match(Path.GetFileName(path))))
                     .Where(file => file.Match.Success)
                     .Select(file => (Name: Path.GetFileName(file.Path), Round: file.Match.Groups["round"].Value, Written: File.GetLastWriteTimeUtc(file.Path)));
-                return Pick(files, _mapStart, () => _gameRules.TotalRoundsPlayed + 1);
+                return Pick(files, _pluginState.MapStartedUtc, () => _gameRules.TotalRoundsPlayed + 1);
             }
             catch (Exception error)
             {

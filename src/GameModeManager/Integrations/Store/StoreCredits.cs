@@ -40,6 +40,7 @@ namespace GameModeManager.Integrations.Store
         private int _paying;
         private string _problem = "";
         private CancellationTokenSource _stop = new();
+        private readonly List<(string SteamId, Dictionary<string, string> Item, string Name)> _toRefund = new();   // Bought by someone who left before the refund
         private readonly HashSet<string> _usedUp = new();   // VIP-only items logged as used up when bought, once each
 
         // Used by one payment run at a time, off the game thread
@@ -98,6 +99,8 @@ namespace GameModeManager.Integrations.Store
                         StoreLink.OnPurchase(api, OnPurchase, true);
                     _watched = api;
                 }
+                if (api != null)
+                    RefundReturning(api);
                 if (api != null && _config.Store.MissionCredits.Enabled)
                     Pay(api);
             }
@@ -121,33 +124,53 @@ namespace GameModeManager.Integrations.Store
             {
                 try
                 {
-                    if (!player.IsValid || StoreLink.Api() is not { } api)
-                        return;
-                    int credits = StoreLink.Credits(api, player);
-                    if (credits < 0)
-                        return;
-                    if (StoreLink.Items(api, player).FirstOrDefault(i => i.Id == id) is not { } owned)
-                    {
-                        // Used up when bought (health ...): nothing to take back, so the store has to stop selling it
-                        if (_usedUp.Add(id))
-                            _logger.LogWarning("[Store] {Item} is VIP-only but used up when bought, so a player who isn't a VIP keeps it. Put it in a category with the store's own \"flag\" (like \"@css/vip\"), which only those players see.", id);
-                        return;
-                    }
-                    if (!StoreLink.Sell(api, player, item))
-                    {
-                        // Still theirs: at least it isn't in use, and the log says who has it
-                        StoreLink.Unequip(api, player, item);
-                        _logger.LogWarning("[Store] {SteamId} bought {Item}, which is VIP-only, and the store wouldn't take it back. Remove it with the store's own commands.", steamId, id);
-                        return;
-                    }
-                    StoreLink.SetCredits(api, player, credits + owned.Price);   // All of it, where selling gives a part
-                    player.PrintToChat(_localizer.LocalizeWithPrefix("store.vip-only", name));
+                    // Gone already, or the store hasn't their credits: taken back when they return
+                    if (!player.IsValid || StoreLink.Api() is not { } api || !Refund(api, player, item, name))
+                        _toRefund.Add((steamId, item, name));
                 }
                 catch (Exception error) when (error is not OutOfMemoryException)
                 {
                     Warn((error.InnerException ?? error).Message);
                 }
             });
+        }
+
+        // Every 30 s, for those who left within a second of buying
+        private void RefundReturning(object api)
+        {
+            foreach (var bought in _toRefund.ToList())
+            {
+                if (StoreData.Player(bought.SteamId) is not { } player || StoreLink.Credits(api, player) < 0)
+                    continue;
+                _toRefund.Remove(bought);   // First: one that fails isn't tried for ever
+                Refund(api, player, bought.Item, bought.Name);
+            }
+        }
+
+        // Takes a VIP-only item back from someone who isn't a VIP. False when the store hasn't loaded the player.
+        private bool Refund(object api, CCSPlayerController player, Dictionary<string, string> item, string name)
+        {
+            string id = item["uniqueid"];
+            int credits = StoreLink.Credits(api, player);
+            if (credits < 0)
+                return false;
+            if (StoreLink.Items(api, player).FirstOrDefault(i => i.Id == id) is not { } owned)
+            {
+                // Used up when bought (health ...): nothing to take back, so the store has to stop selling it
+                if (_usedUp.Add(id))
+                    _logger.LogWarning("[Store] {Item} is VIP-only but used up when bought, so a player who isn't a VIP keeps it. Put it in a category with the store's own \"flag\" (like \"@css/vip\"), which only those players see.", id);
+                return true;
+            }
+            if (!StoreLink.Sell(api, player, item))
+            {
+                // Still theirs: at least it isn't in use, and the log says who has it
+                StoreLink.Unequip(api, player, item);
+                _logger.LogWarning("[Store] {SteamId} bought {Item}, which is VIP-only, and the store wouldn't take it back. Remove it with the store's own commands.", player.SteamID, id);
+                return true;
+            }
+            StoreLink.SetCredits(api, player, credits + owned.Price);   // All of it, where selling gives a part
+            player.PrintToChat(_localizer.LocalizeWithPrefix("store.vip-only", name));
+            return true;
         }
 
         // On the game thread; the databases are read and written on a background task
@@ -179,7 +202,9 @@ namespace GameModeManager.Integrations.Store
                     // 0 rows: paid before, here or on another server
                     List<Payment> earned = await ClaimAsync(await _k4.FinishedAsync(missions, players, _since, stop), credits, _known, async row =>
                         await store.ExecuteAsync($"INSERT IGNORE INTO {PaidTable} (steam_id, day, slot, mission_id, credits) VALUES (@steamid, @day, @slot, @mission, @credits)", row, stop) > 0);
-                    if (earned.Count > 0)
+                    if (stop.IsCancellationRequested)
+                        await ReleaseAsync(store, earned);   // The plugin unloaded meanwhile: the next load pays them
+                    else if (earned.Count > 0)
                         Server.NextFrame(() => Give(store, earned));
                     _problem = "";
                 }
@@ -200,7 +225,8 @@ namespace GameModeManager.Integrations.Store
         // Off the game thread. The finished missions to pay now, each one once whatever the runs or servers: claim writes one
         // down in the paid list first (the store's INSERT IGNORE) and says whether this run got it. Known holds the ones this
         // server found paid already, so they aren't asked about again. A payment that can't be given is taken off the list
-        // again (Give), so it's claimed and paid on a later run
+        // again (Give), so it's claimed and paid on a later run. When a claim fails half-way (the database, or an unload), the
+        // ones already written down are still returned: left there unpaid, they'd count as paid for good
         internal static async Task<List<Payment>> ClaimAsync(IEnumerable<K4SystemData.Finished> finished, int[] credits, HashSet<string> known,
             Func<Dictionary<string, object?>, Task<bool>> claim)
         {
@@ -212,7 +238,16 @@ namespace GameModeManager.Integrations.Store
                 if (amount <= 0 || known.Contains(key))
                     continue;
                 var row = new Dictionary<string, object?> { ["@steamid"] = mission.SteamId, ["@day"] = mission.Day, ["@slot"] = mission.Slot, ["@mission"] = mission.Id, ["@credits"] = amount };
-                if (await claim(row))
+                bool claimed;
+                try
+                {
+                    claimed = await claim(row);
+                }
+                catch (Exception error) when (earned.Count > 0 && error is not OutOfMemoryException)
+                {
+                    break;   // The next run asks for the rest, and reports the error if it's still there
+                }
+                if (claimed)
                     earned.Add(new Payment(mission.SteamId, key, amount, row));
                 else
                     known.Add(key);
@@ -223,32 +258,63 @@ namespace GameModeManager.Integrations.Store
         // On the game thread. Someone who left in the meantime is paid when they're back
         private void Give(PluginDatabase store, List<Payment> earned)
         {
-            object? api = StoreLink.Api();
+            object? api = null;
             var missed = new List<Payment>();
             foreach (var group in earned.GroupBy(p => p.SteamId))
             {
                 int total = group.Sum(p => p.Credits);
-                if (api == null || StoreData.Player(group.Key) is not { } player || StoreLink.Give(api, player, total) < 0)
+                CCSPlayerController? player = null;
+                int before = -1;
+                try
                 {
-                    missed.AddRange(group);
-                    continue;
+                    // Unloaded since: the next load pays them
+                    api ??= _stop.IsCancellationRequested ? null : StoreLink.Api();
+                    player = StoreData.Player(group.Key);
+                    if (api == null || player == null || (before = StoreLink.Credits(api, player)) < 0 || StoreLink.Give(api, player, total) < 0)
+                    {
+                        missed.AddRange(group);
+                        continue;
+                    }
+                    _logger.LogInformation("[Store] {SteamId}: {Credits} credits for {Missions} missions", group.Key, total, group.Count());
+                    player.PrintToChat(_localizer.LocalizeWithPrefix("store.mission-credits", group.Count(), total));
                 }
-                _logger.LogInformation("[Store] {SteamId}: {Credits} credits for {Missions} missions", group.Key, total, group.Count());
-                player.PrintToChat(_localizer.LocalizeWithPrefix("store.mission-credits", group.Count(), total));
+                catch (Exception error) when (error is not OutOfMemoryException)
+                {
+                    // The store failed for this one: the others are still paid. Paid again later only if nothing was added
+                    Warn((error.InnerException ?? error).Message);
+                    if (before < 0 || !Added(api, player, before))
+                        missed.AddRange(group);
+                }
             }
             if (missed.Count > 0)
-                _ = Task.Run(async () =>
-                {
-                    try
-                    {
-                        foreach (Payment payment in missed)
-                            await store.ExecuteAsync($"DELETE FROM {PaidTable} WHERE steam_id = @steamid AND day = @day AND slot = @slot AND mission_id = @mission", payment.Row, CancellationToken.None);
-                    }
-                    catch (Exception error) when (error is not OutOfMemoryException)
-                    {
-                        Warn(error.Message);
-                    }
-                });
+                _ = Task.Run(() => ReleaseAsync(store, missed));
+        }
+
+        // Whether the player has more credits than before. True when it can't be told: underpaid rather than paid twice
+        private static bool Added(object? api, CCSPlayerController? player, int before)
+        {
+            try
+            {
+                return api == null || player == null || StoreLink.Credits(api, player) > before;
+            }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                return true;
+            }
+        }
+
+        // Off the game thread. Off the paid list again, so a later run pays them
+        private async Task ReleaseAsync(PluginDatabase store, List<Payment> payments)
+        {
+            try
+            {
+                foreach (Payment payment in payments)
+                    await store.ExecuteAsync($"DELETE FROM {PaidTable} WHERE steam_id = @steamid AND day = @day AND slot = @slot AND mission_id = @mission", payment.Row, CancellationToken.None);
+            }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                Warn(error.Message);
+            }
         }
 
         // The list of paid missions, made the first time. Its "start" row is the day it was: missions finished before aren't paid

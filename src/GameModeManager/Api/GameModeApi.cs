@@ -127,7 +127,7 @@ namespace GameModeManager.Api
             public bool RestoreRound(int round)
             {
                 RoundBackups.Backup? backup = _actionMenus.Backups().FirstOrDefault(backup => backup.Round == round);
-                return backup != null && _roundBackups.Restore(backup);
+                return backup != null && _actionMenus.RestoreFromApi(backup);
             }
 
             public bool StartVote(CCSPlayerController caller, string question, Action onPassed)

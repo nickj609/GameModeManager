@@ -20,6 +20,7 @@ namespace GameModeManager
 
         public string Map { get; set; } = "";
         public DateTime SavedUtc { get; set; }
+        public DateTime MapStartedUtc { get; set; }   // Round backups from before it are another map's
         public string Mode { get; set; } = "";
         public List<string> RecentModes { get; set; } = new();
         public int MapRotations { get; set; }

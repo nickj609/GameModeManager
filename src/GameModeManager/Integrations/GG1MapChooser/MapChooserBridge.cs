@@ -43,6 +43,7 @@ namespace GameModeManager.Integrations.GG1MapChooser
         private readonly Dictionary<string, IMode> _modeEntries = new();
         private readonly HashSet<string> _modeNames = new();
         private bool? _extendInVote;
+        private bool? _extendConfigured;   // What GG1MapChooser.json says, read before the first change
         private bool? _roundVote;
         private bool? _roundVoteConfigured;
         public bool Available => _gg1.Available;
@@ -85,6 +86,7 @@ namespace GameModeManager.Integrations.GG1MapChooser
                 _watchedNominations = null;
                 _watchFound = false;
                 _roundVoteConfigured = null;
+                _extendConfigured = null;
                 SetUpMapChooser();
             });
         }

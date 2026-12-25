@@ -94,6 +94,9 @@ namespace GameModeManager.Modes
                         // RTV is on unless this mode's cfg says otherwise
                         _rtvSwitch.ResetForMode();
 
+                        // GG1's extend and round-win votes are what GG1MapChooser.json says, unless this mode's cfg says otherwise
+                        _mapChooser.ResetVoteOptions();
+
                         // !maps lists this mode's maps
                         _mapMenus.Load();
                     }

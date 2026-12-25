@@ -76,4 +76,14 @@ public class PanelConsoleTests
         Assert.Null(target);
         Assert.Contains("Panel.Console", problem);
     }
+
+    // A setting prints nothing, so the console doesn't wait 3 seconds for it. Anything that may answer keeps the full wait
+    [Theory]
+    [InlineData("mp_roundtime 5", true)]
+    [InlineData("SV_CHEATS 0", true)]
+    [InlineData("mp_roundtime", false)]
+    [InlineData("status", false)]
+    [InlineData("mp_roundtime 5; status", false)]
+    [InlineData("css_plugins list", false)]
+    public void KnowsASettingFromACommand(string line, bool setting) => Assert.Equal(setting, PanelConsole.IsSetting(line));
 }

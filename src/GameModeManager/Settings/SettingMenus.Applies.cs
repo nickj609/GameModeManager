@@ -78,26 +78,17 @@ namespace GameModeManager.Settings
 
         // After an admin's change: says when it applies, and for one that waits for a restart or the next round, asks (when the
         // menu closes) whether to apply it now
-        private bool AfterChange(CCSPlayerController player, string name, SettingApplies applies, Action<CCSPlayerController>? reopen, bool fromAdminPanel = false)
+        private void AfterChange(CCSPlayerController player, string name, SettingApplies applies, bool fromAdminPanel)
         {
-            switch (applies)
-            {
-                case SettingApplies.NextRound:
-                    PlayerFeedback.ChatAll(_localizer, "setting.applies-round", name);
-                    Pending(SettingApplies.NextRound, name);
-                    WatchForClose(player, name, applies, fromAdminPanel);
-                    return false;
-                case SettingApplies.MapChange:
-                    PlayerFeedback.ChatAll(_localizer, "setting.applies-map", name);
-                    Pending(SettingApplies.MapChange, name);
-                    return false;
-                case SettingApplies.Restart:
-                    Pending(SettingApplies.Restart, name);
-                    WatchForClose(player, name, applies, fromAdminPanel);
-                    return false;
-                default:
-                    return false;
-            }
+            if (applies == SettingApplies.Now)
+                return;
+
+            // A restart is asked about, so nothing is announced yet
+            if (applies != SettingApplies.Restart)
+                PlayerFeedback.ChatAll(_localizer, applies == SettingApplies.NextRound ? "setting.applies-round" : "setting.applies-map", name);
+            Pending(applies, name);
+            if (applies != SettingApplies.MapChange)
+                WatchForClose(player, name, applies, fromAdminPanel);
         }
 
         // A vote on a setting that needs a restart already asked "... and restart the match?", so it restarts when it passes

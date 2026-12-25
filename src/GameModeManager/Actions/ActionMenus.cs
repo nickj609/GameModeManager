@@ -234,17 +234,27 @@ namespace GameModeManager.Actions
 
         public void Restore(CCSPlayerController player, RoundBackups.Backup backup) => Restore(Caller.Of(player), backup);
 
+        // From another plugin, through the API: the same restore, without the messages
+        public bool RestoreFromApi(RoundBackups.Backup backup) => RestoreByMatchZy(backup) || _roundBackups.Restore(backup);
+
+        // During a live MatchZy match, its own restore: it pauses the match after, and its .unpause then works
+        private bool RestoreByMatchZy(RoundBackups.Backup backup)
+        {
+            if (!MatchZyMatch.Live)
+                return false;
+            MatchZyMatch.Restore(backup.Round);
+            _events.RaiseRoundRestored(backup.Round);
+            return true;
+        }
+
         // From a menu, or the web panel (a Caller without a player)
         public void Restore(Caller caller, RoundBackups.Backup backup)
         {
             if (caller.Player != null)
                 MenuFactory.Api?.CloseMenu(caller.Player);
 
-            // During a live MatchZy match, its own restore: it pauses the match after, and its .unpause then works
-            if (MatchZyMatch.Live)
+            if (RestoreByMatchZy(backup))
             {
-                MatchZyMatch.Restore(backup.Round);
-                _events.RaiseRoundRestored(backup.Round);
                 PlayerFeedback.ChatAll(_localizer, "restore.message", caller.Name, backup.Round);
                 PlayerFeedback.Notify(caller, _localizer, "notify.action", MenuNotice.Success, "admin.done.restore", backup.Round);
                 return;

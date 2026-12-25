@@ -57,8 +57,8 @@ namespace GameModeManager.Integrations.SimpleAdmin
                             // A value that leaves sv_cheats on asks first; one that needs a restart asks after; "Not now" comes back to this page
                             _settingMenus.ConfirmCheats(q, valueSetting.Name, _settingStates.TurnsOnCheats(valueSetting, index), () =>
                             {
-                                if (!_settingMenus.SetValue(q, valueSetting, index, ReopenSettings(group), fromAdminPanel: true))
-                                    ReopenSettings(group)(q);
+                                _settingMenus.SetValue(q, valueSetting, index, fromAdminPanel: true);
+                                ReopenSettings(group)(q);
                             }, ReopenSettings(group), fromAdminPanel: true);
                         }, active == index);
                     }
@@ -86,8 +86,8 @@ namespace GameModeManager.Integrations.SimpleAdmin
                         LogCommand(p, logged);
                         _settingMenus.ConfirmCheats(p, setting.DisplayName, enable && _settingStates.TurnsOnCheats(setting), () =>
                         {
-                            if (!_settingMenus.ChangeSetting(p, setting, enable, ReopenSettings(group), fromAdminPanel: true))
-                                ReopenSettings(group)(p);
+                            _settingMenus.ChangeSetting(p, setting, enable, fromAdminPanel: true);
+                            ReopenSettings(group)(p);
                         }, ReopenSettings(group), fromAdminPanel: true);
                     }, !SettingMenus.CanChange(setting, enable) || !vote && !SettingMenus.Allowed(player, SettingMenus.PermissionOf(setting)));
                 }

@@ -76,4 +76,22 @@ public class StoreCreditsTests
         Assert.Equal(missed.Key, paid.Key);
         Assert.Empty(await StoreCredits.ClaimAsync(finished, Credits, known, table.Claim));
     }
+
+    // The database drops out on the third mission: the first two are written down as paid, so they're paid now. Dropped with
+    // the run, they'd count as paid for good
+    [Fact]
+    public async Task PaysWhatItClaimedBeforeAnError()
+    {
+        var table = new PaidList();
+        var known = new HashSet<string>();
+        var finished = new[] { Mission("1", 0), Mission("1", 1), Mission("2", 2) };
+        int asked = 0;
+
+        var earned = await StoreCredits.ClaimAsync(finished, Credits, known, row => ++asked == 3 ? throw new TimeoutException() : table.Claim(row));
+        Assert.Equal(new[] { 50, 100 }, earned.Select(p => p.Credits));
+        Assert.Equal(200, Assert.Single(await StoreCredits.ClaimAsync(finished, Credits, known, table.Claim)).Credits);
+
+        // With nothing claimed there's nothing to save, and the error is logged
+        await Assert.ThrowsAsync<TimeoutException>(() => StoreCredits.ClaimAsync(new[] { Mission("3", 0) }, Credits, known, _ => throw new TimeoutException()));
+    }
 }

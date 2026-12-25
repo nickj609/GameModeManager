@@ -4,6 +4,7 @@ using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using Microsoft.Extensions.Logging;
 using GameModeManager.Shared.Models;
+using CounterStrikeSharp.API.Core.Attributes;
 using CounterStrikeSharp.API.Core.Capabilities;
 using Microsoft.Extensions.DependencyInjection;
 using static CounterStrikeSharp.API.Core.Listeners;
@@ -22,7 +23,9 @@ namespace GameModeManager
             serviceCollection.AddScoped<StringLocalizer>();
         }
     }
-     // Define plugin class
+    // Define plugin class
+    // An older CounterStrikeSharp says so in one line, instead of failing on a missing method
+    [MinimumApiVersion(378)]
     public partial class Plugin : BasePlugin
     {
         // Define plugin properties
@@ -41,14 +44,16 @@ namespace GameModeManager
         private readonly StoreCredits _storeCredits;
         private readonly RotationManager _rotationManager;
         private readonly PluginState _pluginState;
+        private readonly PlayerFreeze _playerFreeze;
         private readonly WarmupManager _warmupManager;
         private readonly ServerManager _serverManager;
         private readonly TimeLimitManager _timeLimitManager;
         private readonly DependencyManager<Plugin, Config> _dependencyManager;
 
         // Define class constructor
-        public Plugin(DependencyManager<Plugin, Config> dependencyManager, VoteService voteService, GameModeApi gameModeApi, MenuFactory menuFactory, MapChooserBridge mapChooser, AdminPanel adminPanel, PanelAgent panelAgent, StoreCredits storeCredits, RotationManager rotationManager, PluginState pluginState, WarmupManager warmupManager, ServerManager serverManager, TimeLimitManager timeLimitManager)
+        public Plugin(DependencyManager<Plugin, Config> dependencyManager, VoteService voteService, GameModeApi gameModeApi, MenuFactory menuFactory, MapChooserBridge mapChooser, AdminPanel adminPanel, PanelAgent panelAgent, StoreCredits storeCredits, RotationManager rotationManager, PluginState pluginState, WarmupManager warmupManager, ServerManager serverManager, TimeLimitManager timeLimitManager, PlayerFreeze playerFreeze)
         {
+            _playerFreeze = playerFreeze;
             _timeLimitManager = timeLimitManager;
             _pluginState = pluginState;
             _warmupManager = warmupManager;
@@ -121,6 +126,7 @@ namespace GameModeManager
                 _pluginState.Game.RecentModes = saved.RecentModes.ToList();
                 _pluginState.Game.MapRotations = saved.MapRotations;
                 _pluginState.Game.RtvInMode = saved.RtvInMode;
+                _pluginState.MapStartedUtc = saved.MapStartedUtc;
                 if (saved.WarmupScheduled)
                     _warmupManager.ScheduleWarmup(saved.WarmupMode);
                 // Set by an admin, the panel or the mode's cfg, which doesn't run again: kept unless the config changed since
@@ -165,6 +171,7 @@ namespace GameModeManager
             {
                 Map = map,
                 SavedUtc = DateTime.UtcNow,
+                MapStartedUtc = _pluginState.MapStartedUtc,
                 Mode = _pluginState.Game.CurrentMode.Name,
                 RecentModes = _pluginState.Game.RecentModes.ToList(),
                 MapRotations = _pluginState.Game.MapRotations,
@@ -224,6 +231,7 @@ namespace GameModeManager
             _warmupManager.EndWarmup(WarmupEnd.Unload);
             // The unload stops the hold's timers: players held for a change that won't come now are let go
             _serverManager.Unload();
+            _playerFreeze.Unload();
             // The mode and rotation, for the next load on this map
             SaveState(keepTimeLimit: !warmupEnds);
             _adminPanel.Unload();

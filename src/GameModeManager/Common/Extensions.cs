@@ -43,8 +43,14 @@ namespace GameModeManager.Common
             return ValidPlayers(considerBots).Length;
         }
 
+        // On a ladder or in noclip before the freeze, by pawn: put back as it was, where everyone else walks
+        private static readonly Dictionary<uint, MoveType_t> HeldFrom = new();
+
         public static void Freeze(this CBasePlayerPawn pawn)
         {
+            HeldFrom.Remove(pawn.Index);
+            if (pawn.MoveType is MoveType_t.MOVETYPE_LADDER or MoveType_t.MOVETYPE_NOCLIP)
+                HeldFrom[pawn.Index] = pawn.MoveType;
             pawn.MoveType = MoveType_t.MOVETYPE_OBSOLETE;
             Schema.SetSchemaValue(pawn.Handle, "CBaseEntity", "m_nActualMoveType", 1);
             Utilities.SetStateChanged(pawn, "CBaseEntity", "m_MoveType");
@@ -52,8 +58,9 @@ namespace GameModeManager.Common
 
         public static void Unfreeze(this CBasePlayerPawn pawn)
         {
-            pawn.MoveType = MoveType_t.MOVETYPE_WALK;
-            Schema.SetSchemaValue(pawn.Handle, "CBaseEntity", "m_nActualMoveType", 2);
+            MoveType_t from = HeldFrom.Remove(pawn.Index, out MoveType_t held) ? held : MoveType_t.MOVETYPE_WALK;
+            pawn.MoveType = from;
+            Schema.SetSchemaValue(pawn.Handle, "CBaseEntity", "m_nActualMoveType", (int)from);
             Utilities.SetStateChanged(pawn, "CBaseEntity", "m_MoveType");
         }
 
@@ -76,9 +83,11 @@ namespace GameModeManager.Common
     // Define server extensions
     public static class ServerExtensions
     {
-        public static bool IsServerEmpty()
+        // leaving: the player of an EventPlayerDisconnect, who can still count as connected in it
+        public static bool IsServerEmpty(CCSPlayerController? leaving = null)
         {
-            return PlayerExtensions.ValidPlayerCount(false) == 0;
+            int? slot = leaving?.Slot;
+            return !PlayerExtensions.ValidPlayers(false).Any(player => player.Slot != slot);
         }
 
         public static bool IsHibernationEnabled()
@@ -97,7 +106,7 @@ namespace GameModeManager.Common
     {
         public static string RemoveCfgExtension(string str)
         {
-            if (str.EndsWith(".cfg"))
+            if (str.EndsWith(".cfg", StringComparison.OrdinalIgnoreCase))
                 return str.Substring(0, str.Length - 4);
             else
                 return str;

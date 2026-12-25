@@ -1,5 +1,6 @@
 // Included libraries
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Net.Sockets;
 using CounterStrikeSharp.API.Modules.Cvars;
 
@@ -75,11 +76,12 @@ namespace GameModeManager.Panel
             await WriteAsync(stream, 2, ExecCommand, line, timeout.Token);
 
             // The reply can come in several packets; it's done once nothing more arrives for a moment
+            TimeSpan first = IsSetting(line) ? TimeSpan.FromMilliseconds(800) : TimeSpan.FromSeconds(3);
             var output = new StringBuilder();
             while (output.Length < PanelProtocol.MaxOutputChars)
             {
                 using var idle = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
-                idle.CancelAfter(output.Length == 0 ? TimeSpan.FromSeconds(3) : TimeSpan.FromMilliseconds(400));
+                idle.CancelAfter(output.Length == 0 ? first : TimeSpan.FromMilliseconds(400));
                 try
                 {
                     var (_, _, body) = await ReadAsync(stream, idle.Token);
@@ -93,6 +95,9 @@ namespace GameModeManager.Panel
             string text = output.ToString();
             return text.Length > PanelProtocol.MaxOutputChars ? text[..PanelProtocol.MaxOutputChars] + "\n(cut)" : text.TrimEnd();
         }
+
+        // One of the game's settings with a value ("mp_roundtime 5"): it prints nothing, so there's little to wait for
+        internal static bool IsSetting(string line) => Regex.IsMatch(line, @"^(mp|sv|bot|ammo|cash|ff|weapon|tv|spec|inferno|healthshot|molotov)_\w+\s+[^;\s][^;]*$", RegexOptions.IgnoreCase);
 
         // Source RCON packet: size, id, type, body, two zero bytes (little-endian)
         private static async Task WriteAsync(NetworkStream stream, int id, int type, string body, CancellationToken stop)

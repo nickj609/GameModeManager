@@ -32,10 +32,7 @@ namespace GameModeManager.Integrations.SimpleAdmin
                 AddOption(menu, mode.Name, p => Act(p, command, () =>
                 {
                     if (schedule)
-                    {
-                        Server.ExecuteCommand(command); // A server command
-                        PlayerFeedback.Send(p, _localizer, "notify.warmup", MenuNotice.Success, "admin.warmup-scheduled", mode.Name);
-                    }
+                        WarmupMenus.Schedule(p, _localizer, mode);
                     else
                         p.ExecuteClientCommandFromServer(command);
                 }));
@@ -107,6 +104,7 @@ namespace GameModeManager.Integrations.SimpleAdmin
 
         private void ReopenRotation(CCSPlayerController player, string change)
         {
+            _rotationManager.OnSettingsChanged();
             LogCommand(player, $"rotation {change}");
             OpenMenu(InLanguage(RotationMenu)(player), player);
         }

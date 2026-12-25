@@ -53,18 +53,6 @@ namespace GameModeManager.Warmup
             }
         }
 
-        // Define class properties
-        private ConVar? gameType;
-        private ConVar? gameMode;
-        private bool armsRace => gameMode?.GetPrimitiveValue<int>() == 0 && gameType?.GetPrimitiveValue<int>() == 1;
-
-        // Define on map start behavior
-        public void OnMapStart(string map)
-        {
-            gameMode = ConVar.Find("game_mode");
-            gameType = ConVar.Find("game_type");
-        }
-
         // Define command handlers
         [RequiresPermissions("@css/cvar")]
         [CommandHelper(whoCanExecute: CommandUsage.CLIENT_ONLY)]
@@ -81,7 +69,7 @@ namespace GameModeManager.Warmup
         {
             if(player == null)
             {
-                if (!armsRace)
+                if (!GameRules.ArmsRace)
                 {
                     if(_warmupManager.ScheduleWarmup(command.ArgByIndex(1)))
                         _logger.LogInformation($"Warmup Mode: Warmup scheduled.");
@@ -95,62 +83,55 @@ namespace GameModeManager.Warmup
             }
         }
 
+        // An admin, or the server: its console, a cfg or RCON
         [RequiresPermissions("@css/cvar")]
-        [CommandHelper(minArgs: 0, usage: "*optional <mode>",whoCanExecute: CommandUsage.CLIENT_ONLY)]
+        [CommandHelper(minArgs: 0, usage: "[mode]", whoCanExecute: CommandUsage.CLIENT_AND_SERVER)]
         public void OnStartWarmupCommand(CCSPlayerController? player, CommandInfo command)
         {
             if (LeftToMatchZy(player, command))
                 return;
-            if(player != null)
+            if (GameRules.ArmsRace)
             {
-                if (!armsRace)
-                {
-                    if(command.ArgCount > 1)
-                    {
-                        if(_pluginState.Game.WarmupModes.TryGetValue(command.ArgByIndex(1), out IMode? _mode))
-                        {
-                            _warmupManager.RunWarmup(_mode);
-                            PlayerFeedback.Notify(player, _localizer, "notify.warmup", MenuNotice.Success, "admin.done.warmup-started", _mode.Name);
-                        }
-                        else
-                        {
-                            PlayerFeedback.Reply(command, player, _localizer, "notify.warmup", MenuNotice.Warning, "warmup.mode-not-found", command.ArgByIndex(1));
-                        }
-                    }
-                    else
-                    {
-                        _warmupManager.RunWarmup(_pluginState.Game.WarmupMode);
-                        PlayerFeedback.Notify(player, _localizer, "notify.warmup", MenuNotice.Success, "admin.done.warmup-started", _pluginState.Game.WarmupMode.Name);
-                    }
-                }
-                else
-                {
-                    PlayerFeedback.Reply(command, player, _localizer, "notify.warmup", MenuNotice.Warning, "warmup.armsrace");   
-                }
+                PlayerFeedback.Reply(command, player, _localizer, "notify.warmup", MenuNotice.Warning, "warmup.armsrace");
+                return;
             }
+
+            IMode? mode = _pluginState.Game.WarmupMode;
+            if (command.ArgCount > 1 && !_pluginState.Game.WarmupModes.TryGetValue(command.ArgByIndex(1), out mode))
+            {
+                PlayerFeedback.Reply(command, player, _localizer, "notify.warmup", MenuNotice.Warning, "warmup.mode-not-found", command.ArgByIndex(1));
+                return;
+            }
+            _warmupManager.RunWarmup(mode);
+            Started(player, command, "admin.done.warmup-started", mode.Name);
         }
 
         [RequiresPermissions("@css/cvar")]
-        [CommandHelper(whoCanExecute: CommandUsage.CLIENT_ONLY)]
+        [CommandHelper(whoCanExecute: CommandUsage.CLIENT_AND_SERVER)]
         public void OnEndWarmupCommand(CCSPlayerController? player, CommandInfo command)
         {
             if (LeftToMatchZy(player, command))
                 return;
-            if(player != null)
+
+            // GameModeManager's own warmup announces its end to everyone; the game's warmup ends without a message
+            if (_pluginState.Game.WarmupRunning)
             {
-                // GameModeManager's own warmup announces its end to everyone; the game's warmup ends without a message
-                if (_pluginState.Game.WarmupRunning)
-                {
-                    _warmupManager.EndWarmup();
-                    PlayerFeedback.Notify(player, _localizer, "notify.warmup", MenuNotice.Success, "admin.done.warmup-ended");
-                }
-                else
-                {
-                    _pluginState.Game.WarmupScheduled = false;
-                    Server.ExecuteCommand("mp_warmup_end");
-                    PlayerFeedback.Send(player, _localizer, "notify.warmup", MenuNotice.Success, "admin.done.warmup-ended");
-                }
+                _warmupManager.EndWarmup();
+                Started(player, command, "admin.done.warmup-ended");
+                return;
             }
+            _pluginState.Game.WarmupScheduled = false;
+            Server.ExecuteCommand("mp_warmup_end");
+            PlayerFeedback.Reply(command, player, _localizer, "notify.warmup", MenuNotice.Success, "admin.done.warmup-ended");
+        }
+
+        // An admin gets the notification alone, as everyone reads it in chat. The console reads no chat.
+        private void Started(CCSPlayerController? player, CommandInfo command, string key, params object[] args)
+        {
+            if (player != null)
+                PlayerFeedback.Notify(player, _localizer, "notify.warmup", MenuNotice.Success, key, args);
+            else
+                PlayerFeedback.Reply(command, player, _localizer, "notify.warmup", MenuNotice.Success, key, args);
         }
 
         // MatchZy runs its own warmup and ready-up, so while it's loaded an admin's warmup commands point to !matchzy instead

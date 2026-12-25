@@ -21,6 +21,7 @@ namespace GameModeManager.Panel
         private WarmupManager _warmupManager;
         private GameRules _gameRules;
         private PlayerMenu _playerMenu;
+        private RotationManager _rotationManager;
         private PanelReport _report;
         private PanelData _data;
         private StringLocalizer _localizer;
@@ -29,7 +30,7 @@ namespace GameModeManager.Panel
 
         // Define class constructor
         public PanelCommands(PluginState pluginState, MapMenus mapMenus, ModeMenus modeMenus, SettingMenus settingMenus,
-            ActionMenus actionMenus, WarmupManager warmupManager, GameRules gameRules, PlayerMenu playerMenu, PanelReport report, PanelData data,
+            ActionMenus actionMenus, WarmupManager warmupManager, GameRules gameRules, PlayerMenu playerMenu, RotationManager rotationManager, PanelReport report, PanelData data,
             StringLocalizer localizer, ILogger<PanelCommands> logger)
         {
             _pluginState = pluginState;
@@ -40,6 +41,7 @@ namespace GameModeManager.Panel
             _warmupManager = warmupManager;
             _gameRules = gameRules;
             _playerMenu = playerMenu;
+            _rotationManager = rotationManager;
             _report = report;
             _data = data;
             _localizer = localizer;
@@ -393,6 +395,7 @@ namespace GameModeManager.Panel
                 case "modeVote" when value is "random" or "vote": rotation.ModeVote = value; break;
                 default: return PanelResult.Refused("That isn't a rotation setting or value.");
             }
+            _rotationManager.OnSettingsChanged();
             // The change as the panel's Rotation page words it: "RTV / Nominate is off", "Change mode every 3 maps"
             string said = Said(command.Arg("key"), value, on, number);
             if (command.Arg("save") != "true")

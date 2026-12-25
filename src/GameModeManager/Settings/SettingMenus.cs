@@ -136,8 +136,15 @@ namespace GameModeManager.Settings
                     string[] choices = valueSetting.Values.Select(value => value.Label).ToArray();
                     ChatMenuOption row = MenuFactory.Api!.AddSelect(menu, name, _states.CurrentText(valueSetting) ?? "", choices, (p, option, chosen) =>
                     {
-                        if (chosen >= 0 && chosen < choices.Length)
-                            ConfirmCheats(p, valueSetting.Name, _states.TurnsOnCheats(valueSetting, chosen), () => SetValue(p, valueSetting, chosen, q => OpenChangeMenu(q, back, group)), q => OpenChangeMenu(q, back, group));
+                        if (chosen < 0 || chosen >= choices.Length)
+                            return;
+                        bool cheats = _states.TurnsOnCheats(valueSetting, chosen);
+                        ConfirmCheats(p, valueSetting.Name, cheats, () =>
+                        {
+                            SetValue(p, valueSetting, chosen);
+                            if (cheats)
+                                OpenChangeMenu(p, back, group);   // The question took this page's place
+                        }, q => OpenChangeMenu(q, back, group));
                     }, !Allowed(player, valueSetting.Permission));
 
                     // PMM names the row "[value] name" for chat menus. The panorama menu shows the value on the right, so just the name.
@@ -157,11 +164,15 @@ namespace GameModeManager.Settings
                         // Turning on a setting that leaves sv_cheats on asks first; the page opens again either way
                         if (!on && _states.TurnsOnCheats(setting!))
                         {
-                            ConfirmCheats(p, name, true, () => ChangeSetting(p, setting!, true, q => OpenChangeMenu(q, back, group)), q => OpenChangeMenu(q, back, group));
+                            ConfirmCheats(p, name, true, () =>
+                            {
+                                ChangeSetting(p, setting!, true);
+                                OpenChangeMenu(p, back, group);
+                            }, q => OpenChangeMenu(q, back, group));
                             return;
                         }
                         on = !on;
-                        ChangeSetting(p, setting!, on, q => OpenChangeMenu(q, back, group));
+                        ChangeSetting(p, setting!, on);
                     }, !CanChange(setting!, !on) || !Allowed(player, PermissionOf(setting!)));
                 }
                 else

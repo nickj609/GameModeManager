@@ -1,6 +1,7 @@
 // Included libraries
 using MenuManager;
 using CounterStrikeSharp.API;
+using CounterStrikeSharp.API.Core;
 using GameModeManager.Shared.Models;
 using CounterStrikeSharp.API.Modules.Menu;
 
@@ -35,6 +36,18 @@ namespace GameModeManager.Warmup
             MainMenu = _main;
         }
 
+        // css_warmupmode is a server command that answers in the log only, so what it would refuse is said here
+        public static void Schedule(CCSPlayerController player, StringLocalizer localizer, IMode mode)
+        {
+            if (GameRules.ArmsRace)
+            {
+                PlayerFeedback.Send(player, localizer, "notify.warmup", MenuNotice.Warning, "warmup.armsrace");
+                return;
+            }
+            Server.ExecuteCommand($"css_warmupmode \"{mode.Name}\"");
+            PlayerFeedback.Send(player, localizer, "notify.warmup", MenuNotice.Success, "admin.warmup-scheduled", mode.Name);
+        }
+
         // The options run the warmup commands, which have the permission and arms race checks
         private IMenu? CreateMainMenu()
         {
@@ -51,8 +64,7 @@ namespace GameModeManager.Warmup
                 MenuActions.Add(scheduleMenu, _mode.Name, (player, option) =>
                 {
                     MenuFactory.Api?.CloseMenu(player);
-                    Server.ExecuteCommand($"css_warmupmode \"{_mode.Name}\"");
-                    PlayerFeedback.Send(player, _localizer, "notify.warmup", MenuNotice.Success, "admin.warmup-scheduled", _mode.Name);
+                    Schedule(player, _localizer, _mode);
                 });
             }
 

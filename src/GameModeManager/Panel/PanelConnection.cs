@@ -1,5 +1,6 @@
 // Included libraries
 using System.Text;
+using System.Diagnostics;
 using System.Text.Json;
 using System.Net.WebSockets;
 using System.Threading.Channels;
@@ -13,12 +14,14 @@ namespace GameModeManager.Panel
     // Define class
     // The link to the web panel: an outgoing WebSocket, so the game host needs no open port. It runs on a background task and
     // never touches CounterStrikeSharp: commands go to the game thread through onCommand (PanelAgent hands them to
-    // Server.NextFrame), and what goes back are finished JSON strings, queued by Send from any thread.
+    // Server.NextWorldUpdate), and what goes back are finished JSON strings, queued by Send from any thread.
     // It reconnects on its own (1 s, doubling to 60 s, with jitter) and logs only when the link goes up or down, not every retry.
     public sealed class PanelConnection
     {
         // Define class properties
         public const int MaxMessageBytes = 1024 * 1024;   // The panel's limit too: a bigger message ends the link
+        private static readonly TimeSpan AnswerWait = TimeSpan.FromSeconds(15);   // For the connection, then for the panel's welcome
+        private static readonly TimeSpan Lasted = TimeSpan.FromSeconds(30);       // A link up for less counts as a failure: the next wait is longer
         private readonly Uri _url;
         private readonly PanelSecrets _secrets;
         private readonly string _hello;
@@ -102,11 +105,15 @@ namespace GameModeManager.Panel
             while (!ending.IsCancellationRequested)
             {
                 bool wasUp = false;
+                long upSince = 0;
                 TimeSpan wait = TimeSpan.Zero;
                 try
                 {
                     using var socket = new ClientWebSocket();
                     socket.Options.KeepAliveInterval = TimeSpan.FromSeconds(30);   // Cloudflare drops idle links after about 100 s
+                    // A ping the panel doesn't answer: the link is dead, though nothing closed it (a router or host that dropped it)
+                    socket.Options.KeepAliveTimeout = TimeSpan.FromSeconds(45);
+                    socket.Options.CollectHttpResponseDetails = true;   // The status code, for Refusal
                     socket.Options.SetRequestHeader("Authorization", $"Bearer {_secrets.Token}");
                     if (_secrets.AccessClientId.Length > 0)
                     {
@@ -116,12 +123,24 @@ namespace GameModeManager.Panel
 
                     using (var connectTimeout = CancellationTokenSource.CreateLinkedTokenSource(ending.Token))
                     {
-                        connectTimeout.CancelAfter(TimeSpan.FromSeconds(15));
-                        await socket.ConnectAsync(_url, connectTimeout.Token);
+                        connectTimeout.CancelAfter(AnswerWait);
+                        try
+                        {
+                            await socket.ConnectAsync(_url, connectTimeout.Token);
+                        }
+                        catch (WebSocketException error) when (Refusal((int)socket.HttpStatusCode) is string why)
+                        {
+                            throw new IOException(why, error);
+                        }
                     }
-                    await SendTextAsync(socket, _hello, ending.Token);
-
-                    string? first = await ReceiveTextAsync(socket, ending.Token);
+                    string? first;
+                    using (var answerTimeout = CancellationTokenSource.CreateLinkedTokenSource(ending.Token))
+                    {
+                        // A proxy can take the connection while the panel behind it never answers
+                        answerTimeout.CancelAfter(AnswerWait);
+                        await SendTextAsync(socket, _hello, answerTimeout.Token);
+                        first = await ReceiveTextAsync(socket, answerTimeout.Token);
+                    }
                     string? refused = null;
                     using (JsonDocument answer = JsonDocument.Parse(first ?? "{}"))
                     {
@@ -142,7 +161,7 @@ namespace GameModeManager.Panel
                     // What the last link didn't get to send isn't for this one: the panel failed its commands when it dropped
                     _outbox.Clear();
                     _connected = wasUp = true;
-                    failures = 0;
+                    upSince = Stopwatch.GetTimestamp();
                     _logger.LogInformation("[Panel] Connected to {Url}", _url.GetLeftPart(UriPartial.Authority));
                     _lastProblem = null;
                     if (!_closing.IsCancellationRequested)
@@ -160,6 +179,8 @@ namespace GameModeManager.Panel
                         linkDown.Cancel();
                         await Task.WhenAny(writer, Task.Delay(1000));
                     }
+                    if (!ending.IsCancellationRequested && socket.CloseStatus is { } status && status != WebSocketCloseStatus.NormalClosure)
+                        Problem($"The panel closed the link: {PanelProtocol.Plain(socket.CloseStatusDescription ?? "no reason given", 256)} ({(int)status})");
                     if (socket.State == WebSocketState.Open || socket.State == WebSocketState.CloseReceived)
                     {
                         using var closeTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
@@ -177,10 +198,9 @@ namespace GameModeManager.Panel
                 }
                 catch (Exception error) when (error is WebSocketException or OperationCanceledException or JsonException or InvalidDataException or IOException)
                 {
-                    // 401: the token is wrong; 409: this server already has a link (an old one times out); 403: Cloudflare Access.
-                    // A refusal was logged above with its reason.
+                    // A refusal after the connection was logged above with its reason
                     if (wait == TimeSpan.Zero)
-                        Problem($"Can't reach the panel at {_url.GetLeftPart(UriPartial.Authority)}: {error.Message}");
+                        Problem($"Can't reach the panel at {_url.GetLeftPart(UriPartial.Authority)}: {(error is OperationCanceledException ? "no answer in time" : error.Message)}");
                 }
                 catch (Exception error)
                 {
@@ -197,7 +217,7 @@ namespace GameModeManager.Panel
 
                 if (wait == TimeSpan.Zero)
                 {
-                    failures = wasUp ? 0 : failures + 1;
+                    failures = wasUp && Stopwatch.GetElapsedTime(upSince) > Lasted ? 0 : failures + 1;
                     double seconds = Math.Min(60, Math.Pow(2, Math.Max(0, failures - 1)));
                     wait = TimeSpan.FromSeconds(seconds * (0.8 + Random.Shared.NextDouble() * 0.4));
                 }
@@ -211,6 +231,18 @@ namespace GameModeManager.Panel
                 }
             }
         }
+
+        // What an answer other than a link means, in words the server's owner can act on. Null: the error says it
+        internal static string? Refusal(int status) => status switch
+        {
+            400 => "it only takes a secure link. Use wss:// in Panel.Url, and have the proxy in front of the panel pass X-Forwarded-Proto (400)",
+            401 => "the token in panel-secrets.json is wrong, or was replaced on the panel. Make a new one in Site settings, Servers (401)",
+            403 => "Cloudflare Access refused it. Check AccessClientId and AccessClientSecret in panel-secrets.json (403)",
+            404 => "there's no panel at this address. Panel.Url ends in /agent (404)",
+            429 => "too many tries from this address. The next ones wait longer (429)",
+            502 or 503 or 504 or 520 or 521 or 522 or 523 or 524 or 530 => $"the panel isn't running, or the proxy in front of it can't reach it ({status})",
+            _ => null
+        };
 
         // The same problem twice in a row is logged once, so a panel that's down doesn't fill the log
         private void Problem(string text)

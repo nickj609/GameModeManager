@@ -3,6 +3,7 @@ using CounterStrikeSharp.API;
 using GameModeManager.Shared.Models;
 using CounterStrikeSharp.API.Core;
 using Microsoft.Extensions.Logging;
+using CounterStrikeSharp.API.Modules.Cvars;
 using Timer = CounterStrikeSharp.API.Modules.Timers.Timer;
 using TimerFlags = CounterStrikeSharp.API.Modules.Timers.TimerFlags;
  
@@ -38,7 +39,6 @@ namespace GameModeManager.Rotation
         private bool _mapStarted;
         private bool _modeDueLastMap;
         private IMode? _lastMode;
-        private bool _hibernationOff; // This plugin turned sv_hibernate_when_empty off to rotate the empty server, so it turns it back on
         private DateTime _scheduleHandled;   // The latest schedule time already acted on
         private ScheduleEntry? _scheduleDue; // A schedule entry that came due with people playing, waiting to be handed on
         private const float ScheduleCheck = 30f; // Seconds between looks at the clock
@@ -86,6 +86,11 @@ namespace GameModeManager.Rotation
             _pluginState.Game.RotationStarted = false;
             _lastMode = _pluginState.Game.CurrentMode;
             _modeDueLastMap = _mapChooser.ModeChangeDue();
+
+            // A server that starts empty rotates too, not only one whose last player left. Looked at again once the server.cfg
+            // has run, as that can turn hibernation back on.
+            UpdateEmptyRotation();
+            _plugin?.AddTimer(5.0f, UpdateEmptyRotation, TimerFlags.STOP_ON_MAPCHANGE);
         }
 
         // Called from Plugin.Unload: nothing rotates the empty server after it, so hibernation goes back on
@@ -95,38 +100,42 @@ namespace GameModeManager.Rotation
         }
 
         // Define class methods
-        // Rotating the empty server needs hibernation off: a hibernating server runs no timers
-        private void StartEmptyRotation()
-        {
-            if (ServerExtensions.IsHibernationEnabled())
-            {
-                Server.ExecuteCommand("sv_hibernate_when_empty false");
-                _hibernationOff = true;
-            }
-            _rotationTimer ??= _plugin?.AddTimer(_config.Rotation.CustomTimeLimit, OnEmptyRotationTimer, TimerFlags.REPEAT);
-        }
-
-        // When someone joins, it's turned off (admin menu, web panel) or the plugin unloads. Hibernation goes back on only if
-        // this plugin turned it off: a server.cfg that keeps it off stays that way.
-        private void StopEmptyRotation()
+        // An admin or the web panel changed a rotation setting: the empty server's rotation starts, stops or takes its new time
+        public void OnSettingsChanged()
         {
             _rotationTimer?.Kill();
             _rotationTimer = null;
-            if (_hibernationOff)
-            {
-                Server.ExecuteCommand("sv_hibernate_when_empty true");
-                _hibernationOff = false;
-            }
+            UpdateEmptyRotation();
         }
 
-        private void OnEmptyRotationTimer()
+        // Rotating the empty server needs hibernation off: a hibernating server runs no timers. Not with map rotation off, which
+        // would keep an empty server awake for nothing.
+        private void UpdateEmptyRotation() => UpdateEmptyRotation(null);
+
+        private void UpdateEmptyRotation(CCSPlayerController? leaving)
         {
-            if (!_config.Rotation.WhenServerEmpty || !ServerExtensions.IsServerEmpty())
+            if (!_config.Rotation.WhenServerEmpty || !_pluginState.Game.RotationsEnabled || !ServerExtensions.IsServerEmpty(leaving))
             {
                 StopEmptyRotation();
                 return;
             }
-            _serverManager.TriggerRotation();
+            Hibernation.Hold(nameof(RotationManager));
+            _rotationTimer ??= _plugin?.AddTimer(_config.Rotation.CustomTimeLimit, OnEmptyRotationTimer, TimerFlags.REPEAT);
+        }
+
+        // When someone joins, it's turned off (admin menu, web panel) or the plugin unloads
+        private void StopEmptyRotation()
+        {
+            _rotationTimer?.Kill();
+            _rotationTimer = null;
+            Hibernation.Release(nameof(RotationManager));
+        }
+
+        private void OnEmptyRotationTimer()
+        {
+            UpdateEmptyRotation();
+            if (_rotationTimer != null)
+                _serverManager.TriggerRotation();
         }
 
         // The schedule entry whose time came last, at or before now (yesterday's last one before today's first), and when.
@@ -172,10 +181,11 @@ namespace GameModeManager.Rotation
                 _scheduleDue = null; // Already on it, or not a mode (the config check warned)
                 return;
             }
-            if (_pluginState.Game.CountdownRunning || _mapChooser.MapChanging() == true)
+            // MatchZy changes the maps of a series itself: the schedule waits until it's over
+            if (_pluginState.Game.CountdownRunning || _mapChooser.MapChanging() == true || MatchZyMatch.Series)
                 return;
 
-            bool midMatch = !firstJoin && !ServerExtensions.IsServerEmpty() && !_gameRules.WarmupRunning && !_pluginState.Game.WarmupRunning;
+            bool midMatch = !firstJoin && !ServerExtensions.IsServerEmpty() && (MatchZyMatch.Live || (!_gameRules.WarmupRunning && !_pluginState.Game.WarmupRunning));
             if (!midMatch)
             {
                 ChangeToScheduled(entry, mode);
@@ -201,15 +211,41 @@ namespace GameModeManager.Rotation
         // A scheduled mode still waiting at the end of the match (no GG1MapChooser, or a vote held it up) is the next map
         public HookResult EventCsWinPanelMatchHandler(EventCsWinPanelMatch @event, GameEventInfo info)
         {
+            if (MatchZyMatch.Series)
+            {
+                RotateAfterSeries();
+                return HookResult.Continue;
+            }
+            RotateAtMatchEnd();
+            return HookResult.Continue;
+        }
+
+        // MatchZy changes to the series' next map itself, a moment before the game restarts the match, and rotating at the win
+        // panel would lose that map. After the last one it ends the series, and the rotation follows. Its own handler of this
+        // event can lengthen mp_match_restart_delay, so that's read a second later.
+        private void RotateAfterSeries()
+        {
+            _plugin?.AddTimer(1.0f, () =>
+            {
+                float restart = ConVar.Find("mp_match_restart_delay")?.GetPrimitiveValue<int>() ?? 15;
+                _plugin?.AddTimer(restart, () =>
+                {
+                    if (!MatchZyMatch.Series)
+                        RotateAtMatchEnd();
+                }, TimerFlags.STOP_ON_MAPCHANGE);
+            }, TimerFlags.STOP_ON_MAPCHANGE);
+        }
+
+        private void RotateAtMatchEnd()
+        {
             if (_scheduleDue != null && _pluginState.Game.RotationsEnabled && !_pluginState.Game.CountdownRunning && _mapChooser.MapChanging() != true
                 && _pluginState.Game.Modes.TryGetValue(_scheduleDue.Mode, out IMode? mode) && !_pluginState.Game.CurrentMode.Equals(mode))
             {
                 ChangeToScheduled(_scheduleDue, mode);
-                return HookResult.Continue;
+                return;
             }
 
             _serverManager.TriggerRotation();
-            return HookResult.Continue;
         }
 
         public HookResult EventPlayerConnectFullHandler(EventPlayerConnectFull @event, GameEventInfo info)
@@ -227,8 +263,8 @@ namespace GameModeManager.Rotation
 
         public HookResult EventPlayerDisconnectHandler(EventPlayerDisconnect @event, GameEventInfo info)
         {
-            if (_config.Rotation.WhenServerEmpty && ServerExtensions.IsServerEmpty())
-                StartEmptyRotation();
+            if (ServerExtensions.IsServerEmpty(@event.Userid))
+                UpdateEmptyRotation(@event.Userid);
 
             return HookResult.Continue;
         }

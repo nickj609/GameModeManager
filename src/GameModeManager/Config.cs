@@ -1,4 +1,6 @@
 // Included libraries
+using System.Collections;
+using System.Reflection;
 using CounterStrikeSharp.API.Core;
 using Microsoft.Extensions.Logging;
 
@@ -241,9 +243,43 @@ namespace GameModeManager
         public PanelSettings Panel { get; set; } = new();
         private const int DefaultCustomTimeLimit = 600;
 
+        // The first setting that is null but can't be ("Votes.Style", "GameModes.List[2].Name"), or null when there's none
+        internal static string? EmptySetting(object section, string path)
+        {
+            var nullability = new NullabilityInfoContext();
+            foreach (PropertyInfo property in section.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(p => p.CanWrite && p.GetIndexParameters().Length == 0))
+            {
+                string name = path + property.Name;
+                object? value = property.GetValue(section);
+                if (value == null)
+                {
+                    if (!property.PropertyType.IsValueType && nullability.Create(property).ReadState == NullabilityState.NotNull)
+                        return name;
+                    continue;
+                }
+                IEnumerable<(object? Value, string Name)> parts = value is string || property.PropertyType.IsValueType ? Enumerable.Empty<(object?, string)>()
+                    : value is IEnumerable list ? list.Cast<object?>().Select((item, index) => (item, $"{name}[{index}]")) : new[] { ((object?)value, name) };
+                foreach (var (part, partName) in parts)
+                {
+                    if (part == null)
+                        return partName;
+                    if (part.GetType().Assembly == typeof(Config).Assembly && EmptySetting(part, partName + ".") is string empty)
+                        return empty;
+                }
+            }
+            return null;
+        }
+
         // The checks that only need the config itself. tools/ConfigCheck runs these on Kus's config.
         public void Validate(ILogger logger)
         {
+            // "Votes": null, or a section left empty, would end in an error that names nothing
+            if (EmptySetting(this, "") is string empty)
+            {
+                logger.LogError("Invalid: {Setting} in GameModeManager.json is null. Give it a value, or take it out to use the default.", empty);
+                throw new Exception($"Invalid: {empty} is null.");
+            }
+
             // Maps settings
             if (String.IsNullOrEmpty(Maps.Default))
             {

@@ -99,7 +99,7 @@ namespace GameModeManager.Maps
         // A yes/no vote on one map, with a random vote on top for admins
         private IMenu? CreateVoteMenu(Action<CCSPlayerController>? back, Action<CCSPlayerController>? randomVote)
         {
-            IMenu? menu = MenuFactory.Api?.GetMenu(back != null ? _localizer.Localize("admin.start-vote") : _localizer.Localize("admin.start-vote"), back);
+            IMenu? menu = MenuFactory.Api?.GetMenu(_localizer.Localize("admin.start-vote"), back);
             if (randomVote != null)
             {
                 MenuActions.Add(menu, _localizer.Localize("admin.random-vote"), (player, option) =>

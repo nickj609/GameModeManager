@@ -94,10 +94,11 @@ namespace GameModeManager.Integrations.GG1MapChooser
 
         private HookResult Refuse(CCSPlayerController? player, string titleKey, string message)
         {
-            if (_pluginState.Game.RtvEnabled(_config) || player == null || !player.IsValid)
+            bool series = MatchZyMatch.Series;
+            if ((_pluginState.Game.RtvEnabled(_config) && !series) || player == null || !player.IsValid)
                 return HookResult.Continue;
 
-            PlayerFeedback.Send(player, _localizer, titleKey, MenuNotice.Warning, message);
+            PlayerFeedback.Send(player, _localizer, titleKey, MenuNotice.Warning, series ? "vote.series" : message);
             return HookResult.Handled;
         }
     }

@@ -175,8 +175,7 @@ namespace GameModeManager.Panel
         {
             if (MatchZyMatch.Loaded)
                 return "MatchZy runs its own warmup and ready-up: use its Match controls.";
-            bool armsRace = ConVar.Find("game_mode")?.GetPrimitiveValue<int>() == 0 && ConVar.Find("game_type")?.GetPrimitiveValue<int>() == 1;
-            return armsRace ? "Arms Race has no warmup." : null;
+            return GameRules.ArmsRace ? "Arms Race has no warmup." : null;
         }
 
         private PanelRotation Rotation()

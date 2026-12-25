@@ -42,16 +42,16 @@ namespace GameModeManager.Settings
             return AdminManager.PlayerHasPermissions(player, permission.Length > 0 ? permission : DefaultPermission);
         }
 
-        // Turns a setting on or off. For one that applies after a restart, asks the admin whether to restart now and returns
-        // true: then the caller doesn't reopen its own page, because "Not now" goes back through reopen.
-        public bool ChangeSetting(CCSPlayerController player, ISetting setting, bool enable, Action<CCSPlayerController>? reopen = null, bool fromAdminPanel = false)
+        // Turns a setting on or off. One that applies after a restart, or from the next round, asks about it when the admin closes
+        // the menu (AfterChange), so the caller can open its page again straight away
+        public void ChangeSetting(CCSPlayerController player, ISetting setting, bool enable, bool fromAdminPanel = false)
         {
             PlayerFeedback.ChatAll(_localizer, enable ? "enable.changesetting.message" : "disable.changesetting.message", player.PlayerName, setting.DisplayName);
             PlayerFeedback.Notify(player, _localizer, "notify.setting", MenuNotice.Success, enable ? "admin.done.setting-enabled" : "admin.done.setting-disabled", setting.DisplayName);
             _states.Expect(setting, enable);
             RunFile(setting.Name, enable ? setting.Enable : setting.Disable);
             _events.RaiseSettingChanged(setting, enable);
-            return AfterChange(player, setting.DisplayName, AppliesOf(setting), reopen, fromAdminPanel);
+            AfterChange(player, setting.DisplayName, AppliesOf(setting), fromAdminPanel);
         }
 
         public void StartVote(CCSPlayerController player, ISetting setting, bool enable)
@@ -66,7 +66,7 @@ namespace GameModeManager.Settings
             });
         }
 
-        public bool SetValue(CCSPlayerController player, ValueSetting setting, int index, Action<CCSPlayerController>? reopen = null, bool fromAdminPanel = false)
+        public void SetValue(CCSPlayerController player, ValueSetting setting, int index, bool fromAdminPanel = false)
         {
             string label = setting.Values[index].Label;
             PlayerFeedback.ChatAll(_localizer, "setvalue.changesetting.message", player.PlayerName, setting.Name, label);
@@ -74,7 +74,7 @@ namespace GameModeManager.Settings
             _states.ExpectValue(setting, index);
             RunFile(setting.Name, setting.Values[index].File);
             _events.RaiseValueSettingChanged(setting, label);
-            return AfterChange(player, setting.Name, setting.Applies, reopen, fromAdminPanel);
+            AfterChange(player, setting.Name, setting.Applies, fromAdminPanel);
         }
 
         public void StartValueVote(CCSPlayerController player, ValueSetting setting, int index)

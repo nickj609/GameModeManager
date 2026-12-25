@@ -322,8 +322,7 @@ namespace GameModeManager.Warmup
         // leaving can still count as connected in this event, so they're left out.
         public HookResult EventPlayerDisconnectHandler(EventPlayerDisconnect @event, GameEventInfo info)
         {
-            int? leaving = @event.Userid?.Slot;
-            if (!PlayerExtensions.ValidPlayers(false).Any(player => player.Slot != leaving))
+            if (ServerExtensions.IsServerEmpty(@event.Userid))
             {
                 EndWarmup();
             }

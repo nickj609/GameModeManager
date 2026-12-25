@@ -17,6 +17,7 @@ namespace GameModeManager.Integrations.GG1MapChooser
         // run before GG1 is loaded.
         public void SetExtendInVote(bool enabled)
         {
+            _extendConfigured ??= _gg1.ExtendInVote();
             _extendInVote = enabled;
             _gg1.SetExtendInVote(enabled);
         }
@@ -24,6 +25,16 @@ namespace GameModeManager.Integrations.GG1MapChooser
         public void SetRoundVote(bool enabled)
         {
             _roundVote = enabled;
+            ApplyRoundVote();
+        }
+
+        // A mode change: what the last mode's cfg set doesn't carry over. The new mode's cfg sets its own after css_gamemode.
+        public void ResetVoteOptions()
+        {
+            if (_extendInVote != null && _extendConfigured is bool configured)
+                _gg1.SetExtendInVote(configured);
+            _extendInVote = null;
+            _roundVote = null;
             ApplyRoundVote();
         }
 

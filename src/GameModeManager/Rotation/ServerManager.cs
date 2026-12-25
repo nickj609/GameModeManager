@@ -300,6 +300,13 @@ namespace GameModeManager.Rotation
             if (!_pluginState.Game.RotationsEnabled)
                 return;
 
+            // MatchZy changes the maps of a loaded series itself
+            if (MatchZyMatch.Series)
+            {
+                _logger.LogInformation("No rotation: a MatchZy series is on.");
+                return;
+            }
+
             // The win panel, the time limit and the empty server timer can all ask for the same change
             if (MapChanging)
                 return;

@@ -46,7 +46,7 @@ namespace GameModeManager.Players
         {
             plugin.AddCommand("css_game", "Displays list of player commands", OnGameCommand);
             plugin.AddCommand("css_currentmap", "Displays current map.", OnCurrentMapCommand);
-            plugin.AddCommand("css_currentmode", "Displays current map.", OnCurrentModeCommand);
+            plugin.AddCommand("css_currentmode", "Displays current mode.", OnCurrentModeCommand);
 
             // Player votes (VoteService); the entries also appear in the !game menu
             if(_config.Votes.Enabled)

@@ -72,6 +72,9 @@ namespace GameModeManager.Actions
             PlayerFeedback.ChatAll(_localizer, "freeze.on-message", admin);
         }
 
+        // Called from Plugin.Unload: the next load wouldn't know anyone is frozen
+        public void Unload() => Stop();
+
         private void Stop()
         {
             _timer?.Kill();

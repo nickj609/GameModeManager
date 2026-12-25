@@ -20,6 +20,9 @@ public sealed class FakePanel : IDisposable
     private readonly List<Link> _all = new();
     private int _accepted;
 
+    // Answers every connection with this instead of a link ("401 Unauthorized"), as the panel or a proxy does
+    public string? Refuse { get; set; }
+
     public FakePanel()
     {
         _listener.Start();
@@ -66,6 +69,13 @@ public sealed class FakePanel : IDisposable
             if (await stream.ReadAsync(one) == 0)
                 return;
             request.Append((char)one[0]);
+        }
+        if (Refuse is string refuse)
+        {
+            await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {refuse}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"));
+            Interlocked.Increment(ref _accepted);
+            client.Close();
+            return;
         }
         string key = request.ToString().Split("\r\n").First(line => line.StartsWith("Sec-WebSocket-Key:", StringComparison.OrdinalIgnoreCase))["Sec-WebSocket-Key:".Length..].Trim();
         string accept = Convert.ToBase64String(SHA1.HashData(Encoding.ASCII.GetBytes(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")));
@@ -137,6 +147,9 @@ public sealed class FakePanel : IDisposable
             await ReceiveAsync("hello");
             await SendAsync("""{"type":"welcome","protocol":1,"server":"Test"}""");
         }
+
+        // Closes the link with a reason, as the panel does over something it was sent
+        public Task CloseAsync(WebSocketCloseStatus status, string reason) => Socket.CloseOutputAsync(status, reason, CancellationToken.None);
 
         public void Dispose()
         {

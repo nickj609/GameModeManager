@@ -22,6 +22,8 @@ namespace GameModeManager.Common
         public bool FreezePeriod => Rules?.FreezePeriod ?? false;
         public bool MatchPaused => Rules?.MatchWaitingForResume ?? false;
         public bool TimeoutRunning => Rules is CCSGameRules rules && (rules.TerroristTimeOutActive || rules.CTTimeOutActive);
+        // Arms Race has no warmup of its own to start or schedule
+        public static bool ArmsRace => ConVar.Find("game_mode")?.GetPrimitiveValue<int>() == 0 && ConVar.Find("game_type")?.GetPrimitiveValue<int>() == 1;
         public int MaxRounds => ConVar.Find("mp_maxrounds")?.GetPrimitiveValue<int>() ?? 0;
 
         // Ending this round wouldn't end the match: a match is running and it isn't the last round (mp_maxrounds 0 has no last one).

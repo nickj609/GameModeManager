@@ -5,7 +5,7 @@
 #
 # A row text is a translation key that the source:
 #   - names on the same line as a menu row call (MenuActions.Add, AddOption, AddSubMenu, AddMenuOption, AddToggle,
-#     AddSelect)
+#     AddSelect, AddValue)
 #   - puts in a question's choices: (_localizer.Localize("key"), ...)
 #   - returns from a method whose name ends in Label (like MatchPause.PauseLabel)
 #   - starts a row built in code: new("key", ...)
@@ -21,7 +21,7 @@ $langFolder = Join-Path $source "lang"
 $english = Get-Content (Join-Path $langFolder "en.json") -Raw -Encoding UTF8 | ConvertFrom-Json
 $known = @($english.PSObject.Properties.Name)
 
-$rowCall = '(MenuActions\.Add|AddOption|AddSubMenu|AddMenuOption|AddToggle|AddSelect)\('
+$rowCall = '(MenuActions\.Add|AddOption|AddSubMenu|AddMenuOption|AddToggle|AddSelect|AddValue)\('
 $choice = '\(\s*_localizer\.Localize\("([a-z0-9.\-]+)"\)\s*,'
 
 # Row texts the source builds in ways the patterns don't see (a variable, an interpolated key)

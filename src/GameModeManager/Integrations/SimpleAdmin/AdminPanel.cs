@@ -29,15 +29,17 @@ namespace GameModeManager.Integrations.SimpleAdmin
         private SettingStates _settingStates;
         private ActionMenus _actionMenus;
         private MatchZyMenus _matchZyMenus;
+        private RotationManager _rotationManager;
         private StringLocalizer _localizer;
         private Config _config = new Config();
         private ILogger<AdminPanel> _logger;
         private IStringLocalizer _iLocalizer;
 
         // Define class constructor
-        public AdminPanel(PluginState pluginState, MapMenus mapMenus, ModeMenus modeMenus, PlayerMenu playerMenu, MapChooserBridge mapChooser, SettingMenus settingMenus, SettingStates settingStates, ActionMenus actionMenus, MatchZyMenus matchZyMenus, StringLocalizer localizer, IStringLocalizer iLocalizer, ILogger<AdminPanel> logger)
+        public AdminPanel(PluginState pluginState, MapMenus mapMenus, ModeMenus modeMenus, PlayerMenu playerMenu, MapChooserBridge mapChooser, SettingMenus settingMenus, SettingStates settingStates, ActionMenus actionMenus, MatchZyMenus matchZyMenus, RotationManager rotationManager, StringLocalizer localizer, IStringLocalizer iLocalizer, ILogger<AdminPanel> logger)
         {
             _matchZyMenus = matchZyMenus;
+            _rotationManager = rotationManager;
             _logger = logger;
             _mapMenus = mapMenus;
             _modeMenus = modeMenus;

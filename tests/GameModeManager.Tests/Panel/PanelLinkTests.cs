@@ -204,7 +204,7 @@ public sealed class PanelLinkTests : IDisposable
 
         var agent = new PanelAgent(null!, null!, null!, null!, null!, NullLogger<PanelAgent>.Instance);
         Hidden.SetField(agent, "_connection", connection);
-        Hidden.Field<ConcurrentQueue<PanelCommand>>(agent, "_waiting").Enqueue(new PanelCommand { Id = "threw", Name = "change_map" });
+        Hidden.Field<ConcurrentQueue<(PanelCommand Command, long Arrived)>>(agent, "_waiting").Enqueue((new PanelCommand { Id = "threw", Name = "change_map" }, Stopwatch.GetTimestamp()));
         Hidden.Call(agent, "Drain");
 
         JsonElement result = await link.ReceiveAsync("result");
@@ -232,7 +232,7 @@ public sealed class PanelLinkTests : IDisposable
         Assert.Equal("no", result.GetProperty("id").GetString());
         Assert.False(result.GetProperty("ok").GetBoolean());
         Assert.Equal("This server's Panel.Allow leaves out plugins.", result.GetProperty("message").GetString());
-        Assert.True(Hidden.Field<ConcurrentQueue<PanelCommand>>(agent, "_waiting").IsEmpty);
+        Assert.True(Hidden.Field<ConcurrentQueue<(PanelCommand Command, long Arrived)>>(agent, "_waiting").IsEmpty);
     }
 
     private static string LangFolder()
@@ -241,5 +241,66 @@ public sealed class PanelLinkTests : IDisposable
             if (File.Exists(Path.Combine(folder.FullName, "GameModeManager.sln")))
                 return Path.Combine(folder.FullName, "src", "GameModeManager", "lang");
         throw new DirectoryNotFoundException("GameModeManager.sln isn't above " + AppContext.BaseDirectory);
+    }
+
+    // A refusal says what to do about it, not only its number
+    [Theory]
+    [InlineData("401 Unauthorized", "token in panel-secrets.json")]
+    [InlineData("403 Forbidden", "Cloudflare Access")]
+    [InlineData("429 Too Many Requests", "too many tries")]
+    [InlineData("400 Bad Request", "wss://")]
+    [InlineData("502 Bad Gateway", "isn't running")]
+    public async Task SaysWhatARefusalMeans(string answer, string said)
+    {
+        _panel.Refuse = answer;
+        var log = new ListLogger();
+        var connection = new PanelConnection(_panel.Url, new PanelSecrets { Token = "test-token" }, Hello, _ => { }, () => { }, log);
+        _connections.Add(connection);
+        connection.Start();
+        Assert.Contains(said, await log.NextAsync());
+    }
+
+    // The panel closed the link over something it was sent: the reason is in the server's log
+    [Fact]
+    public async Task SaysWhyThePanelClosedTheLink()
+    {
+        var log = new ListLogger();
+        var connection = new PanelConnection(_panel.Url, new PanelSecrets { Token = "test-token" }, Hello, _ => { }, () => { }, log);
+        _connections.Add(connection);
+        connection.Start();
+        FakePanel.Link link = await _panel.NextLinkAsync();
+        await link.WelcomeAsync();
+        await UpAsync(connection);
+        await link.CloseAsync(WebSocketCloseStatus.InvalidPayloadData, "bad message");
+        Assert.Contains("bad message (1007)", await log.NextAsync());
+    }
+
+    // The panel stops waiting after 15 s and tells the admin so: what the game gets to after that isn't run
+    [Fact]
+    public void AnOldCommandIsTooLate()
+    {
+        long now = Stopwatch.GetTimestamp();
+        Assert.False(PanelAgent.IsTooLate(now - 5 * Stopwatch.Frequency, now));
+        Assert.True(PanelAgent.IsTooLate(now - 14 * Stopwatch.Frequency, now));
+    }
+
+    // Warnings only, in order
+    private sealed class ListLogger : Microsoft.Extensions.Logging.ILogger
+    {
+        private readonly Channel<string> _lines = Channel.CreateUnbounded<string>();
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel level) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel level, Microsoft.Extensions.Logging.EventId id, TState state, Exception? error, Func<TState, Exception?, string> text)
+        {
+            if (level == Microsoft.Extensions.Logging.LogLevel.Warning)
+                _lines.Writer.TryWrite(text(state, error));
+        }
+
+        public async Task<string> NextAsync()
+        {
+            using var timeout = new CancellationTokenSource(FakePanel.Wait);
+            return await _lines.Reader.ReadAsync(timeout.Token);
+        }
     }
 }

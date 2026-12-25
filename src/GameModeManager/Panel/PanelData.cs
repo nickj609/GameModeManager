@@ -1,4 +1,6 @@
 // Included libraries
+using CounterStrikeSharp.API.Core;
+using CounterStrikeSharp.API.Modules.Timers;
 using CounterStrikeSharp.API;
 using Microsoft.Extensions.Logging;
 
@@ -109,6 +111,8 @@ namespace GameModeManager.Panel
         private DateTime _checkedAt = DateTime.MinValue;
         private volatile bool _recheck;
         private string _loaded = "";
+        private bool _betweenRounds;   // Game thread only, with the next
+        private readonly HashSet<string> _refreshLater = new();
 
         // Called off the game thread when the status should be sent again (a database check found something new)
         public Action? Changed { get; set; }
@@ -123,7 +127,48 @@ namespace GameModeManager.Panel
             _sources.OfType<Integrations.K4System.K4SystemData>().First().Use(config.Store.MissionCredits);
         }
 
+        // Define on load behavior
+        // WeaponPaints takes no refresh between a round's end and the next one's start, so skins saved then are asked for again
+        public void OnLoad(Plugin plugin)
+        {
+            if (!_config.Panel.Enabled || !_config.Panel.SkinPicker)
+                return;
+            plugin.RegisterEventHandler<EventRoundEnd>((_, _) =>
+            {
+                _betweenRounds = true;
+                return HookResult.Continue;
+            });
+            plugin.RegisterEventHandler<EventRoundStart>((_, _) =>
+            {
+                _betweenRounds = false;
+                if (_refreshLater.Count > 0)
+                    plugin.AddTimer(1.0f, RefreshWaiting, TimerFlags.STOP_ON_MAPCHANGE);   // After WeaponPaints' own handler
+                return HookResult.Continue;
+            });
+        }
+
+        // The new map's players load their skins as they join
+        public void OnMapStart(string mapName)
+        {
+            _betweenRounds = false;
+            _refreshLater.Clear();
+        }
+
         // Define class methods
+        private void RefreshSkins(string steamId)
+        {
+            if (_betweenRounds)
+                _refreshLater.Add(steamId);
+            WeaponPaintsData.Refresh(steamId);
+        }
+
+        private void RefreshWaiting()
+        {
+            foreach (string steamId in _refreshLater)
+                WeaponPaintsData.Refresh(steamId);
+            _refreshLater.Clear();
+        }
+
         // On the game thread, with every status. Config files are read again at most once a minute.
         public List<PanelDataSource> Describe() => new List<PanelDataSource> { PanelServerData.Describe() }.Concat(DescribePlugins()).ToList();
 
@@ -296,7 +341,7 @@ namespace GameModeManager.Panel
                         _logger.LogInformation("[Panel] {SteamId} {Plugin}: a list of skins", steamId, source.Name);
                     else
                         _logger.LogInformation("[Panel] {SteamId} {Plugin}: weapon {Weapon}, paint {Paint}", steamId, source.Name, command.Arg("weapon"), command.Arg("paint"));
-                    Server.NextFrame(() => WeaponPaintsData.Refresh(steamId));
+                    Server.NextWorldUpdate(() => RefreshSkins(steamId));
                 }
                 reply(result);
             });

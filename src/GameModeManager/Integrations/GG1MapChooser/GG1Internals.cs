@@ -296,6 +296,12 @@ namespace GameModeManager.Integrations.GG1MapChooser
         }
 
         // Null when it can't be read
+        public bool? ExtendInVote()
+        {
+            return Use(GG1Members.VoteOptions) is { } gg1 && VoteSettings(gg1) is { } settings ? gg1.Members.Read(GG1Members.ExtendMapInVote, settings) as bool? : null;
+        }
+
+        // Null when it can't be read
         public bool? RoundWinVote()
         {
             if (Use(GG1Members.VoteOptions) is not { } gg1 || WinDrawSettings(gg1) is not { } settings)

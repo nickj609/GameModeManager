@@ -357,7 +357,7 @@ namespace GameModeManager.Rotation
 
         public HookResult EventPlayerDisconnectHandler(EventPlayerDisconnect @event, GameEventInfo info)
         {
-            if (ServerExtensions.IsServerEmpty())
+            if (ServerExtensions.IsServerEmpty(@event.Userid))
             {
                 _logger.LogDebug("Server is empty. Disabling timer.");
                 DisableTimeLimit();

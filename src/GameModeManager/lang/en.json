@@ -65,6 +65,8 @@
   "vote.started": "{green}{0}{default} started a vote: {1}",
   "vote.in-progress": "A vote is already in progress.",
   "vote.map-vote-in-progress": "A map vote is in progress. Try again when it is over.",
+  "vote.series": "Not available during a match series.",
+  "vote.map-vote-started": "A map vote started, so this vote is cancelled.",
   "vote.cooldown": "You can start another vote in {0} second(s).",
   "vote.not-eligible": "You can't vote right now (spectators can't vote).",
   "vote.you-voted-yes": "You voted {green}Yes{default}.",
