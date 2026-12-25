@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using CounterStrikeSharp.API.Core;
+using GameModeManager.Common;
 using GameModeManager.Configuration;
 using GameModeManager.Integrations.GG1MapChooser;
 using GameModeManager.Panel;
@@ -36,6 +37,35 @@ public class BugFixTests
     [InlineData(new int[0], 13)]
     [InlineData(new[] { 20 }, 0)]
     public void ArmsRaceVoteWaitsForTheKills(int[] kills, int needed) => Assert.False(MapChooserVote.LeaderReached(kills, needed));
+
+    // A map GG1MapChooser changes counted down twice: the plugin's delay, then the 5 seconds GG1 always waits. Those are the
+    // countdown's last part now: each number once, and the change (asked for, plus its wait) as it ends.
+    [Theory]
+    [InlineData(5, 5, 5, 0)]    // Maps.Delay as it comes: GG1 is asked straight away
+    [InlineData(10, 5, 10, 5)]
+    [InlineData(6, 5, 6, 1)]
+    [InlineData(3, 5, 5, 0)]    // GG1 can't be any quicker
+    [InlineData(0, 5, 5, 0)]
+    [InlineData(5, 0, 5, 5)]    // A mode, or a map outside the pool: the plugin's own change, at the end
+    [InlineData(1, 0, 1, 1)]
+    public void AChangeCountsDownOnce(int delay, int wait, int length, int askedAt)
+    {
+        var countdown = new Countdown(delay, wait);
+        var shown = new List<int>();
+        var asked = new List<int>();
+        if (countdown.AskNow())
+            asked.Add(0);
+        while (!countdown.Over)
+        {
+            shown.Add(countdown.Next());
+            if (countdown.AskNow())
+                asked.Add(shown.Count);
+        }
+
+        Assert.Equal(Enumerable.Range(1, length).Reverse(), shown);
+        Assert.Equal(new[] { askedAt }, asked);
+        Assert.Equal(shown.Count, askedAt + wait);
+    }
 
     // A new install's panel console is off, and the panel is told how to turn it on
     [Fact]

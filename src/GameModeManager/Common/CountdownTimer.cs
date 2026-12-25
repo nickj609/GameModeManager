@@ -9,21 +9,25 @@ using CenterHtmlMenuInstance = CounterStrikeSharp.API.Modules.Menu.CenterHtmlMen
 namespace GameModeManager.Common
 {
     // Define class
-    // A center message every second, "Map changing in 5...", then the action. The message is built for each player, so it's
-    // in their language. The plugin's timer, so an unload or reload stops it rather than leaving it to count down twice.
+    // A center message every second, "Map changing in 5...", then the action, or the action as many seconds before the end as
+    // its change takes by itself (Countdown). The message is built for each player, so it's in their language. The plugin's
+    // timer, so an unload or reload stops it rather than leaving it to count down twice.
     public class CountdownTimer
     {
         // Define class dependencies
         private Timer? timer;
-        private float interval;
-        private Action? callback;
+        private readonly Countdown countdown;
+        private readonly Action callback;
 
         // Define class constructor
-        public CountdownTimer(BasePlugin plugin, float totalTime, Action onFinish, Func<CCSPlayerController, int, string> message)
+        public CountdownTimer(BasePlugin plugin, int delay, Action change, Func<CCSPlayerController, int, string> message, int wait = 0)
         {
-            interval = totalTime;
-            callback = onFinish;
+            countdown = new Countdown(delay, wait);
+            callback = change;
             StartTimer(plugin, message);
+
+            if (countdown.AskNow())
+                callback();
         }
 
         // Define class methods
@@ -34,22 +38,20 @@ namespace GameModeManager.Common
 
         private void DisplayCountdown(Func<CCSPlayerController, int, string> message)
         {
+            int seconds = countdown.Next();
             foreach (CCSPlayerController player in PlayerExtensions.ValidPlayers(false))
             {
                 // A CounterStrikeSharp center menu redraws itself every tick over the alert, so this player's is closed. Chat and
                 // console menus don't cover it and stay open.
                 if (CssMenuManager.GetActiveMenu(player) is CenterHtmlMenuInstance)
                     CssMenuManager.CloseActiveMenu(player);
-                player.PrintToCenterAlert(message(player, (int)interval));
+                player.PrintToCenterAlert(message(player, seconds));
             }
 
-            interval -= 1.0f;
-
-            if (interval <= 0.0f)
-            {
+            if (countdown.Over)
                 KillTimer();
-                callback?.Invoke();
-            }
+            if (countdown.AskNow())
+                callback();
         }
         private void KillTimer()
         {

@@ -457,7 +457,7 @@
 # Map Settings
 | Setting             | Description                                                                                                                               |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Delay               | Map change delay in seconds.                                                                                                              |
+| Delay               | Map change delay in seconds, counted down on screen. A change GG1MapChooser makes (rotation, a map of the current mode) takes at least 5. |
 | Default             | Default map on server start (i.e. de_dust2).                                                                                              |
 
 # Map Chooser Settings

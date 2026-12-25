@@ -188,14 +188,14 @@ namespace GameModeManager.Rotation
                         _logger.LogWarning("GG1MapChooser didn't change to {Map}: changing to it directly.", map.Name);
                         RunMapCommand(map);
                     });
-                });
+                }, wait: MapChooserDelay);
             else
                 return ChangeMap(map, _config.Maps.Delay);
         }
 
         // False, and nothing happens, when a change is already under way. continuing: this is the change under way, such as the
-        // mode GG1 counted down to.
-        private bool ChangeMap(int delay, Action change, bool modeChange = false, bool continuing = false)
+        // mode GG1 counted down to. wait: how long the change takes by itself once asked for, the last part of the countdown.
+        private bool ChangeMap(int delay, Action change, bool modeChange = false, bool continuing = false, int wait = 0)
         {
             if (!continuing && MapChanging)
             {
@@ -206,7 +206,7 @@ namespace GameModeManager.Rotation
             HoldPlayers(modeChange);
 
             // No delay: GG1MapChooser has already counted down its own 5 seconds (ShowCountdown), so change now
-            if (delay <= 0 || _plugin == null)
+            if ((delay <= 0 && wait <= 0) || _plugin == null)
             {
                 change();
                 return true;
@@ -217,6 +217,7 @@ namespace GameModeManager.Rotation
             SharpTimerPlugin.HideHud();
 
             _pluginState.Game.CountdownRunning = true;
+            _countdownShown = true; // GG1's wait is part of this one: not a second countdown for it (OnMapStart)
             new CountdownTimer(_plugin, delay, () =>
             {
                 // Cleared even if the change fails: left set, it would refuse every change and rotation after it
@@ -228,7 +229,7 @@ namespace GameModeManager.Rotation
                 {
                     _pluginState.Game.CountdownRunning = false;
                 }
-            }, CountdownText);
+            }, CountdownText, wait);
             return true;
         }
 
@@ -238,8 +239,9 @@ namespace GameModeManager.Rotation
                 return _localizer.Localize("map.changing-in", seconds);
         }
 
-        // The countdown on screen for a map change GG1MapChooser makes: it waits 5 seconds (its ChangeMapInFive) before its
-        // command, and shows nothing itself. Only the text: the change is GG1's, so nothing runs at the end.
+        // The countdown on screen for a map change GG1MapChooser decides (its vote): it waits 5 seconds (its ChangeMapInFive)
+        // before its command, and shows nothing itself. Only the text: the change is GG1's, so nothing runs at the end.
+        // One GameModeManager asks it for has its countdown already (ChangeMap).
         private const int MapChooserDelay = 5;
         private void ShowCountdown()
         {
@@ -320,7 +322,7 @@ namespace GameModeManager.Rotation
             List<IMode> modes = _mapChooser.RotationModes();
             if (!modeDue || modes.Count == 0 || _mapChooser.ModesOnly)
             {
-                ChangeMap(_config.Maps.Delay, ChangeToNextMap);
+                ChangeToNextMap();
                 return;
             }
 
@@ -331,10 +333,30 @@ namespace GameModeManager.Rotation
 
         private void ChangeToNextMap()
         {
-            // GG1 skips the change while its vote runs, which would leave the server sitting on the win panel
+            HoldPlayers();
+
+            // GG1 skips the change while its vote runs, which would leave the server sitting on the win panel. The countdown
+            // starts after the vote too: before it, players would see it run out and start again.
             if (_mapChooser.VoteInProgress())
             {
                 _plugin?.AddTimer(1.0f, ChangeToNextMap, TimerFlags.STOP_ON_MAPCHANGE);
+                return;
+            }
+
+            // The vote made the change itself: it's on its way, with its countdown (OnMapStart)
+            if (!_holdTimedOut && _mapChooser.MapChanging() == true)
+                return;
+
+            ChangeMap(_config.Maps.Delay, AskForNextMap, continuing: true, wait: _mapChooser.Available ? MapChooserDelay : 0);
+        }
+
+        private void AskForNextMap()
+        {
+            // A vote that started during the countdown (a longer Maps.Delay): its end shows a countdown of its own
+            if (_mapChooser.VoteInProgress())
+            {
+                _countdownShown = false;
+                _plugin?.AddTimer(1.0f, AskForNextMap, TimerFlags.STOP_ON_MAPCHANGE);
                 return;
             }
 
@@ -360,16 +382,23 @@ namespace GameModeManager.Rotation
             });
         }
 
-        // Runs fallback when GG1 was asked to change the map and didn't start. When its flag can't be read (an update changed
-        // it), waits out its five-second countdown instead of guessing: still on this map by then, it didn't change. The
-        // timers stop at a map change, so a change GG1 did make is never overridden.
+        // Runs fallback when GG1 was asked to change the map and didn't start: at the end of the countdown on screen, or now
+        // when GG1 isn't there. When its flag can't be read (an update changed it), waits out its five seconds instead of
+        // guessing: still on this map by then, it didn't change. The timers stop at a map change, so a change GG1 did make is
+        // never overridden.
         private void UnlessMapChanges(Action fallback)
         {
+            if (!_mapChooser.Available)
+            {
+                fallback();
+                return;
+            }
+
             _plugin?.AddTimer(2.0f, () =>
             {
-                bool? changing = _mapChooser.Available ? _mapChooser.MapChanging() : false;
+                bool? changing = _mapChooser.MapChanging();
                 if (changing == false)
-                    fallback();
+                    _plugin?.AddTimer(MapChooserDelay - 2.0f, fallback, TimerFlags.STOP_ON_MAPCHANGE);
                 else if (changing == null)
                     _plugin?.AddTimer(8.0f, fallback, TimerFlags.STOP_ON_MAPCHANGE);
             }, TimerFlags.STOP_ON_MAPCHANGE);
