@@ -119,7 +119,7 @@
             { "id": "gag", "label": "Gag", "row": false, "flag": "@css/chat", "fields": [ "steamid", "minutes", "reason" ], "when": {} },
             { "id": "unmute", "label": "Unmute", "row": true, "flag": "@css/chat", "fields": [ "steamid" ], "when": { "status": "ACTIVE", "type": "MUTE" } },
             { "id": "ungag", "label": "Ungag", "row": true, "flag": "@css/chat", "fields": [ "steamid" ], "when": { "status": "ACTIVE", "type": "GAG" } },
-            { "id": "unsilence", "label": "Unsilence", "row": true, "flag": "@css/chat", "fields": [ "steamid" ], "when": { "status": "ACTIVE", "type": "SILENCE" } } ] },
+            { "id": "unsilence", "label": "Lift mute and gag", "row": true, "flag": "@css/chat", "fields": [ "steamid" ], "when": { "status": "ACTIVE", "type": "SILENCE" } } ] },
           { "id": "warns", "label": "Warnings", "search": true, "flag": "@css/kick", "filters": [ "active", "all" ], "actions": [
             { "id": "warn", "label": "Warn", "row": false, "flag": "@css/kick", "fields": [ "steamid", "reason" ], "when": {} } ] },
           { "id": "admins", "label": "Admins", "search": true, "flag": "@css/root", "filters": [], "actions": [

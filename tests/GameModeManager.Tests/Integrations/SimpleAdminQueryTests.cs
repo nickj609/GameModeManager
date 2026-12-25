@@ -51,8 +51,12 @@ public sealed class SimpleAdminQueryTests : IDisposable
         var simpleAdmin = new SimpleAdminData();
         DataQuery active = simpleAdmin.Query(list, "active", "")!;
         Assert.Contains($"FROM {table} WHERE status = 'ACTIVE'", active.Select);
-        Assert.Empty(active.Parameters);
-        Assert.Contains($"FROM {table} WHERE 1=1", simpleAdmin.Query(list, "all", "")!.Select);
+        // Not one past its end that SimpleAdmin hasn't marked yet; a permanent one (0) has no end
+        Assert.Contains("AND (duration = 0 OR DATE_ADD(created, INTERVAL duration MINUTE) > @now)", active.Select);
+        Assert.InRange((DateTime)Assert.Single(active.Parameters).Value!, DateTime.UtcNow.AddMinutes(-1), DateTime.UtcNow);
+        DataQuery all = simpleAdmin.Query(list, "all", "")!;
+        Assert.Contains($"FROM {table} WHERE 1=1", all.Select);
+        Assert.Empty(all.Parameters);
         // Only mutes have a type (mute, gag, silence)
         Assert.Equal(list == "mutes", active.Columns.Any(c => c.Key == "type"));
     }

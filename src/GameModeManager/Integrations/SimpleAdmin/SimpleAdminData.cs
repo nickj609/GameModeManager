@@ -38,7 +38,7 @@ namespace GameModeManager.Integrations.SimpleAdmin
                     Top("mute", "Mute", "@css/chat"), Top("gag", "Gag", "@css/chat"), Top("silence", "Silence", "@css/chat"),
                     Row("unmute", "Unmute", "@css/chat", new() { ["status"] = "ACTIVE", ["type"] = "MUTE" }),
                     Row("ungag", "Ungag", "@css/chat", new() { ["status"] = "ACTIVE", ["type"] = "GAG" }),
-                    Row("unsilence", "Unsilence", "@css/chat", new() { ["status"] = "ACTIVE", ["type"] = "SILENCE" })
+                    Row("unsilence", "Lift mute and gag", "@css/chat", new() { ["status"] = "ACTIVE", ["type"] = "SILENCE" })
                 }
             },
             // Warnings: css_warn takes a player on the server (#userid), so Warn works only while they're on this one
@@ -102,7 +102,10 @@ namespace GameModeManager.Integrations.SimpleAdmin
             if (!Tables.TryGetValue(list, out var table))
                 return null;
             var parameters = new Dictionary<string, object?>();
-            string where = filter == "all" ? "1=1" : "status = 'ACTIVE'";
+            // Active: also not past its end, as SimpleAdmin marks a finished one a little later (the panel shows it as Expired)
+            string where = filter == "all" ? "1=1" : "status = 'ACTIVE' AND (duration = 0 OR DATE_ADD(created, INTERVAL duration MINUTE) > @now)";
+            if (filter != "all")
+                parameters["@now"] = DateTime.UtcNow;
             if (search.Length > 0)
             {
                 var (like, steamId) = PluginDatabase.Search(search);
