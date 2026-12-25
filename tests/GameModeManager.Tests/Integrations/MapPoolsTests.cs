@@ -94,8 +94,8 @@ public class MapPoolsTests
         Assert.Equal(1, (int)pools["Casual"]!["de_dust2"]!["weight"]!);
     }
 
-    // JsonNode's string indexer throws on an array or a value, so one mode entry that isn't an object stops every pool being
-    // built (MapChooserBridge.LoadPools doesn't catch it) and GG1MapChooser gets no maps from GameModeManager at all.
+    // JsonNode's string indexer throws on an array or a value: one mode entry that isn't an object once stopped every pool being
+    // built, and GG1MapChooser got no maps from GameModeManager at all
     [Theory]
     [InlineData("[]")]
     [InlineData("\"Casual\"")]

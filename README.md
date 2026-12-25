@@ -31,7 +31,7 @@ Please drop a ⭐ star in the repository
 ## Credits
 This plugin utilizes the [GameLoop.Vdf library](https://github.com/shravan2x/Gameloop.Vdf/) (licensed under the [MIT License](https://github.com/shravan2x/Gameloop.Vdf/blob/master/LICENSE)) for parsing the `gamemodes_server.txt` file, which is in [Valve Data Format](https://developer.valvesoftware.com/wiki/VDF).
 
-The optional web panel's Moderation page uses [MySqlConnector](https://github.com/mysql-net/MySqlConnector) (licensed under the [MIT License](https://github.com/mysql-net/MySqlConnector/blob/master/LICENSE)) to read other plugins' MySQL databases, read only, with their own settings. Its player countries use [MaxMind.Db](https://github.com/maxmind/MaxMind-DB-Reader-dotnet) (licensed under the [Apache License 2.0](https://github.com/maxmind/MaxMind-DB-Reader-dotnet/blob/main/LICENSE)) to read [DB-IP](https://db-ip.com)'s free country database (licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), which GameModeManager downloads to its own `data` folder; only the country code goes to the panel, never a player's IP.
+The optional web panel and mission credits use [MySqlConnector](https://github.com/mysql-net/MySqlConnector) (licensed under the [MIT License](https://github.com/mysql-net/MySqlConnector/blob/master/LICENSE)) to read other plugins' MySQL databases with their own settings. Two things are written: a signed-in player's own skins (WeaponPaints), and the missions already paid for (GameModeManager's own table in cs2-store's database). Its player countries use [MaxMind.Db](https://github.com/maxmind/MaxMind-DB-Reader-dotnet) (licensed under the [Apache License 2.0](https://github.com/maxmind/MaxMind-DB-Reader-dotnet/blob/main/LICENSE)) to read [DB-IP](https://db-ip.com)'s free country database (licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), which GameModeManager downloads to its own `data` folder; only the country code goes to the panel, never a player's IP.
 
 Player votes (`!changemode`, `!changesetting`) are built in since 2.0.0: a PanoramaMenu Yes/No menu, or the game's own F1/F2 vote panel (`Votes.Style: "native"`, adapted from [GG1MapChooser](https://github.com/ssypchenko/GG1MapChooser)'s PanoramaVote, MIT). Earlier versions used the [CS2-CustomVotes](https://github.com/imi-tat0r/CS2-CustomVotes) plugin, which is no longer needed.
 
@@ -158,7 +158,7 @@ The links above have their source. Their licenses, and those of the libraries in
 | `css_gamemode <mode>` | Sets the current mode.                                                                                   |
 | `css_warmupmode <mode>` | Schedules and sets the game mode to be used during the warmup period. `none` turns warmup off for this map or mode, and `random` picks a different warmup each time. Put it in a mode's or map's cfg.                                    |
 | `css_warmup_minplayers <n>` | For a mode's or map's cfg: warmup waits for this many players (see `Warmup.MinPlayers`). |
-| `css_warmup_ready <true|false> [percent]` | For a mode's or map's cfg: ready-up in warmup on or off (see `Warmup.Ready`). |
+| `css_warmup_ready <true\|false> [percent]` | For a mode's or map's cfg: ready-up in warmup on or off (see `Warmup.Ready`). |
 | `css_endwarmup` | Ends the custom warmup mode, transitioning to the scheduled or default game mode.                        |
 | `css_startwarmup <mode>` | Immediately starts a custom warmup mode with the specified mode.                                         |
 | `css_timelimit <true\|false> <seconds>` | Enables or disables a time limit for the map. Optionally, you can specify the time limit in seconds (above 0). Without it, the time left on `mp_timelimit` is used, so that can't be 0. |
@@ -185,6 +185,7 @@ The links above have their source. Their licenses, and those of the libraries in
 | `!timelimit <true\|false> <seconds>` | Sets the time limit for the current map.                                                                               |
 | `!setting <enable\|disable> <setting name>` | Enables or disables a custom game setting. For example, for **enable_movement_unlock.cfg** you would do **!setting enable movement_unlock**. |
 | `!setting set <setting name> <value>` | Sets a value setting, like **!setting set "Round time" "5 minutes"**. See the FAQ, "How do I add custom settings?" |
+| `!vote "<question>" [answers]` | With CS2-SimpleAdmin: asks everyone a question, with your answers or yes and no. |
 
 </details>
 
@@ -217,7 +218,7 @@ RTV, nominate (the current mode's maps), next map and time left come from GG1Map
 To get started, make sure all of the following prerequisites are met:
 
 - All of your mode config files are located in `/csgo/cfg/`.
-- Both [Metamode:Source](https://github.com/alliedmodders/metamod-source/) and [CounterStrikeSharp](https://github.com/roflmuffin/CounterStrikeSharp) are installed.
+- Both [Metamod:Source](https://github.com/alliedmodders/metamod-source/) and [CounterStrikeSharp](https://github.com/roflmuffin/CounterStrikeSharp) are installed.
 - Your `gamemodes_server.txt` or custom map group file is in [VDF Format](https://developer.valvesoftware.com/wiki/VDF) and contains a list of map groups.
 
 ## Installation

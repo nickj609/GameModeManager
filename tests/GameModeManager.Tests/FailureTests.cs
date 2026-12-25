@@ -51,6 +51,20 @@ public class FailureTests
         Assert.Same(current, PluginBinding.Capability(capability));
     }
 
+    // So GameModeManager takes its own API out as it unloads: nothing in between, then the new copy, from Get() as well
+    [Fact]
+    public void AnUnloadedApiIsntGivenOut()
+    {
+        var capability = new PluginCapability<object>("test:withdrawn");
+        object old = new(), current = new();
+        PluginBinding.Withdraw(capability);   // The first load: nobody registered it yet
+        Capabilities.RegisterPluginCapability(capability, () => old);
+        PluginBinding.Withdraw(capability);
+        Assert.Null(capability.Get());
+        Capabilities.RegisterPluginCapability(capability, () => current);
+        Assert.Same(current, capability.Get());
+    }
+
     // CounterStrikeSharp keeps listeners by their handler, and two of the same method are equal
     [Fact]
     public void EveryListenerHasItsOwnHandler()

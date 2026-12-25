@@ -98,7 +98,7 @@ Turn the page off with `Actions.Rounds: false`.
 
 **With SharpTimer.** Kus's surf, bhop, kz and course modes load SharpTimer, which has a `!mode` of its own for its movement modes. While it's loaded, an admin's `!mode` with one of GameModeManager's modes (like `!mode competitive`) changes the mode and never reaches SharpTimer; any other word goes to SharpTimer, and GameModeManager says nothing. The map change countdown also turns SharpTimer's HUD off (its `sharptimer_enable_*_hud` ConVars), so the two don't overlap; SharpTimer runs its config again on the next map.
 
-**With MatchZy.** Kus's competitive and practice modes load MatchZy, which has its own pauses (both teams unpause), timeouts, ready-up and warmup. While it's loaded, GameModeManager leaves ready-up and warmup to it: `!ready` and `!unready` are MatchZy's, the scheduled warmup doesn't start, the warmup timer isn't touched, and `mp_warmup_end` isn't held back. Admins' `!warmup`, `!startwarmup` and `!endwarmup` say MatchZy runs warmup in this mode and point to `!matchzy` (its Match controls start the match), and the admin panel's Warmup entry is hidden until MatchZy is unloaded. While a MatchZy match is live, the Rounds page uses MatchZy's own commands, which it takes from the server console as an admin's: **Pause match** and **Unpause match** run `css_forcepause` and `css_forceunpause`, the replay rows run `css_restore` (MatchZy then pauses the match, and `.unpause` works), and the timeout rows become one greyed-out "Timeouts with .tac" row, since MatchZy's timeouts belong to a player's team. Outside a live match (practice, or waiting for ready-up) the Rounds page works as without MatchZy.
+**With MatchZy.** Kus's competitive and practice modes load MatchZy, which has its own pauses (both teams unpause), timeouts, ready-up and warmup. While it's loaded, GameModeManager leaves ready-up and warmup to it: `!ready` and `!unready` are MatchZy's, the scheduled warmup doesn't start, the warmup timer isn't touched, and `mp_warmup_end` isn't held back. Admins' `!warmup`, `!startwarmup` and `!endwarmup` say MatchZy runs warmup in this mode and point to `!matchzy` (its Match controls start the match), and the admin panel's Warmup entry is hidden until MatchZy is unloaded. While a MatchZy match is live, the Rounds page uses MatchZy's own commands, which it takes from the server console as an admin's: **Pause match** and **Unpause match** run `css_forcepause` and `css_forceunpause`, the replay rows run `css_restore` (MatchZy then pauses the match, and `.unpause` works), and the timeout rows become one greyed-out "Timeouts with .tac" row, since MatchZy's timeouts belong to a player's team. Outside a live match (practice, or waiting for ready-up) the Rounds page works as without MatchZy. During a series (a match MatchZy loaded, best of 1 to 5), MatchZy picks the maps: `!rtv`, `!nominate` and votes on maps and modes say they aren't available, and rotation, schedules and the end-of-map vote wait until the series is over.
 
 While MatchZy is loaded, `!matchzy` opens a MatchZy page for everyone (for admins with `@css/config`, MatchZy's own flag, the admin panel's Manage game > MatchZy when `AdminPanel.CommandMenus` is "admin"; that entry comes and goes as modes load and unload MatchZy). It has three sections. **Match**, the player's own commands (greyed out in practice): Ready (ON/OFF, during ready-up), Pause or Unpause, Tech pause and Tactical timeout (once the match is live), Coach T, Coach CT and Stop coaching; ready, pauses and timeouts belong to a team, so they're greyed out for a spectator. **Practice tools**, MatchZy's practice commands for everyone (greyed out outside practice): Add bot here, Add crouched bot, Clear smokes, Break glass, Fast forward, Show and Hide spawns, Bullet impacts, No flash and Dry run (not God mode: CS2-SimpleAdmin also answers `css_god`, so it's left to SimpleAdmin's Fun Commands, or `.god` in chat); they run as the player, so a bot goes where they stand. And for admins, **Match controls**: Practice mode (or Exit practice), Start match, Restart match, End match, Skip veto (during a veto), Knife round, Play all rounds and Whitelist (ON/OFF, as MatchZy has them) and Players to ready, which work from spectator too. Left out: commands that belong on a key (rethrow, throwindex, timer, last, back), ones that need typed input (nades, spawn numbers, team names), ones GameModeManager already has as a setting or action (team collision, grenade trajectory, kicking bots), and `.map`, which would change the map without GameModeManager knowing. MatchZy's `!settings` lists its match settings in chat; GameModeManager's opens the settings menu for admins and says nothing to other players while MatchZy is loaded.
 
@@ -109,227 +109,34 @@ A setting whose files set no ConVar and load no plugin has no on/off state, so G
 <summary>How do I add game modes?</summary>
 <br>
 
-To add game modes, update the JSON key pairs in the configuration file (`csgo/addons/counterstrikesharp/configs/plugins/GameModeManager/GameModeManager.json`).
+Add each mode to `GameModes.List` in `csgo/addons/counterstrikesharp/configs/plugins/GameModeManager/GameModeManager.json`, then restart the server or run `css_plugins reload GameModeManager`. The mode's cfg has to run `css_gamemode <mode>` with the same name. The whole default list is in [Configuration](https://github.com/nickj609/GameModeManager/wiki/Configuration).
 
 ```json
-"GameModes":
 {
-  "Style": "center",
-  "Default": {
-    "Name": "Casual",
-    "Config": "casual.cfg",
-    "DefaultMap": null,
-    "MapGroups": [
-      "mg_active",
-      "mg_comp"
-    ]
-  },
-  "MapGroupFile": "gamemodes_server.txt",
-  "List": [
-    {
+  "GameModes": {
+    "Default": {
       "Name": "Casual",
       "Config": "casual.cfg",
       "DefaultMap": "de_dust2",
-      "MapGroups": [
-        "mg_active",
-        "mg_comp"
-      ]
+      "MapGroups": [ "mg_active", "mg_comp" ]
     },
-    {
-      "Name": "Deathmatch",
-      "Config": "dm.cfg",
-      "DefaultMap": "de_assembly",
-      "MapGroups": [
-        "mg_dm"
-      ]
-    },
-    {
-      "Name": "ArmsRace",
-      "Config": "ar.cfg",
-      "DefaultMap": "ar_pool_day",
-      "MapGroups": [
-        "mg_gg"
-      ]
-    },
-    {
-      "Name": "Competitive",
-      "Config": "comp.cfg",
-      "DefaultMap": "de_dust2",
-      "MapGroups": [
-        "mg_active",
-        "mg_comp"
-      ]
-    },
-    {
-      "Name": "Wingman",
-      "Config": "wingman.cfg",
-      "DefaultMap": "de_memento",
-      "MapGroups": [
-        "mg_active",
-        "mg_comp"
-      ]
-    },
-    {
-      "Name": "Practice",
-      "Config": "prac.cfg",
-      "DefaultMap": "de_dust2",
-      "MapGroups": [
-        "mg_comp"
-      ]
-    },
-    {
-      "Name": "Prefire",
-      "Config": "prefire.cfg",
-      "DefaultMap": "de_inferno",
-      "MapGroups": [
-        "mg_comp"
-      ]
-    },
-    {
-      "Name": "Retakes",
-      "Config": "retake.cfg",
-      "DefaultMap": "de_dust2",
-      "MapGroups": [
-        "mg_comp"
-      ]
-    },
-    {
-      "Name": "Executes",
-      "Config": "executes.cfg",
-      "DefaultMap": "de_mirage",
-      "MapGroups": [
-        "mg_comp"
-      ]
-    },
-    {
-      "Name": "Casual 1.6",
-      "Config": "Casual-1.6.cfg",
-      "DefaultMap": "3212419403",
-      "MapGroups": [
-        "mg_Casual-1.6"
-      ]
-    },
-    {
-      "Name": "Deathmatch Multicfg",
-      "Config": "dm-multicfg.cfg",
-      "DefaultMap": "de_mirage",
-      "MapGroups": [
-        "mg_dm"
-      ]
-    },
-    {
-      "Name": "GG",
-      "Config": "gg.cfg",
-      "DefaultMap": "ar_pool_day",
-      "MapGroups": [
-        "mg_gg"
-      ]
-    },
-    {
-      "Name": "45",
-      "Config": "45.cfg",
-      "DefaultMap": "3276886893",
-      "MapGroups": [
-        "mg_45"
-      ]
-    },
-    {
-      "Name": "Awp",
-      "Config": "awp.cfg",
-      "DefaultMap": "3142070597",
-      "MapGroups": [
-        "mg_awp"
-      ]
-    },
-    {
-      "Name": "1v1",
-      "Config": "1v1.cfg",
-      "DefaultMap": "3070253400",
-      "MapGroups": [
-        "mg_1v1"
-      ]
-    },
-    {
-      "Name": "Aim",
-      "Config": "aim.cfg",
-      "DefaultMap": "3084291314",
-      "MapGroups": [
-        "mg_aim"
-      ]
-    },
-    {
-      "Name": "Bhop",
-      "Config": "bhop.cfg",
-      "DefaultMap": "3088973190",
-      "MapGroups": [
-        "mg_bhop"
-      ]
-    },
-    {
-      "Name": "Surf",
-      "Config": "surf.cfg",
-      "DefaultMap": "3082548297",
-      "MapGroups": [
-        "mg_surf"
-      ]
-    },
-    {
-      "Name": "KreedZ",
-      "Config": "kz.cfg",
-      "DefaultMap": "3086304337",
-      "MapGroups": [
-        "mg_kz"
-      ]
-    },
-    {
-      "Name": "Hide N Seek",
-      "Config": "hns.cfg",
-      "DefaultMap": "3097563690",
-      "MapGroups": [
-        "mg_hns"
-      ]
-    },
-    {
-      "Name": "Soccer",
-      "Config": "soccer.cfg",
-      "DefaultMap": "3070198374",
-      "MapGroups": [
-        "mg_soccer"
-      ]
-    },
-    {
-      "Name": "Course",
-      "Config": "course.cfg",
-      "DefaultMap": "3070455802",
-      "MapGroups": [
-        "mg_course"
-      ]
-    },
-    {
-      "Name": "Deathrun",
-      "Config": "deathrun.cfg",
-      "DefaultMap": "3164611860",
-      "MapGroups": [
-        "mg_deathrun"
-      ]
-    },
-    {
-      "Name": "Minigames",
-      "Config": "minigames.cfg",
-      "DefaultMap": "3082120895",
-      "MapGroups": [
-        "mg_minigames"
-      ]
-    },
-    {
-      "Name": "ScoutzKnivez",
-      "Config": "scoutzknivez.cfg",
-      "DefaultMap": "3073929825",
-      "MapGroups": [
-        "mg_scoutzknivez"
-      ]
-    }
-  ]
+    "MapGroupFile": "gamemodes_server.txt",
+    "List": [
+      {
+        "Name": "Casual",
+        "Config": "casual.cfg",
+        "DefaultMap": "de_dust2",
+        "MapGroups": [ "mg_active", "mg_comp" ]
+      },
+      {
+        "Name": "Surf",
+        "Config": "surf.cfg",
+        "DefaultMap": "3082548297",
+        "MapGroups": [ "mg_surf" ],
+        "InRotation": false
+      }
+    ]
+  }
 }
 ```
 
@@ -347,7 +154,9 @@ Run `css_gmm_status` in the server console (2.1.0 and later). It shows the plugi
 <summary>Why are game mode and map rotations not working?</summary>
 <br>
 
-Check that `Rotation.Enabled` is on, because GameModeManager leaves the map alone at the end of a match when it's off. Mode rotation also needs `Rotation.ModeRotation`. Admins can check and change both on the **Rotation** page of CS2-SimpleAdmin's menu, if it's installed.
+Check that `Rotation.Enabled` is on, because GameModeManager leaves the map alone at the end of a match when it's off. Mode rotation also needs `Rotation.ModeRotation`. Admins can check and change both on the **Rotation** page of CS2-SimpleAdmin's menu, if it's installed. Rotation also waits while a MatchZy series is on.
+
+`Rotation.WhenServerEmpty` counts `CustomTimeLimit` from when the last player leaves. An empty CS2 server goes to sleep and nothing runs on it, so GameModeManager keeps it awake (`sv_hibernate_when_empty 0`) while that's on, and puts the setting back when it's off.
 
 </details>
 

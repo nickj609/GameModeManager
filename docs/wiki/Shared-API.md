@@ -248,4 +248,4 @@ public class MyPlugin : BasePlugin
 }
 ```
 
-**When GameModeManager reloads** (`css_plugins reload GameModeManager`, or a new DLL copied in), its events start again with no handlers, and the capability returns a new object. A plugin that must hear every event gets the capability again at each map start and, when it's a different object, subscribes again.
+**When GameModeManager reloads** (`css_plugins reload GameModeManager`, or a new DLL copied in), its events start again with no handlers, and the capability returns a new object (since 2.7.0; before, it went on returning the old one). While GameModeManager is unloaded it returns null. A plugin that must hear every event gets the capability again at each map start and, when it's a different object, subscribes again.

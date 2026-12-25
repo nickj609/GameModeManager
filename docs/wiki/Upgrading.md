@@ -20,12 +20,27 @@ The NuGet package [`GameModeManager.Shared`](https://www.nuget.org/packages/Game
 
 On its first start, GameModeManager adds the new settings to `GameModeManager.json` and keeps the old file as `GameModeManager.json.v<old version>.bak`. Values you set are never changed. It won't load a config older than version 12: let it write a new one, then copy your settings across.
 
+## Going back a version
+1. Stop the server and copy the older zip's `addons` and `cfg` folders to `/csgo/`.
+2. When the config version changed between the two, put `GameModeManager.json.v<old version>.bak` back as `GameModeManager.json`. An older version also reads a newer file, and leaves out the settings it doesn't know.
+3. Start the server, and run `css_gmm_status`.
+
+The web panel works with 2.4.0 and newer, so it doesn't have to go back too.
+
 A release's own notes start with what to do when it needs more than this, under **Upgrade notes**.
 
 ## Upgrade notes
 ### 2.7.0
+- **Needs CounterStrikeSharp 1.0.378 or newer.** An older one refuses to load the plugin and names the version it needs.
+- Admins and groups added from the panel with flags separated by spaces were saved as one flag that gives nothing. Add those again.
+- `Panel.Allow` is added to your config, with everything allowed as before. The config version stays 19.
+- The bundled setting cfgs for all-talk, buying, dropping knives and auto-bunnyhop changed. If you keep your own copies in `cfg/settings/`, compare them: a setting run on each round start (`exec_after_round_start`) now ends with its mode instead of carrying over.
+- A database error, a typo in `GGMCmaps.tuning.json` or a missing GG1MapChooser no longer takes other features with it, and the log says what to fix.
 - **Shared API:** read-only views of the modes, maps, map groups and settings. The writable `Modes`, `Maps`, `MapGroups` and `Settings`, and the models' setters, are `[Obsolete]`: plugins built against 2.7.0 get a warning for them, and they keep working until 3.0. See [Moving to the read-only members](Shared-API#moving-to-the-read-only-members).
 - The zip has `THIRD-PARTY-NOTICES.txt` and `LICENSE` at its root and in GameModeManager's plugin folder.
+
+### 2.5.0
+- Config version 19. New `Panel` settings for the panel's Skins and Store pages, and `DatabaseTls`.
 
 ### 2.4.0
 - The optional [web panel](https://github.com/nickj609/GameModeManager-WebPanel): new `Panel` settings (config version 18), off until you turn them on. See [Panel Settings](Configuration#panel-settings).

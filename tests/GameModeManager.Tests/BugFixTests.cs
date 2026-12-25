@@ -131,12 +131,7 @@ public class BugFixTests
     }
 
     // Define helpers
-    private static readonly JsonSerializerOptions ReadOptions = new()
-    {
-        AllowTrailingCommas = true,
-        ReadCommentHandling = JsonCommentHandling.Skip,
-        PropertyNameCaseInsensitive = true
-    };
+    private static readonly JsonSerializerOptions ReadOptions = new() { ReadCommentHandling = JsonCommentHandling.Skip };   // As CounterStrikeSharp reads a config
 
     private static string TempFolder()
     {

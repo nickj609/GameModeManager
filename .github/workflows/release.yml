@@ -14,6 +14,12 @@ on:
   # Publish again by hand, e.g. after a failed run
   workflow_dispatch:
 
+# One run at a time on main, in order: two merges close together would race for the same release and wiki push. A run that
+# may be publishing is never cancelled; a pull request's older run is.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build:
     runs-on: windows-latest
@@ -34,14 +40,17 @@ jobs:
           path: GameModeManager
           fetch-depth: 0
           fetch-tags: true
+          persist-credentials: false
 
-      # GameModeManager.csproj references MenuManagerApi from this sibling folder. Same version as the server repo.
+      # GameModeManager.csproj references MenuManagerApi from this sibling folder. Same version as the server repo. By commit,
+      # as it's built into the published zip and a tag can be moved: git rev-list -n1 <tag> in that repo gives a new one
       - name: Checkout PanoramaMenuManager
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: RRimmer/PanoramaMenuManagerCS2
-          ref: MenuManagerCS2-1.3.01
+          ref: 279d2bbfac084ed3f2b8e286932a5d9b707b1fb0 # MenuManagerCS2-1.3.01
           path: PanoramaMenuManagerCS2
+          persist-credentials: false
 
       - name: Setup .NET
         uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
@@ -78,6 +87,12 @@ jobs:
             exit 1
           }
 
+      # Here too, not only in ci.yml: publishing waits for this job, not for that workflow
+      - name: Test
+        run: |
+          dotnet test GameModeManager.sln -c Release
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
       - name: Check bundled files are the recorded ones
         run: .github/scripts/check-bundle.ps1
 
@@ -87,12 +102,27 @@ jobs:
       - name: Check menu row texts fit
         run: .github/scripts/check-menu-labels.ps1
 
+      - name: Check translations
+        run: .github/scripts/check-translations.ps1
+
+      - name: Check docs
+        run: .github/scripts/check-docs.ps1
+
+      # Stops a release on purpose, also when the file can't be read: it's the config most people upgrade with
       - name: Check Kus's config
         run: |
           $config = "$env:RUNNER_TEMP/GameModeManager.json"
-          Invoke-WebRequest -UseBasicParsing -OutFile $config -Uri "https://raw.githubusercontent.com/kus/cs2-modded-server/master/game/csgo/addons/counterstrikesharp/configs/plugins/GameModeManager/GameModeManager.json"
+          $source = "https://raw.githubusercontent.com/kus/cs2-modded-server/master/game/csgo/addons/counterstrikesharp/configs/plugins/GameModeManager/GameModeManager.json"
+          try { Invoke-WebRequest -UseBasicParsing -OutFile $config -Uri $source }
+          catch {
+            "::error::Kus's GameModeManager.json couldn't be read ($($_.Exception.Message)). It may have moved: look at $source, then run this again."
+            exit 1
+          }
           dotnet run --project tools/ConfigCheck -c Release -- $config
-          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if ($LASTEXITCODE -ne 0) {
+            "::error::This version doesn't load Kus's config, so his server would lose GameModeManager after an update. Make it load here, or fix it in kus/cs2-modded-server first."
+            exit 1
+          }
 
       - name: Write release notes
         env:
@@ -124,6 +154,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Download package
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -168,6 +200,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Setup .NET
         uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
@@ -222,12 +256,16 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Publish wiki
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           git clone --depth 1 "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.wiki.git" wiki
+          # Emptied first, so a page renamed or removed here goes from the wiki too (its history keeps it)
+          rm -f wiki/*.md
           cp docs/wiki/*.md wiki/
           cd wiki
           git add -A

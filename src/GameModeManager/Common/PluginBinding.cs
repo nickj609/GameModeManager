@@ -133,9 +133,8 @@ namespace GameModeManager.Common
                 return null;
 
             Type type = capability.GetType();
-            if (type.GetProperty("Name")?.GetValue(capability) is string name
-                && type.GetField(CssMembers.Providers.Name, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(null) is IDictionary providers)
-                return providers[name] is IList { Count: > 0 } copies ? (copies[^1] as Delegate)?.DynamicInvoke() : null;
+            if (Copies(capability, out IList? copies))
+                return copies is { Count: > 0 } ? (copies[^1] as Delegate)?.DynamicInvoke() : null;
 
             try
             {
@@ -145,6 +144,26 @@ namespace GameModeManager.Common
             {
                 return null;
             }
+        }
+
+        // Takes GameModeManager's own API out of that list, as it unloads and before it registers: other plugins ask with Get(),
+        // which would go on giving them a copy that's gone. Until the next load they get null
+        public static void Withdraw(object capability)
+        {
+            if (Copies(capability, out IList? copies))
+                copies?.Clear();
+        }
+
+        // The copies registered for a capability, null for none. False when CounterStrikeSharp's list isn't where it was
+        private static bool Copies(object capability, out IList? copies)
+        {
+            copies = null;
+            Type type = capability.GetType();
+            if (type.GetProperty("Name")?.GetValue(capability) is not string name
+                || type.GetField(CssMembers.Providers.Name, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(null) is not IDictionary providers)
+                return false;
+            copies = providers[name] as IList;
+            return true;
         }
 
         // The version a log line names: the plugin's own, else its assembly's

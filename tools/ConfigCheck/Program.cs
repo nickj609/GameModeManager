@@ -4,12 +4,8 @@ using System.Text.Json;
 using GameModeManager;
 using Microsoft.Extensions.Logging;
 
-var options = new JsonSerializerOptions
-{
-    AllowTrailingCommas = true,
-    ReadCommentHandling = JsonCommentHandling.Skip,
-    PropertyNameCaseInsensitive = true
-};
+// As CounterStrikeSharp reads it (ConfigManager): a trailing comma stops the plugin loading, and a name in the wrong case is ignored
+var options = new JsonSerializerOptions { ReadCommentHandling = JsonCommentHandling.Skip };
 
 try
 {

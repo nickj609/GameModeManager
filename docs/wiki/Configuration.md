@@ -432,7 +432,7 @@
   },
   "Panel": {
     "Enabled": false,
-    "Url": "wss://panel.example.com/agent",
+    "Url": "wss://agent.example.com/agent",
     "ServerName": "Production",
     "SecretsFile": "panel-secrets.json",
     "Console": false,
@@ -465,7 +465,7 @@ These settings control how GameModeManager works with [GG1MapChooser](https://gi
 
 | Setting             | Description                                                                                                                               |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| GeneratePools       | Writes `cfg/GGMCmaps.json`: one GG1MapChooser map pool per mode from its map groups.                                                      |
+| GeneratePools       | Writes one GG1MapChooser map pool per mode, from its map groups, to `cfg/GGMCmaps.tuning.json`, and the current mode's to `cfg/GGMCmaps.json`, which GG1MapChooser reads. Set a map's weight and player limits in `GGMCmaps.tuning.json`: they're kept when the pools are written again.                                                      |
 | TriggerSecondsBeforeEnd | Time-limited modes: starts the end-of-map vote this many seconds before the end.                                                      |
 | TriggerKillsBeforeEnd | Arms race: starts the end-of-map vote when the leader has this many kills.                                                              |
 | Rtv                 | Lets players use `!rtv` and `!nominate`. Added in 2.1.0. Off doesn't affect end-of-map votes or rotations.                               |
@@ -529,7 +529,7 @@ Messages to everyone stay in chat.
 | Enabled             | Enables `!actions` and the admin panel's Actions page. Added in config version 17.                                                      |
 | Folder              | Actions folder within `/csgo/cfg/`. Each cfg in it is an action, and each subfolder a group of them. See the FAQ, "How do I add actions?" |
 | Rounds              | Adds a Rounds page to the Actions menus: **Pause match** (one row that shows "Cancel pending pause" while CS2 waits for freeze time, and "Unpause match" once paused, however it was paused; greyed out during a timeout), **CT timeout** and **T timeout** (greyed out while a pause or timeout is running or waiting). During a live MatchZy match, pausing and going back use MatchZy's commands, and the timeouts are one greyed-out "Timeouts with .tac" row (see the FAQ), and **Replay this round**, **Replay last round** and **Go back to round** from the game's round backups (`mp_backup_round_auto 1`). Going back restores the round, both scores and every player's money, and the game pauses the match after. Added in config version 17. |
-| RoundsPermission    | The flag the Rounds page needs. Default `@css/generic`.                                                                                 |
+| RoundsPermission    | The flag the Rounds page needs. Default `@css/generic`. On the web panel, `Rounds: false` stops only replaying and going back: leave `rounds` out of `Panel.Allow` to stop pausing and timeouts there too.                                                                                 |
 
 # Command Settings
 | Setting             | Description                                                                                                                               |
@@ -546,7 +546,7 @@ Messages to everyone stay in chat.
 | Time                | Warmup length in seconds. 0 = whatever `mp_warmuptime` is.                                                                                |
 | PerMap              | Enables or disables per map warmup (i.e. map configs).                                                                                    |
 | MinPlayers          | Warmup waits for this many players on a team. Until then the game's own warmup countdown is paused (`mp_warmup_pausetimer`), and carries on once they're there. `0` = it doesn't wait. A mode or map cfg can set its own with `css_warmup_minplayers <n>`. Added in config version 17. |
-| Ready               | Ready-up: players type `!ready` (and `!unready`), the countdown stays paused, and the warmup ends once `ReadyPercent` of the players on a team are ready. A mode or map cfg can turn it on or off with `css_warmup_ready <true|false> [percent]`. Added in config version 17. |
+| Ready               | Ready-up: players type `!ready` (and `!unready`), the countdown stays paused, and the warmup ends once `ReadyPercent` of the players on a team are ready. A mode or map cfg can turn it on or off with `css_warmup_ready <true\|false> [percent]`. Added in config version 17. |
 | ReadyPercent        | Share of players who must be ready, from 1 to 100 (another value uses 100). Default 100.                                                  |
 | Default             | Default warmup mode. `"Random"` picks a different one each time a warmup starts.                                                          |
 | List                | Warmup modes with their names. Every other cfg in `cfg/warmup/` is a warmup mode too, named by its `// name: ...` header (else its file name), so a new warmup only needs its cfg. |
@@ -555,8 +555,8 @@ Messages to everyone stay in chat.
 | Setting             | Description                                                                                                                               |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | Enabled             | Enables rotations. When off, GameModeManager leaves the map alone at the end of a match.                                                  |
-| WhenServerEmpty     | Enables rotation on server empty.                                                                                                         |
-| CustomTimeLimit     | Seconds between rotations while the server is empty (WhenServerEmpty). Must be above 0: 0 or less uses 600.                               |
+| WhenServerEmpty     | Changes the map while the server is empty. Keeps an empty server awake (`sv_hibernate_when_empty 0`) while it's on.                                                                                                         |
+| CustomTimeLimit     | Seconds between rotations while the server is empty (WhenServerEmpty). Counted from when the last player leaves. Must be above 0: 0 or less uses 600.                               |
 | ModeRotation        | Enables game mode rotation. Turned off at load if ModeSchedules is on, because the schedule wins.                                         |
 | ModeInterval        | Changes game mode every x map rotations. (If ModeRotation is enabled)                                                                     |
 | ModeVote            | What happens on the map that ends with a mode change. `"random"`: no map vote, and a random mode at the end. `"vote"`: every vote on that map (end of map, `!rtv`, `!nominate`) lists only the modes in rotation, and the winner is the next mode (a random one when nobody votes). Players are told when the match starts. Added in config version 16. |
@@ -570,12 +570,11 @@ Messages to everyone stay in chat.
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | 
 | Default             | Default mode on server start (i.e. deathmatch).                                                                                           | 
 | MapGroupFile        | Map groups file name in `/csgo/`. The file must be in [VDF Format](https://developer.valvesoftware.com/wiki/VDF). GameModeManager builds its modes from it, so it doesn't load without it. | 
-| List                | The modes on your server. Each has a Name, Config, DefaultMap and MapGroups, plus the two settings below.                                 |
+| List                | The modes on your server. Each has a Name, Config, DefaultMap and MapGroups, plus the settings below.                                 |
 | InVotes             | A mode's setting. `false` keeps it out of votes, `!nominate`, `!changemode` and random picks. Admins can still choose it. Added in 2.1.0. |
 | InRotation          | A mode's setting. `false` keeps it out of mode rotation. Schedules can still use it. Added in 2.1.0.                                      |
 | MinPlayers          | A mode's setting, off by default. Player votes (`!changemode`, map votes with a mode in them) and `!nominate` only offer the mode with at least this many players (bots and spectating HLTV don't count). Player menus show it greyed out with the players it's for. `0` = no limit. Random picks (rotation, `!mode random`) prefer modes that fit, and take any mode when none does. Choosing a mode by name in admin commands and menus, and rotation's mode vote, ignore it. Added in config version 17. |
 | MaxPlayers          | A mode's setting: the same, with at most this many players. `0` = no limit. Added in config version 17. |
-| List                | A customizable list of game modes for your server with friendly names for menus.                                                          |  
 
 > [!CAUTION]
 > - All configuration files must be within `/csgo/cfg/`.
@@ -599,8 +598,8 @@ The optional [GameModeManager web panel](https://github.com/nickj609/GameModeMan
 
 | Setting             | Description                                                                                                                               |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Enabled             | Connects to the panel.                                                                                                                    |
-| Url                 | The panel's address with `/agent` at the end, like `wss://panel.example.com/agent`. `ws://` (not encrypted) only works for this computer or a private network address.                                                                          |
+| Enabled             | Connects to the panel, once the server has restarted or `css_plugins reload GameModeManager` has run: the config is read as the plugin loads, not on a map change.                                                                                                                    |
+| Url                 | The panel's address with `/agent` at the end, like `wss://panel.example.com/agent`. `ws://` (not encrypted) only works with a panel in Development mode, on this computer or a private network address: a panel you installed answers `wss://` only.                                                                          |
 | ServerName          | Shown in the panel's log. The token decides which server this is in the panel.                                                            |
 | SecretsFile         | A file next to `GameModeManager.json` with `Token` (from `gmmpanel token new <server>`), and, only if Cloudflare Access is in front of the panel's address, `AccessClientId` and `AccessClientSecret` (the Access service token). **Keep it out of git**: it's never written into this file. |
 | Console             | Lets the panel's owner send console commands. GameModeManager runs them through this server's own RCON, so their output shows in the panel. RCON is never reached from outside. Off by default: to turn it on, set this to `true`, add `-usercon` to the server's launch options and set an `rcon_password` (in `server.cfg`), then restart the server. It used to be on by default: a config that already has this setting keeps its value. |
@@ -630,4 +629,6 @@ The optional [GameModeManager web panel](https://github.com/nickj609/GameModeMan
 | store      | Players' own cs2-store credits and items (also needs `Store`)                                                    |
 
 > [!NOTE]
+> An empty CS2 server goes to sleep. The panel still shows it and its commands still run: one that changes the game wakes the server for 3 minutes. A command the game can't get to within 12 seconds isn't run at all, and the panel says so.
+>
 > Every command from the panel is logged as `[Panel] <admin> (<SteamID>): <command>`, and players see the same chat lines as when an admin uses the in-game menus. Admin and player names reach the panel and the log without control characters.

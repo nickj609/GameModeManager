@@ -41,7 +41,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: RRimmer/PanoramaMenuManagerCS2
-          ref: MenuManagerCS2-1.3.01
+          ref: 279d2bbfac084ed3f2b8e286932a5d9b707b1fb0 # MenuManagerCS2-1.3.01
           path: PanoramaMenuManagerCS2
           persist-credentials: false
 

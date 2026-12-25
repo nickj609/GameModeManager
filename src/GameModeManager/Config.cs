@@ -161,7 +161,7 @@ namespace GameModeManager
         public int Weekly { get; set; } = 500;
     }
 
-    // The optional GameModeManager web panel (a separate program; see its docs/setup.md). This server connects out to it over a
+    // The optional GameModeManager web panel (a separate program; its wiki's Installation page sets it up). This server connects out to it over a
     // WebSocket, so no port is opened here. The token and Cloudflare Access keys are in SecretsFile, never in this file.
     public class PanelSettings
     {

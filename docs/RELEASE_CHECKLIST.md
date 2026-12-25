@@ -9,8 +9,9 @@ Merging to `main` publishes a release when the version is new, so go through thi
 - [ ] The plugins that aren't bundled still have what GameModeManager uses. CI only checks the bundled ones and CounterStrikeSharp, so check CS2-SimpleAdmin, PMM_SimpleAdmin, cs2-store, VIPCore and MatchZy against the server repo's copies: `.github/scripts/check-integrations.ps1 -Server <server repo>\game\csgo\addons\counterstrikesharp` prints no problem. K4-System and WeaponPaints are read only through their databases, so test the panel's Ranks and Skins pages instead.
 - [ ] `scripts\Check-Visuals.ps1` in the server repo prints nothing. It covers the addon's build and upload, map pictures, screenshots and the README's versions.
 - [ ] If menu files changed, you've seen the uploaded addon on a PC that isn't using your local build.
-- [ ] Tested on the test server with `.\test-build.ps1`: `css_pmm_gg1`, `!game`, `!modes`, `!rtv`, `!nominate`, `!menu`, a match ending, and a workshop map change.
-- [ ] If `docs/wiki` changed, it reads correctly. It replaces the matching pages on the wiki.
+- [ ] Tested on the test server with `.\test-build.ps1`: `css_pmm_gg1`, `!game`, `!modes`, `!rtv`, `!nominate`, `!menu`, a match ending, a workshop map change, `css_plugins reload GameModeManager` followed by `!rtv`, and the panel on an empty server that has gone to sleep.
+- [ ] If `docs/wiki` changed, it reads correctly. It replaces the wiki, and a page removed there is removed from the wiki too.
+- [ ] A new PanoramaMenuManager version? Its commit is in `release.yml`, `ci.yml` and `codeql.yml` (`git rev-list -n1 <tag>` in its repository), and its tag in `CONTRIBUTING.md`.
 - [ ] The pull request description is ready, because it becomes the release notes. Anything a server owner or a plugin using the API must do beyond copying the files in goes under **Upgrade notes**, and in `docs/wiki/Upgrading.md` with a row in its panel table when the web panel uses something new.
 
 ## After merging

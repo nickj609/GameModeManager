@@ -2,7 +2,7 @@ name: Tests
 
 # Builds on Windows and Linux (most servers run Linux, and the csproj copies the release layout with cp there), runs
 # tests/GameModeManager.Tests and checks the members GameModeManager binds to in other plugins (tools/IntegrationCheck),
-# then checks the translations against English. Releases are built by release.yml.
+# then checks the translations against English, and the docs' tables and links. Releases are built by release.yml.
 
 permissions: {}
 
@@ -43,7 +43,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: RRimmer/PanoramaMenuManagerCS2
-          ref: MenuManagerCS2-1.3.01
+          ref: 279d2bbfac084ed3f2b8e286932a5d9b707b1fb0 # MenuManagerCS2-1.3.01
           path: PanoramaMenuManagerCS2
           persist-credentials: false
 
@@ -65,7 +65,7 @@ jobs:
         run: .github/scripts/check-integrations.ps1
 
   translations:
-    name: Translations
+    name: Translations and docs
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -78,3 +78,7 @@ jobs:
       - name: Check translations
         shell: pwsh
         run: .github/scripts/check-translations.ps1
+
+      - name: Check docs
+        shell: pwsh
+        run: .github/scripts/check-docs.ps1

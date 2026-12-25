@@ -14,9 +14,9 @@ The commands below can be run by the server, such as within your mode configurat
 | css_warmupmode <mode>                         | Schedules and sets the game mode to be used during the warmup period. `none` turns warmup off for this map or mode, and `random` picks a different warmup each time. Put it in a mode's or map's cfg.                                    |
 | css_warmup_minplayers <n> | For a mode's or map's cfg: warmup waits for this many players (see `Warmup.MinPlayers`). |
 | css_replace_bots | For a setting's cfg: kicks the bots and adds the same number back (`bot_kick` alone sets `bot_quota` to 0), so settings that only apply to new bots, like `bot_difficulty`, apply to all of them. |
-| css_warmup_ready <true|false> [percent] ||false> [percent]` | For a mode's or map's cfg: ready-up in warmup on or off (see `Warmup.Ready`). |
-| css_endwarmup                                 | Ends the custom warmup mode, transitioning to the scheduled or default game mode.                        |
-| css_startwarmup <mode>                        | Immediately starts a custom warmup mode with the specified mode.                                         |
+| css_warmup_ready <true\|false> [percent] | For a mode's or map's cfg: ready-up in warmup on or off (see `Warmup.Ready`). |
+| css_endwarmup                                 | Ends the custom warmup mode, transitioning to the scheduled or default game mode. From the server console, or an admin's `!endwarmup`. |
+| css_startwarmup <mode>                        | Immediately starts a custom warmup mode with the specified mode. From the server console, or an admin's `!startwarmup`. |
 | css_timelimit <true\|false> <seconds>         | Enables or disables a time limit for the map. Optionally, you can specify the time limit in seconds (above 0). Without it, the time left on `mp_timelimit` is used, so that can't be 0. |
 | css_mapvote_auto <true\|false>                | Turns the automatic end-of-map vote on or off for the current mode.                                      |
 | css_mapvote_extend <true\|false>              | Offers "extend map" in map votes or not for the current mode.                                            |
@@ -38,8 +38,9 @@ The commands below can be run by the server, such as within your mode configurat
 | !warmup                                   | Displays an admin menu to start, schedule or end warmup.                                                               |
 | !matchzy                                  | While MatchZy is loaded: Match (your ready, pause, timeouts, coach), Practice tools (in practice), and Match controls for admins with `@css/config`. |
 | !timelimit <true\|false> <seconds>        | Sets the time limit for the current map.                                                                               |
-| !setting <enable\
-| !setting set <setting name> <value> | Sets a value setting, like **!setting set "Round time" "5 minutes"**. See the FAQ, "How do I add custom settings?" ||disable> <setting name> | Enables or disables a custom game setting. For example, for **enable_movement_unlock.cfg** you would do **!setting movement_unlock**. |
+| !setting <enable\|disable> <setting name> | Turns a custom game setting on or off. For example, for **enable_movement_unlock.cfg** you would do **!setting enable movement_unlock**. |
+| !setting set <setting name> <value> | Sets a value setting, like **!setting set "Round time" "5 minutes"**. See the FAQ, "How do I add custom settings?" |
+| !vote "<question>" [answers] | With CS2-SimpleAdmin: asks everyone a question. With two or more answers they pick one, like **!vote "Best map?" Mirage Inferno**, and without it's yes or no. Needs `@css/generic` and `Votes.Enabled`. |
 
 To change to any map by name, use an admin plugin like [CS2-SimpleAdmin](https://github.com/daffyyyy/CS2-SimpleAdmin)'s `!map`, or GG1MapChooser's `ggmap`.
 
@@ -68,3 +69,5 @@ These come from [GG1MapChooser](https://github.com/ssypchenko/GG1MapChooser), wh
 | !nominate      | Nominates a map or game mode for the next vote.                                              |
 | !nextmap       | Displays the next map.                                                                       |
 | !timeleft      | Displays the time left in the current map.                                                   |
+
+During a MatchZy series, `!rtv`, `!nominate` and votes on maps and modes say they aren't available, because MatchZy picks the series' maps.

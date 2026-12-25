@@ -92,6 +92,7 @@ namespace GameModeManager
                 ReloadState.Delete(StateFile);
 
             // Load services
+            PluginBinding.Withdraw(_gameCapability);
             Capabilities.RegisterPluginCapability(_gameCapability, () => _gameModeApi);
         }
 
@@ -223,6 +224,8 @@ namespace GameModeManager
 
         public override void Unload(bool hotReload)
         {
+            // Other plugins find no API until the next load, instead of this copy for good
+            PluginBinding.Withdraw(_gameCapability);
             // Close a running vote (its panel / menus) before the plugin goes away
             _voteService.Cancel();
             // A running warmup's settings go back, the mode's plugins with them, and the game's warmup ends: the next load knows
