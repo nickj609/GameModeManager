@@ -60,7 +60,7 @@ namespace GameModeManager.Rotation
         {
             _plugin = plugin;
             foreach (string command in new[] { "map", "changelevel", "host_workshop_map", "ds_workshop_changelevel" })
-                plugin.AddCommandListener(command, OnMapChangeCommand, HookMode.Pre);
+                plugin.Listen(command, OnMapChangeCommand);
         }
 
         // Define on map start behavior

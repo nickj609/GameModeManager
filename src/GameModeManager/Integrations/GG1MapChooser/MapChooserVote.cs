@@ -60,7 +60,7 @@ namespace GameModeManager.Integrations.GG1MapChooser
             plugin.AddCommand("css_rtv_extend", "Same as css_mapvote_extend.", OnExtendCommand);
             plugin.AddCommand("css_rtv_start_vote", "Starts the end-of-map vote.", OnStartVoteCommand);
 
-            plugin.AddCommandListener("host_workshop_map", OnWorkshopMapCommand, HookMode.Pre);
+            plugin.Listen("host_workshop_map", OnWorkshopMapCommand);
             plugin.RegisterEventHandler<EventRoundStart>(OnRoundStart);
             plugin.RegisterEventHandler<EventPlayerConnectFull>(OnPlayerConnectFull);
             plugin.RegisterEventHandler<EventPlayerDeath>(OnPlayerDeath);

@@ -55,9 +55,9 @@ namespace GameModeManager.Modes
             {
                 plugin.AddCommand("css_mode", "Changes the game mode.", OnModeCommand);
                 // Before SharpTimer's !mode, while it's loaded
-                plugin.AddCommandListener("say", OnChatBeforeOthers, HookMode.Pre);
-                plugin.AddCommandListener("say_team", OnChatBeforeOthers, HookMode.Pre);
-                plugin.AddCommandListener("css_mode", OnModeBeforeOthers, HookMode.Pre);
+                plugin.Listen("say", OnChatBeforeOthers);
+                plugin.Listen("say_team", OnChatBeforeOthers);
+                plugin.Listen("css_mode", OnModeBeforeOthers);
             }
 
             if (_config.Commands.Modes)

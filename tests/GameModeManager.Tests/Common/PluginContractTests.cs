@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.RegularExpressions;
 using System.Runtime.InteropServices;
 using CounterStrikeSharp.API.Core;
 using GameModeManager.Common;
@@ -42,9 +43,10 @@ public class PluginContractTests
             });
             Assert.Equal(contract.Features.Count, contract.Features.Select(feature => feature.Name).Distinct().Count());
 
-            // The same member twice would be checked, and logged, twice. Types are written as C# shows them, not `1 or Int32.
+            // The same member twice would be checked, and logged, twice. Types are written as C# shows them, not `1 or Int32,
+            // except the type a member is declared in: a generic one is found by its name with `1.
             Assert.Equal(contract.Members.Count, contract.Members.Select(member => $"{member.Kind} {member.Type}.{member.Name}({string.Join(",", member.Parameters)})").Distinct().Count());
-            Assert.All(contract.Members, member => Assert.DoesNotMatch(@"`|\bSystem\.(String|Int32|Boolean|Object)\b", member.Type + " " + member.ValueType + " " + string.Join(" ", member.Parameters)));
+            Assert.All(contract.Members, member => Assert.DoesNotMatch(@"`|\bSystem\.(String|Int32|Boolean|Object)\b", Regex.Replace(member.Type, @"`\d$", "") + " " + member.ValueType + " " + string.Join(" ", member.Parameters)));
         });
     }
 

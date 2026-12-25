@@ -13,9 +13,9 @@ namespace GameModeManager.Integrations.GG1MapChooser
     internal static class GG1Api
     {
         // Define class methods
-        // GG1's API object, or null when GG1MapChooser isn't loaded
+        // GG1's API object (the newest copy's, after a reload), or null when GG1MapChooser isn't loaded
         [MethodImpl(MethodImplOptions.NoInlining)]
-        public static object? Find() => new PluginCapability<MCIAPI>("ggmc:api").Get();
+        public static object? Find() => PluginBinding.Capability(new PluginCapability<MCIAPI>("ggmc:api"));
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static bool VoteInProgress(object api) => ((MCIAPI)api).GGMC_IsVoteInProgress();

@@ -91,7 +91,8 @@ namespace GameModeManager.Warmup
             _unknown = false;
         }
 
-        private static string? ReadCfg(string relative)
+        // A cfg from the server's cfg folder, or null
+        internal static string? ReadCfg(string relative)
         {
             try
             {
@@ -166,8 +167,9 @@ namespace GameModeManager.Warmup
 
         // The names a cfg sets, and those of the cfgs it execs, in the order they run (each once). Commands are among them
         // (css_plugins, bot_kick): only ConVars are kept, when the snapshot is taken. Missing: the cfgs that couldn't be read;
-        // a gamemode cfg among them still has its names, from StockGameModeConVars.
-        public sealed record CfgNames(List<string> Names, List<string> Missing);
+        // a gamemode cfg among them still has its names, from StockGameModeConVars. RoundStart: the last command they give
+        // exec_after_round_start (RoundStartHook), or null.
+        public sealed record CfgNames(List<string> Names, List<string> Missing, string? RoundStart = null);
 
         public static CfgNames Read(string cfg, Func<string, string?> readFile)
         {
@@ -175,11 +177,12 @@ namespace GameModeManager.Warmup
             var missing = new List<string>();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            ReadInto(Normalize(cfg), readFile, names, seen, missing, visited, 0);
-            return new CfgNames(names, missing);
+            string? roundStart = null;
+            ReadInto(Normalize(cfg), readFile, names, seen, missing, visited, ref roundStart, 0);
+            return new CfgNames(names, missing, roundStart);
         }
 
-        private static void ReadInto(string cfg, Func<string, string?> readFile, List<string> names, HashSet<string> seen, List<string> missing, HashSet<string> visited, int depth)
+        private static void ReadInto(string cfg, Func<string, string?> readFile, List<string> names, HashSet<string> seen, List<string> missing, HashSet<string> visited, ref string? roundStart, int depth)
         {
             if (depth > MaxDepth || !visited.Add(cfg))
                 return;
@@ -202,9 +205,12 @@ namespace GameModeManager.Warmup
                     if (name.Equals("exec", StringComparison.OrdinalIgnoreCase))
                     {
                         if (command.Count > 1)
-                            ReadInto(Normalize(command[1]), readFile, names, seen, missing, visited, depth + 1);
+                            ReadInto(Normalize(command[1]), readFile, names, seen, missing, visited, ref roundStart, depth + 1);
                         continue;
                     }
+
+                    if (name.Equals(RoundStartHook.Command, StringComparison.OrdinalIgnoreCase) && command.Count > 1)
+                        roundStart = string.Join(' ', command.Skip(1));
 
                     if (IsName(name) && seen.Add(name))
                         names.Add(name);

@@ -421,6 +421,16 @@ namespace GameModeManager
                 Logger.LogError("Can't find the map group file {File}. GameModeManager can't load without it: it builds its modes from that file's map groups. Add the file there, or set GameModes.MapGroupFile in GameModeManager.json to your map group file (a path in the csgo folder).", mapGroupFile);
                 throw new Exception($"Can't find the map group file {mapGroupFile}");
             }
+            // The same for a file with a typo in it: going on would leave a server with no modes
+            try
+            {
+                MapGroupFile.Parse(File.ReadAllText(mapGroupFile));
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError("Can't read the map group file {File}: {Message} Look for a missing quote or brace near your last change. GameModeManager can't load without its map groups.", mapGroupFile, ex.Message);
+                throw new Exception($"Can't read the map group file {mapGroupFile}: {ex.Message}");
+            }
             _config.GameModes.MapGroupFile = mapGroupFile;
 
             // Set config

@@ -173,21 +173,28 @@ namespace GameModeManager.Integrations.SimpleAdmin
         private static CCSPlayerController? Online(string steamId) =>
             ulong.TryParse(steamId, out ulong id) ? Utilities.GetPlayers().FirstOrDefault(p => p.IsValid && !p.IsBot && p.SteamID == id) : null;
 
+        // css_warn takes the time before the reason (0: it never runs out): without one, the reason would be read as the time
+        public static string WarnLine(int userId, string reason) => $"css_warn #{userId} 0{(reason.Length > 0 ? $" \"{reason}\"" : "")}";
+
+        // SimpleAdmin splits flags on commas only: "@css/ban @css/kick" would be saved as one flag that gives nothing
+        public static string FlagList(string flags) =>
+            string.Join(",", flags.Split(new[] { ' ', ',' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.Ordinal));
+
         public override string? Command(string list, string action, PanelCommand command)
         {
             if (list == "warns" && action == "warn")
             {
                 string why = command.Arg("reason").Trim();
-                return Online(command.Arg("steamid")) is { } player ? $"css_warn #{player.UserId}{(why.Length > 0 ? $" \"{why}\"" : "")}" : null;
+                return Online(command.Arg("steamid")) is { UserId: int userId } ? WarnLine(userId, why) : null;
             }
             if (list == "admins" && action == "addadmin")
-                return $"css_addadmin {command.Arg("steamid")} \"{command.Arg("name").Trim()}\" \"{command.Arg("flags").Trim()}\" {command.Arg("immunity")} {command.Arg("minutes")}";
+                return $"css_addadmin {command.Arg("steamid")} \"{command.Arg("name").Trim()}\" \"{FlagList(command.Arg("flags"))}\" {command.Arg("immunity")} {command.Arg("minutes")}";
             if (list == "admins" && action == "removeadmin")
                 return $"css_deladmin {command.Arg("steamid")}";
             if (list == "groups" && action == "addgroup")
             {
                 string group = command.Arg("group").Trim();
-                return $"css_addgroup \"{(group.StartsWith('#') ? group : "#" + group)}\" \"{command.Arg("flags").Trim()}\" {command.Arg("immunity")}";
+                return $"css_addgroup \"{(group.StartsWith('#') ? group : "#" + group)}\" \"{FlagList(command.Arg("flags"))}\" {command.Arg("immunity")}";
             }
             if (list == "groups" && action == "removegroup")
             {

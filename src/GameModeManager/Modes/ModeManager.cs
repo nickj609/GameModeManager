@@ -2,6 +2,7 @@
 using CounterStrikeSharp.API;
 using Microsoft.Extensions.Logging;
 using GameModeManager.Shared.Models;
+using CounterStrikeSharp.API.Modules.Timers;
 
 // Declare namespace
 namespace GameModeManager.Modes
@@ -36,14 +37,13 @@ namespace GameModeManager.Modes
             if (_pluginState.ResumingMap)
                 return;
 
-            string _modeConfig = PluginExtensions.RemoveCfgExtension(_pluginState.Game.CurrentMode.Config);
-            string _settingsConfig = $"{_modeConfig}_settings.cfg";
-
+            IMode _mode = _pluginState.Game.CurrentMode;
             _plugin?.AddTimer(.5f, () =>
             {
-                Server.ExecuteCommand($"exec {_settingsConfig}");
+                Server.ExecuteCommand($"exec {RoundStartHook.SettingsConfig(_mode)}");
+                RoundStartHook.Reset(_mode);
                 Server.ExecuteCommand("mp_restartgame 1");
-            });
+            }, TimerFlags.STOP_ON_MAPCHANGE);
         }
 
         public void OnLoad(Plugin plugin)

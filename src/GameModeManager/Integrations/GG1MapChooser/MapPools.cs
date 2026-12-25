@@ -17,17 +17,23 @@ namespace GameModeManager.Integrations.GG1MapChooser
         public static string PoolsFile => Path.Join(Server.GameDirectory, "csgo", "cfg", "GGMCmaps.tuning.json");
 
         // Define class methods
-        public static JsonObject? ReadJson(string file, ILogger logger)
+        // Null when it isn't there, or can't be read: broken is true then, and the file must not be written over
+        public static JsonObject? ReadJson(string file, ILogger logger, out bool broken)
         {
+            broken = false;
             try
             {
-                if (File.Exists(file))
-                    return JsonNode.Parse(File.ReadAllText(file), documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }) as JsonObject;
+                if (!File.Exists(file))
+                    return null;
+                if (JsonNode.Parse(File.ReadAllText(file), documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }) is JsonObject content)
+                    return content;
+                logger.LogError("Can't read {File}: it isn't a list of map pools ({{ ... }})", file);
             }
             catch (Exception ex)
             {
-                logger.LogWarning("Could not read {File} ({Message})", file, ex.Message);
+                logger.LogError("Can't read {File}: {Message}", file, ex.Message);
             }
+            broken = true;
             return null;
         }
 
@@ -40,7 +46,10 @@ namespace GameModeManager.Integrations.GG1MapChooser
                 // Line endings differ between a Windows checkout and this writer: not a change
                 if (File.Exists(file) && File.ReadAllText(file).Replace("\r\n", "\n").Trim() == json.Replace("\r\n", "\n").Trim())
                     return false;
-                File.WriteAllText(file, json);
+                // Whole or not at all: a crash or a full disk part-way would leave a file that can't be read
+                string temporary = file + ".tmp";
+                File.WriteAllText(temporary, json);
+                File.Move(temporary, file, overwrite: true);
                 return true;
             }
             catch (Exception ex)

@@ -38,6 +38,7 @@ namespace GameModeManager.Integrations.GG1MapChooser
         private JsonObject? _activePool;
         private List<string>? _watchedNominations;
         private bool _watchFound;
+        private bool _mapFileMissing;
         private string _activeMode = "";
         private readonly Dictionary<string, IMode> _modeEntries = new();
         private readonly HashSet<string> _modeNames = new();
@@ -63,18 +64,41 @@ namespace GameModeManager.Integrations.GG1MapChooser
         public void Initialize()
         {
             if (!_gg1.Available)
-                _logger.LogError("GG1MapChooser (ggmc:api) not found: no map votes, RTV, nominate or map changes at match end. Install GG1MapChooser and shared/ggmcAPI.");
-            else if (_config.Commands.Maps)
-                _gg1.ReleaseMapsCommand();
+                _logger.LogError("GG1MapChooser (ggmc:api) not found: no map votes, RTV, nominate or map changes at match end. Install GG1MapChooser and shared/ggmcAPI, and check the log for why it didn't load.");
+            SetUpMapChooser();
+            _gg1.Found += OnMapChooserFound;
 
-            if (_extendInVote is bool extend)
-                SetExtendInVote(extend);
-            if (_roundVote is bool roundVote)
-                SetRoundVote(roundVote);
+            // A first install: GG1 stops loading half-way without its map file, and SetPool is about to write the first one
+            _mapFileMissing = _gg1.Available && !File.Exists(MapPools.MapsFile);
 
             LoadPools();
             _votePanels.AddModeBadges(_modeEntries.Values);
             Server.NextFrame(() => SetPool(_pluginState.Game.CurrentMode));
+        }
+
+        // GG1 reloaded, or loaded after GameModeManager. The next frame: it may still be loading.
+        private void OnMapChooserFound()
+        {
+            Server.NextFrame(() =>
+            {
+                _logger.LogInformation("GG1MapChooser was loaded again: setting it up");
+                _watchedNominations = null;
+                _watchFound = false;
+                _roundVoteConfigured = null;
+                SetUpMapChooser();
+            });
+        }
+
+        // What GameModeManager sets inside GG1 itself: a new copy of GG1 starts without it
+        private void SetUpMapChooser()
+        {
+            if (!_gg1.Available)
+                return;
+            if (_config.Commands.Maps)
+                _gg1.ReleaseMapsCommand();
+            if (_extendInVote is bool extend)
+                SetExtendInVote(extend);
+            ApplyRoundVote();
         }
 
         // GGMCmaps.tuning.json has every mode's pool (pool name = mode name, maps = the mode's map groups). Weight and
@@ -89,7 +113,7 @@ namespace GameModeManager.Integrations.GG1MapChooser
                 _modeNames.Add(mode.Name);
             }
 
-            JsonObject? existing = MapPools.ReadJson(MapPools.PoolsFile, _logger) ?? MapPools.ReadJson(MapPools.MapsFile, _logger);
+            JsonObject? existing = MapPools.ReadJson(MapPools.PoolsFile, _logger, out bool broken) ?? MapPools.ReadJson(MapPools.MapsFile, _logger, out _);
             if (!_config.MapChooser.GeneratePools && existing != null)
             {
                 _pools = existing;
@@ -97,7 +121,11 @@ namespace GameModeManager.Integrations.GG1MapChooser
             }
 
             _pools = MapPools.Build(_pluginState.Game.Modes.Values, existing);
-            MapPools.WriteIfChanged(MapPools.PoolsFile, _pools, _logger);
+            // The tuning in it is kept for its owner to mend, and pools without a mode are no reason to empty it
+            if (broken)
+                _logger.LogError("{File} is left as it is. Until it's fixed, every map has the default weight and no player limits.", MapPools.PoolsFile);
+            else if (_pools.Count > 0)
+                MapPools.WriteIfChanged(MapPools.PoolsFile, _pools, _logger);
         }
 
         // Makes GG1 vote / RTV / nominate from this mode's maps: its map file gets only this pool, then it reloads
@@ -125,7 +153,14 @@ namespace GameModeManager.Integrations.GG1MapChooser
 
             if (MapPools.WriteIfChanged(MapPools.MapsFile, new JsonObject { [mode.Name] = active.DeepClone() }, _logger))
             {
-                Server.ExecuteCommand("reloadmaps");
+                if (_mapFileMissing)
+                {
+                    _mapFileMissing = false;
+                    _logger.LogInformation("First start: GG1MapChooser loaded before it had a map file, so it's loaded again");
+                    Server.ExecuteCommand("css_plugins reload GG1_MapChooser");
+                }
+                else
+                    Server.ExecuteCommand("reloadmaps");
                 _logger.LogInformation("GG1MapChooser pool set to {Mode}", mode.Name);
             }
         }

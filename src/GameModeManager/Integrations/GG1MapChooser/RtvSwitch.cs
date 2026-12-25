@@ -36,13 +36,13 @@ namespace GameModeManager.Integrations.GG1MapChooser
         public void OnLoad(Plugin plugin)
         {
             plugin.AddCommand("css_mapvote_rtv", "RTV for this mode. Usage: css_mapvote_rtv <true|false>", OnModeRtvCommand);
-            plugin.AddCommandListener("say", OnChat, HookMode.Pre);
-            plugin.AddCommandListener("say_team", OnChat, HookMode.Pre);
-            plugin.AddCommandListener("rtv", OnCommand, HookMode.Pre);
-            plugin.AddCommandListener("css_rtv", OnCommand, HookMode.Pre);
-            plugin.AddCommandListener("nominate", OnNominate, HookMode.Pre);
-            plugin.AddCommandListener("css_nominate", OnNominate, HookMode.Pre);
-            plugin.AddCommandListener("yd", OnNominate, HookMode.Pre);
+            plugin.Listen("say", OnChat);
+            plugin.Listen("say_team", OnChat);
+            plugin.Listen("rtv", OnCommand);
+            plugin.Listen("css_rtv", OnCommand);
+            plugin.Listen("nominate", OnNominate);
+            plugin.Listen("css_nominate", OnNominate);
+            plugin.Listen("yd", OnNominate);
         }
 
         // Define class methods

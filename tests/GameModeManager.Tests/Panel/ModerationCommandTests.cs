@@ -113,11 +113,31 @@ public class ModerationCommandTests
         Assert.Equal("css_addadmin 76561198000000000 \"Server owner\" \"@css/root\" 100 0",
             Line("admins", "addadmin", new() { ["steamid"] = SteamId, ["name"] = " Server owner ", ["flags"] = "@css/root", ["immunity"] = "100", ["minutes"] = "0" }));
         // SimpleAdmin's groups start with #, whether or not it was typed
-        Assert.Equal("css_addgroup \"#mods\" \"@css/kick @css/ban\" 50",
+        Assert.Equal("css_addgroup \"#mods\" \"@css/kick,@css/ban\" 50",
             Line("groups", "addgroup", new() { ["group"] = "mods", ["flags"] = "@css/kick @css/ban", ["immunity"] = "50" }));
         Assert.Equal("css_addgroup \"#mods\" \"@css/kick\" 50",
             Line("groups", "addgroup", new() { ["group"] = "#mods", ["flags"] = "@css/kick", ["immunity"] = "50" }));
         Assert.Equal("css_delgroup \"#mods\"", Line("groups", "removegroup", new() { ["group"] = "mods" }));
+    }
+
+    // SimpleAdmin splits flags on commas only: with spaces, all of them were saved as one flag that gives nothing
+    [Theory]
+    [InlineData("@css/ban @css/kick", "@css/ban,@css/kick")]
+    [InlineData(" @css/ban,@css/kick, @css/ban ", "@css/ban,@css/kick")]
+    [InlineData("#mod", "#mod")]
+    public void FlagsAreSentAsSimpleAdminReadsThem(string typed, string sent)
+    {
+        Assert.Equal(sent, SimpleAdminData.FlagList(typed));
+        Assert.Equal($"css_addadmin {SteamId} \"Mod\" \"{sent}\" 50 0",
+            Line("admins", "addadmin", new() { ["steamid"] = SteamId, ["name"] = "Mod", ["flags"] = typed, ["immunity"] = "50", ["minutes"] = "0" }));
+    }
+
+    // css_warn <#userid> [minutes] [reason]: without the time, the reason was read as the time and saved as "Unknown"
+    [Fact]
+    public void AWarningSendsItsTimeBeforeTheReason()
+    {
+        Assert.Equal("css_warn #5 0 \"1d ban evasion\"", SimpleAdminData.WarnLine(5, "1d ban evasion"));
+        Assert.Equal("css_warn #5 0", SimpleAdminData.WarnLine(5, ""));
     }
 
     [Theory]

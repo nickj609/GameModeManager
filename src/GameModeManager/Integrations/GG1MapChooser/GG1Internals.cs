@@ -26,15 +26,17 @@ namespace GameModeManager.Integrations.GG1MapChooser
         }
 
         // Define class properties
-        // GG1's API object and plugin, found once and kept until the next map. Not kept while GG1 isn't loaded, so a GG1 that
-        // loads after GameModeManager is still picked up; finding its API is a cheap lookup. A GG1 reloaded mid-map is found
-        // at the next map.
+        // GG1's API object and plugin as last found. The lookup is cheap and made on each use, so a GG1 that loads after
+        // GameModeManager, or is reloaded, is picked up straight away.
         private object? _api;
         private BasePlugin? _mapChooser;
         private bool _apiMissing;           // ggmcAPI.dll can't be loaded: not tried again until the next map
         private bool _apiMissingLogged;
         private bool _voteGuardBroken;      // This ggmcAPI has no GGMC_IsVoteInProgress
         private PluginBinding? _binding;    // GG1's members in its loaded code, kept until a reload brings new code
+
+        // GG1 was found, or its new copy after a reload: what GameModeManager set in it is set again
+        public event Action? Found;
 
         public bool Available => FindApi() != null;
 
@@ -48,8 +50,6 @@ namespace GameModeManager.Integrations.GG1MapChooser
         // Define on map start behavior
         public void OnMapStart(string mapName)
         {
-            _api = null;
-            _mapChooser = null;
             _apiMissing = false;
         }
 
@@ -57,12 +57,13 @@ namespace GameModeManager.Integrations.GG1MapChooser
         // GG1's public API object (capability ggmc:api). Its members are checked the first time each copy of GG1 is found.
         private object? FindApi()
         {
-            if (_api != null || _apiMissing)
-                return _api;
+            if (_apiMissing)
+                return null;
 
+            object? api = null;
             try
             {
-                _api = GG1Api.Find();
+                api = GG1Api.Find();
             }
             catch (Exception ex) when (GG1Api.MissingApi(ex))
             {
@@ -72,11 +73,18 @@ namespace GameModeManager.Integrations.GG1MapChooser
                 _apiMissingLogged = true;
             }
 
+            if (ReferenceEquals(api, _api))
+                return _api;
+
+            _api = api;
+            _mapChooser = null;
             if (_api != null && _binding?.Assembly != _api.GetType().Assembly)
             {
                 _binding = PluginBinding.For(GG1Members.Contract, _api.GetType().Assembly);
                 _binding.Log(_logger);
             }
+            if (_api != null)
+                Found?.Invoke();
             return _api;
         }
 

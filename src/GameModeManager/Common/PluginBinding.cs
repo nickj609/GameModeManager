@@ -1,4 +1,5 @@
 // Included libraries
+using System.Collections;
 using System.Reflection;
 using CounterStrikeSharp.API.Core;
 using Microsoft.Extensions.Logging;
@@ -123,8 +124,28 @@ namespace GameModeManager.Common
         public static PluginBinding For(PluginContract contract, Assembly assembly) =>
             new(contract, assembly, VersionOf(LoadedPlugins.Find(contract.Plugin), assembly));
 
-        // What a PluginCapability<T> holds (its public Get()), for a capability whose type GameModeManager doesn't compile against
-        public static object? Capability(object? capability) => capability?.GetType().GetMethod("Get", Type.EmptyTypes)?.Invoke(capability, null);
+        // What a PluginCapability<T> holds, whatever its T: null when no plugin registered it, where CounterStrikeSharp's own
+        // Get() throws. A reloaded plugin registers again beside its dead copy, and Get() answers with the first: the newest is
+        // asked here. Get() is the way back should an update hide that list (CssMembers.Capabilities).
+        public static object? Capability(object? capability)
+        {
+            if (capability == null)
+                return null;
+
+            Type type = capability.GetType();
+            if (type.GetProperty("Name")?.GetValue(capability) is string name
+                && type.GetField(CssMembers.Providers.Name, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(null) is IDictionary providers)
+                return providers[name] is IList { Count: > 0 } copies ? (copies[^1] as Delegate)?.DynamicInvoke() : null;
+
+            try
+            {
+                return type.GetMethod("Get", Type.EmptyTypes)?.Invoke(capability, null);
+            }
+            catch (TargetInvocationException ex) when (ex.InnerException is KeyNotFoundException)
+            {
+                return null;
+            }
+        }
 
         // The version a log line names: the plugin's own, else its assembly's
         public static string VersionOf(IPlugin? plugin, Assembly assembly)

@@ -37,11 +37,11 @@ namespace GameModeManager.Integrations.GG1MapChooser
         // Define on load behavior
         public void OnLoad(Plugin plugin)
         {
-            plugin.AddCommandListener("say", OnChat, HookMode.Pre);
-            plugin.AddCommandListener("say_team", OnChat, HookMode.Pre);
-            plugin.AddCommandListener("nominate", OnCommand, HookMode.Pre);
-            plugin.AddCommandListener("css_nominate", OnCommand, HookMode.Pre);
-            plugin.AddCommandListener("yd", OnCommand, HookMode.Pre); // GG1's other name for nominate
+            plugin.Listen("say", OnChat);
+            plugin.Listen("say_team", OnChat);
+            plugin.Listen("nominate", OnCommand);
+            plugin.Listen("css_nominate", OnCommand);
+            plugin.Listen("yd", OnCommand); // GG1's other name for nominate
             plugin.RegisterListener<Listeners.OnTick>(RemoveExtraModes);
         }
 

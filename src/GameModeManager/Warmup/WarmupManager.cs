@@ -73,8 +73,8 @@ namespace GameModeManager.Warmup
                 plugin.RegisterEventHandler<EventWarmupEnd>(EventWarmupEndHandler, HookMode.Pre);
                 plugin.RegisterEventHandler<EventPlayerDisconnect>(EventPlayerDisconnectHandler, HookMode.Post);
                 plugin.RegisterEventHandler<EventPlayerConnectFull>(EventPlayerConnectFullHandler, HookMode.Post);
-                plugin.AddCommandListener("mp_warmup_end", OnWarmupEndCommand, HookMode.Pre);
-                plugin.AddCommandListener("css_gamemode", OnGameModeCommand, HookMode.Pre);
+                plugin.Listen("mp_warmup_end", OnWarmupEndCommand);
+                plugin.Listen("css_gamemode", OnGameModeCommand);
 
                 foreach(WarmupModeEntry _mode in _config.Warmup.List)
                 {
@@ -202,6 +202,7 @@ namespace GameModeManager.Warmup
 
                 // What the cfg is about to change, for its end
                 _snapshot.Take(warmupMode.Config);
+                RoundStartHook.Ran(warmupMode.Config);
                 Server.ExecuteCommand($"exec {warmupMode.Config}");
                 _plugin?.AddTimer(0.25f, RespawnPlayers, TimerFlags.STOP_ON_MAPCHANGE); // The cfg runs from the command queue first
             }, TimerFlags.STOP_ON_MAPCHANGE);
@@ -245,7 +246,10 @@ namespace GameModeManager.Warmup
 
             _snapshot.Restore();
             if (how != WarmupEnd.ModeChange)
+            {
                 Server.ExecuteCommand($"exec {_pluginState.Game.CurrentMode.Config}");
+                RoundStartHook.Reset(_pluginState.Game.CurrentMode);
+            }
 
             Ended?.Invoke();
             _events.RaiseWarmupEnded();
