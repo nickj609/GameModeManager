@@ -148,6 +148,20 @@ namespace GameModeManager.Integrations.GG1MapChooser
             return gg1.Members.Read(GG1Members.MapIsChanging, gg1.Plugin) as bool?;
         }
 
+        // GG1 takes its flag back only at the next map start. After a change that failed (a workshop map that's gone) it would
+        // refuse every other change, next map and vote until then.
+        public void EndMapChange()
+        {
+            if (Use(GG1Members.MapChange) is { } gg1)
+                gg1.Members.Write(GG1Members.MapIsChanging, gg1.Plugin, false);
+        }
+
+        public void ForgetNextMap()
+        {
+            if (Use(GG1Members.NextMap) is { } gg1)
+                gg1.Members.Write(GG1Members.RoundEndMap, gg1.Plugin, null);
+        }
+
         // Makes GG1 read its map file in the same frame, so a new entry can be used straight away. Else its reloadmaps command.
         public void ReloadNow()
         {

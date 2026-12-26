@@ -22,19 +22,40 @@ namespace GameModeManager.Integrations.GG1MapChooser
             _gg1.SetExtendInVote(enabled);
         }
 
-        public void SetRoundVote(bool enabled)
+        public void SetAutoVote(bool enabled)
         {
-            _roundVote = enabled;
+            _autoVote = enabled;
             ApplyRoundVote();
+        }
+
+        // The automatic end-of-map vote: on unless this mode's cfg turned it off. GG1's own vote after enough round wins, and
+        // MapChooserVote's on time or kills.
+        public bool AutoVote => _autoVote != false;
+
+        // What this mode's cfg set, for the next load on this map (ReloadState): the cfg doesn't run again. Null: nothing.
+        public bool? AutoVoteSet => _autoVote;
+        public bool? ExtendSet => _extendInVote;
+
+        // Called from Plugin.Unload: GG1 runs on, and the next load reads what it finds there as GG1MapChooser.json's own
+        public void Unload()
+        {
+            RestoreExtend();
+            if (_roundVoteConfigured is bool configured)
+                _gg1.SetRoundWinVote(configured);
+        }
+
+        private void RestoreExtend()
+        {
+            if (_extendInVote != null && _extendConfigured is bool configured)
+                _gg1.SetExtendInVote(configured);
         }
 
         // A mode change: what the last mode's cfg set doesn't carry over. The new mode's cfg sets its own after css_gamemode.
         public void ResetVoteOptions()
         {
-            if (_extendInVote != null && _extendConfigured is bool configured)
-                _gg1.SetExtendInVote(configured);
+            RestoreExtend();
             _extendInVote = null;
-            _roundVote = null;
+            _autoVote = null;
             ApplyRoundVote();
         }
 
@@ -42,11 +63,11 @@ namespace GameModeManager.Integrations.GG1MapChooser
         // a random mode, which has no map vote.
         private void ApplyRoundVote()
         {
-            if (_roundVote == null && !RandomModeDue() && _roundVoteConfigured == null)
+            if (_autoVote == null && !RandomModeDue() && _roundVoteConfigured == null)
                 return;
 
             _roundVoteConfigured ??= _gg1.RoundWinVote();
-            _gg1.SetRoundWinVote(_roundVote != false && _roundVoteConfigured != false && !RandomModeDue());
+            _gg1.SetRoundWinVote(AutoVote && _roundVoteConfigured != false && !RandomModeDue());
         }
 
         // Changes to a map of the active pool
@@ -55,9 +76,11 @@ namespace GameModeManager.Integrations.GG1MapChooser
             Server.ExecuteCommand($"ggmap {map.Name}");
         }
 
+        // GG1 answers nothing, so what it would refuse is refused here: a vote running, or a map its list doesn't have (another
+        // mode's, or any map while the pool is only modes). Without a pool of GameModeManager's, what GG1 has isn't known.
         public bool SetNextMap(IMap map)
         {
-            if (VoteInProgress())
+            if (!Available || VoteInProgress() || _activePool?.ContainsKey(map.Name) == false)
                 return false;
 
             Server.ExecuteCommand($"setnextmap {map.Name}");
@@ -65,10 +88,16 @@ namespace GameModeManager.Integrations.GG1MapChooser
             return true;
         }
 
+        // Why SetNextMap or SetNextMode said no: the text for the admin, with the map or mode as {0}
+        public string WhyNotNext => !Available ? "admin.no-map-chooser" : VoteInProgress() ? "admin.vote-unavailable" : "admin.not-next";
+
+        // Why StartMapVote or StartModeVote said no
+        public string WhyNoVote => Available ? "admin.vote-unavailable" : "admin.no-map-chooser";
+
         // Starts GG1's vote for the next map (changes at the end of the map), unless one ran or is running
         public bool StartMapVote()
         {
-            if (VoteInProgress() || NextMapChosen() || (ModesOnly ? ActivePoolMaps < 2 : _pluginState.Game.CurrentMode.MapSet.Count < 2))
+            if (!Available || VoteInProgress() || NextMapChosen() || (ModesOnly ? ActivePoolMaps < 2 : _pluginState.Game.CurrentMode.MapSet.Count < 2))
                 return false;
 
             _logger.LogInformation(ModesOnly ? "Starting GG1MapChooser end-of-map vote on modes" : "Starting GG1MapChooser end-of-map vote");
@@ -90,6 +119,17 @@ namespace GameModeManager.Integrations.GG1MapChooser
         public bool? MapChanging()
         {
             return _gg1.MapChanging();
+        }
+
+        // A change GG1 started didn't come: it may start another. asked: the map GameModeManager asked it for, or null when it
+        // was GG1's next map. That one is forgotten when it's the map that failed, else the next rotation would try it again.
+        public void GiveUpMapChange(string? asked)
+        {
+            if (_gg1.MapChanging() != true)
+                return;
+            _gg1.EndMapChange();
+            if (asked == null || asked == _gg1.NextMap())
+                _gg1.ForgetNextMap();
         }
 
         // GG1's next map is a mode entry: its countdown ends in a mode change (MapChooserVote), not a map change

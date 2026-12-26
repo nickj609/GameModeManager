@@ -35,6 +35,10 @@ namespace GameModeManager
         public Kept<bool>? WarmupReady { get; set; }
         public Kept<int>? WarmupReadyPercent { get; set; }
 
+        // What the mode's cfg set for map votes (css_mapvote_auto, css_mapvote_extend), null when it didn't
+        public bool? MapVoteAuto { get; set; }
+        public bool? MapVoteExtend { get; set; }
+
         // The time limit counting down, and what it wrote over mp_timelimit; null when there's none
         public TimeLimitSave? TimeLimit { get; set; }
 

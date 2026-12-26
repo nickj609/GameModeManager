@@ -34,10 +34,13 @@ namespace GameModeManager.Modes
         // Loaded mid-map, this map's settings cfg ran when it started, and a restart would end the match being played
         public void OnMapStart(string map)
         {
-            if (_pluginState.ResumingMap)
-                return;
-
             IMode _mode = _pluginState.Game.CurrentMode;
+            if (_pluginState.ResumingMap)
+            {
+                RoundStartHook.Resume(_mode);
+                return;
+            }
+
             _plugin?.AddTimer(.5f, () =>
             {
                 Server.ExecuteCommand($"exec {RoundStartHook.SettingsConfig(_mode)}");

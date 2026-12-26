@@ -244,6 +244,8 @@
   "admin.start-vote": "Abstimmung starten",
   "admin.random-vote": "Zufallsabstimmung",
   "admin.vote-unavailable": "Eine Abstimmung läuft bereits oder die nächste Karte steht schon fest.",
+  "admin.no-map-chooser": "GG1MapChooser ist nicht geladen.",
+  "admin.not-next": "{GOLD}{0}{DEFAULT} kann gerade nicht als Nächstes gewählt werden.",
   "admin.one-map": "Dieser Modus hat nur eine Karte.",
   "timelimit.invalid-bool-error": "Ungültiger Wert: {0}. Verwende true oder false.",
   "store.vip-only": "{GREEN}{0}{DEFAULT} ist nur für VIPs. Du hast deine Credits zurück.",

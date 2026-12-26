@@ -244,6 +244,8 @@
   "admin.start-vote": "Начать голосование",
   "admin.random-vote": "Случайное голосование",
   "admin.vote-unavailable": "Идёт голосование, или следующая карта уже выбрана.",
+  "admin.no-map-chooser": "GG1MapChooser не загружен.",
+  "admin.not-next": "Сейчас нельзя поставить {GOLD}{0}{DEFAULT} в очередь.",
   "admin.one-map": "В этом режиме только одна карта.",
   "timelimit.invalid-bool-error": "Недопустимое значение: {0}. Используйте true или false.",
   "store.vip-only": "{GREEN}{0}{DEFAULT} — только для VIP. Кредиты возвращены.",

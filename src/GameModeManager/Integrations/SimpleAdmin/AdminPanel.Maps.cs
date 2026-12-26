@@ -45,7 +45,7 @@ namespace GameModeManager.Integrations.SimpleAdmin
                     if (!next)
                         _mapMenus.ChangeMap(p, map);
                     else if (!_mapChooser.SetNextMap(map))
-                        PlayerFeedback.Send(p, _localizer, "notify.map", MenuNotice.Warning, "admin.vote-unavailable");
+                        PlayerFeedback.Send(p, _localizer, "notify.map", MenuNotice.Warning, _mapChooser.WhyNotNext, map.DisplayName);
                     else
                         if (!_mapMenus.AnnouncesNext)   // The announcement to everyone tells the admin too
                             PlayerFeedback.Send(p, _localizer, "notify.map", MenuNotice.Success, "admin.done.nextmap", map.DisplayName);
@@ -110,7 +110,7 @@ namespace GameModeManager.Integrations.SimpleAdmin
                 AddOption(menu, mode.Name, p => Act(p, $"setnextmap {mode.Name}", () =>
                 {
                     if (!_mapChooser.SetNextMode(mode))
-                        PlayerFeedback.Send(p, _localizer, "notify.mode", MenuNotice.Warning, "admin.vote-unavailable");
+                        PlayerFeedback.Send(p, _localizer, "notify.mode", MenuNotice.Warning, _mapChooser.WhyNotNext, mode.Name);
                     else
                         if (!_mapMenus.AnnouncesNext)   // The announcement to everyone tells the admin too
                             PlayerFeedback.Send(p, _localizer, "notify.mode", MenuNotice.Success, "admin.done.nextmode", mode.Name);

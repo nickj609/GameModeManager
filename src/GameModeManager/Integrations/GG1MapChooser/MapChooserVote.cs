@@ -37,7 +37,7 @@ namespace GameModeManager.Integrations.GG1MapChooser
         // Define class properties
         private Timer? _timer;
         private bool _started;
-        private bool _autoVote = true;
+
         private ConVar? _gameType;
         private ConVar? _gameMode;
         private bool ArmsRace => _gameMode?.GetPrimitiveValue<int>() == 0 && _gameType?.GetPrimitiveValue<int>() == 1;
@@ -85,6 +85,10 @@ namespace GameModeManager.Integrations.GG1MapChooser
 
             _started = true;
 
+            // An admin picked the next map or mode already, which goes first (ServerManager.TriggerRotation)
+            if (_mapChooser.NextMapChosen())
+                return;
+
             // ModeVote "random": the end of this map changes to a random mode, so a map vote would be for nothing
             if (_mapChooser.RandomModeDue())
             {
@@ -99,10 +103,7 @@ namespace GameModeManager.Integrations.GG1MapChooser
         public void OnAutoVoteCommand(CCSPlayerController? player, CommandInfo command)
         {
             if (bool.TryParse(command.ArgByIndex(1), out bool enabled))
-            {
-                _autoVote = enabled;
-                _mapChooser.SetRoundVote(enabled);
-            }
+                _mapChooser.SetAutoVote(enabled);
         }
 
         [CommandHelper(minArgs: 1, usage: "<true|false>", whoCanExecute: CommandUsage.SERVER_ONLY)]
@@ -154,7 +155,7 @@ namespace GameModeManager.Integrations.GG1MapChooser
             {
                 _timer = _plugin?.AddTimer(1.0f, () =>
                 {
-                    if (!_autoVote || _gameRules.WarmupRunning || _timeLimitManager.UnlimitedTime())
+                    if (!_mapChooser.AutoVote || _gameRules.WarmupRunning || _timeLimitManager.UnlimitedTime())
                         return;
 
                     var remaining = _timeLimitManager.TimeRemaining();
@@ -182,7 +183,7 @@ namespace GameModeManager.Integrations.GG1MapChooser
         // this kill is counted whichever order the game updates the stats and sends the event in.
         private HookResult OnPlayerDeath(EventPlayerDeath @event, GameEventInfo info)
         {
-            if (!_autoVote || _started || !ArmsRace || _config.MapChooser.TriggerKillsBeforeEnd <= 0 || _gameRules.WarmupRunning)
+            if (!_mapChooser.AutoVote || _started || !ArmsRace || _config.MapChooser.TriggerKillsBeforeEnd <= 0 || _gameRules.WarmupRunning)
                 return HookResult.Continue;
 
             Server.NextFrame(() =>

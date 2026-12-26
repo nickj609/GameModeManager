@@ -202,7 +202,7 @@ namespace GameModeManager.Modes
             if (_pluginState.Game.CurrentMode.Equals(mode))
                 PlayerFeedback.Send(caller, _localizer, "notify.mode", MenuNotice.Warning, "general.validation.current");
             else if (!_mapChooser.SetNextMode(mode))
-                PlayerFeedback.Send(caller, _localizer, "notify.mode", MenuNotice.Warning, "admin.vote-unavailable");
+                PlayerFeedback.Send(caller, _localizer, "notify.mode", MenuNotice.Warning, _mapChooser.WhyNotNext, mode.Name);
             else
                 if (!_nextMapAnnouncer.Announces())   // The announcement to everyone tells the admin too
                     PlayerFeedback.Send(caller, _localizer, "notify.mode", MenuNotice.Success, "admin.done.nextmode", mode.Name);
@@ -227,7 +227,7 @@ namespace GameModeManager.Modes
                 return;
 
             if (!_mapChooser.StartModeVote(player))
-                PlayerFeedback.Send(player, _localizer, "notify.mode", MenuNotice.Warning, "admin.vote-unavailable");
+                PlayerFeedback.Send(player, _localizer, "notify.mode", MenuNotice.Warning, _mapChooser.WhyNoVote);
         }
     }
 }

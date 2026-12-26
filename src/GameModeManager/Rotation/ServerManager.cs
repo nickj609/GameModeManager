@@ -40,13 +40,18 @@ namespace GameModeManager.Rotation
         private float _holdStarted;
         private float _holdLimit;
         private bool _holdTimedOut;
+        private string? _askedMap; // The map GG1MapChooser was asked for (ChangeMapInPool), null for its own next map
         private const float HoldLimit = 180f; // Longest a map change holds players: host_workshop_map keeps the old map running while it downloads
         private const float ShortHoldLimit = 15f; // A map or changelevel to a map on disk changes within seconds: longer, and it failed
 
         // A change under way: GameModeManager's countdown or hold, or GG1MapChooser's countdown (from its decision, before the
         // hold sees it). Another change, or a vote, is refused then: it would be announced and lost, or race the first. GG1's
-        // flag stops counting once the hold has timed out, so a change it never made can't refuse every other one.
+        // flag is taken back when the hold times out, and stops counting if it can't be, so a change it never made can't refuse
+        // every other one.
         public bool MapChanging => _holdTimer != null || _pluginState.Game.CountdownRunning || (!_holdTimedOut && _mapChooser.MapChanging() == true);
+
+        // GG1MapChooser is there, and not stuck on a change that failed
+        private bool MapChooserWorks => _mapChooser.Available && !_holdTimedOut;
 
         // Load config
         public void OnConfigParsed(Config config)
@@ -150,9 +155,12 @@ namespace GameModeManager.Rotation
                 }
 
                 _logger.LogError("The map did not change within {Limit} seconds: unfreezing players.", _holdLimit);
-                _holdTimedOut = true;
                 _holdTimer?.Kill();
                 _holdTimer = null;
+                _mapChooser.GiveUpMapChange(_askedMap);
+                _holdTimedOut = _mapChooser.MapChanging() == true;
+                _askedMap = null;
+                _countdownShown = false; // The next change shows its own
                 PlayerExtensions.UnfreezePlayers();
             }, TimerFlags.REPEAT | TimerFlags.STOP_ON_MAPCHANGE);
         }
@@ -174,12 +182,14 @@ namespace GameModeManager.Rotation
                 Server.ExecuteCommand($"ds_workshop_changelevel \"{nextMap.Name}\"");
         }
 
-        // A map of the current mode, changed by GG1MapChooser so its recently played list knows about it
+        // A map of the current mode, changed by GG1MapChooser so its recently played list knows about it. Directly when GG1 is
+        // stuck on a change that failed.
         public bool ChangeMapInPool(IMap map)
         {
-            if (_mapChooser.Available)
+            if (MapChooserWorks)
                 return ChangeMap(_config.Maps.Delay, () =>
                 {
+                    _askedMap = map.Name;
                     _mapChooser.ChangeToMap(map);
 
                     // GG1 does nothing if the name doesn't match one map in its list, which would leave players frozen
@@ -203,6 +213,7 @@ namespace GameModeManager.Rotation
                 return false;
             }
 
+            _askedMap = null;
             HoldPlayers(modeChange);
 
             // No delay: GG1MapChooser has already counted down its own 5 seconds (ShowCountdown), so change now
@@ -313,14 +324,18 @@ namespace GameModeManager.Rotation
             if (MapChanging)
                 return;
 
+            // A next map or mode that was picked goes first. Picked over the mode change that's due, a map leaves it due: it
+            // comes at the end of that one, not a whole Rotation.ModeInterval later.
             bool modeDue = _mapChooser.ModeChangeDue();
-            _pluginState.Game.MapRotations++;
+            bool picked = _mapChooser.NextMapChosen();
+            if (!modeDue || !picked || _mapChooser.NextIsMode())
+                _pluginState.Game.MapRotations++;
             _pluginState.Game.RotationStarted = true;
 
             // A rotation has to end up somewhere else: not the current mode, and not a mode with no maps.
             // ModeVote "vote": GG1's pool is only modes on this map, so its winner (or random pick) is the new mode.
             List<IMode> modes = _mapChooser.RotationModes();
-            if (!modeDue || modes.Count == 0 || _mapChooser.ModesOnly)
+            if (!modeDue || picked || modes.Count == 0 || _mapChooser.ModesOnly)
             {
                 ChangeToNextMap();
                 return;
@@ -347,7 +362,7 @@ namespace GameModeManager.Rotation
             if (!_holdTimedOut && _mapChooser.MapChanging() == true)
                 return;
 
-            ChangeMap(_config.Maps.Delay, AskForNextMap, continuing: true, wait: _mapChooser.Available ? MapChooserDelay : 0);
+            ChangeMap(_config.Maps.Delay, AskForNextMap, continuing: true, wait: MapChooserWorks ? MapChooserDelay : 0);
         }
 
         private void AskForNextMap()
@@ -383,12 +398,12 @@ namespace GameModeManager.Rotation
         }
 
         // Runs fallback when GG1 was asked to change the map and didn't start: at the end of the countdown on screen, or now
-        // when GG1 isn't there. When its flag can't be read (an update changed it), waits out its five seconds instead of
+        // when GG1 isn't there or is stuck on a change that failed. When its flag can't be read (an update changed it), waits out its five seconds instead of
         // guessing: still on this map by then, it didn't change. The timers stop at a map change, so a change GG1 did make is
         // never overridden.
         private void UnlessMapChanges(Action fallback)
         {
-            if (!_mapChooser.Available)
+            if (!MapChooserWorks)
             {
                 fallback();
                 return;

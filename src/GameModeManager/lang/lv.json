@@ -244,6 +244,8 @@
   "admin.start-vote": "Sākt balsošanu",
   "admin.random-vote": "Nejauša balsošana",
   "admin.vote-unavailable": "Notiek balsošana, vai arī nākamā karte jau ir izvēlēta.",
+  "admin.no-map-chooser": "GG1MapChooser nav ielādēts.",
+  "admin.not-next": "{GOLD}{0}{DEFAULT} pašlaik nevar iestatīt kā nākamo.",
   "admin.one-map": "Šim režīmam ir tikai viena karte.",
   "timelimit.invalid-bool-error": "Nederīga vērtība: {0}. Izmanto true vai false.",
   "store.vip-only": "{GREEN}{0}{DEFAULT} ir tikai VIP spēlētājiem. Kredīti ir atmaksāti.",

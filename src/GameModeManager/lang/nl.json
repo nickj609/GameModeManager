@@ -244,6 +244,8 @@
   "admin.start-vote": "Stemming starten",
   "admin.random-vote": "Willekeurige stemming",
   "admin.vote-unavailable": "Er loopt een stemming of de volgende kaart is al gekozen.",
+  "admin.no-map-chooser": "GG1MapChooser is niet geladen.",
+  "admin.not-next": "{GOLD}{0}{DEFAULT} kan nu niet de volgende zijn.",
   "admin.one-map": "Deze modus heeft maar één kaart.",
   "timelimit.invalid-bool-error": "Ongeldige waarde: {0}. Gebruik true of false.",
   "store.vip-only": "{GREEN}{0}{DEFAULT} is alleen voor VIP's. Je hebt je credits terug.",

@@ -27,11 +27,17 @@ namespace GameModeManager.Modes
         // After a mode's cfgs have run. Nothing is sent on a server whose cfgs don't use the command.
         public static void Reset(IMode mode)
         {
-            string? command = Next(In(SettingsConfig(mode)) ?? In(mode.Config), _set);
-            _set = command != null && command != Nothing;
+            string? own = Own(mode);
+            string? command = Next(own, _set);
+            _set = own != null;
             if (command != null)
                 Server.ExecuteCommand($"{Command} \"{command}\"");
         }
+
+        // Loaded mid-map: the mode's cfgs ran under the last load, and what they set is still there for the next mode to end
+        public static void Resume(IMode mode) => _set = Own(mode) != null;
+
+        private static string? Own(IMode mode) => In(SettingsConfig(mode)) ?? In(mode.Config);
 
         // The command to set now: the mode's own, nothing in place of a leftover, or null to leave it alone. One with a quote
         // in it can't be written in one console command: the cfg that has it set it itself.

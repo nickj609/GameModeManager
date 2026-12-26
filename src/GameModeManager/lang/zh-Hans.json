@@ -244,6 +244,8 @@
   "admin.start-vote": "发起投票",
   "admin.random-vote": "随机投票",
   "admin.vote-unavailable": "正在投票，或已选定下一张地图。",
+  "admin.no-map-chooser": "GG1MapChooser 未加载。",
+  "admin.not-next": "现在无法将 {GOLD}{0}{DEFAULT} 设为下一个。",
   "admin.one-map": "此模式只有一张地图。",
   "timelimit.invalid-bool-error": "无效的值：{0}。请使用 true 或 false。",
   "store.vip-only": "{GREEN}{0}{DEFAULT} 仅限 VIP。积分已退还。",

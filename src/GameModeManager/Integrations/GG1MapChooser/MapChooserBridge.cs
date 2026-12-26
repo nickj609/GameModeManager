@@ -44,7 +44,7 @@ namespace GameModeManager.Integrations.GG1MapChooser
         private readonly HashSet<string> _modeNames = new();
         private bool? _extendInVote;
         private bool? _extendConfigured;   // What GG1MapChooser.json says, read before the first change
-        private bool? _roundVote;
+        private bool? _autoVote;           // css_mapvote_auto, null when the mode's cfg doesn't set it
         private bool? _roundVoteConfigured;
         public bool Available => _gg1.Available;
         public PluginBinding? MapChooserMembers => _gg1.Members;

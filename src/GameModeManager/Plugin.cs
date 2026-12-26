@@ -139,6 +139,10 @@ namespace GameModeManager
                     _pluginState.Game.WarmupReady = ready.For(Config.Warmup.Ready);
                 if (saved.WarmupReadyPercent is { } readyPercent)
                     _pluginState.Game.WarmupReadyPercent = readyPercent.For(Config.Warmup.ReadyPercent);
+                if (saved.MapVoteAuto is { } autoVote)
+                    _mapChooser.SetAutoVote(autoVote);
+                if (saved.MapVoteExtend is { } extend)
+                    _mapChooser.SetExtendInVote(extend);
                 Logger.LogInformation("Loaded on {Map}: the mode is still {Mode}.", map, mode.Name);
             }
             else
@@ -183,6 +187,8 @@ namespace GameModeManager
                 WarmupMinPlayers = new(_pluginState.Game.WarmupMinPlayers, Config.Warmup.MinPlayers),
                 WarmupReady = new(_pluginState.Game.WarmupReady, Config.Warmup.Ready),
                 WarmupReadyPercent = new(_pluginState.Game.WarmupReadyPercent, Config.Warmup.ReadyPercent),
+                MapVoteAuto = _mapChooser.AutoVoteSet,
+                MapVoteExtend = _mapChooser.ExtendSet,
                 TimeLimit = keepTimeLimit ? _timeLimitManager.Save() : null,
             }.Save(StateFile, Logger);
         }
@@ -237,6 +243,8 @@ namespace GameModeManager
             _playerFreeze.Unload();
             // The mode and rotation, for the next load on this map
             SaveState(keepTimeLimit: !warmupEnds);
+            // GG1MapChooser's own vote options back: this mode's would stay in it for good
+            _mapChooser.Unload();
             _adminPanel.Unload();
             // The web panel's link closes, so a reload doesn't leave an old one running
             _panelAgent.Stop();

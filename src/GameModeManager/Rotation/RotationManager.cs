@@ -182,7 +182,7 @@ namespace GameModeManager.Rotation
                 return;
             }
             // MatchZy changes the maps of a series itself: the schedule waits until it's over
-            if (_pluginState.Game.CountdownRunning || _mapChooser.MapChanging() == true || MatchZyMatch.Series)
+            if (_serverManager.MapChanging || MatchZyMatch.Series)
                 return;
 
             bool midMatch = !firstJoin && !ServerExtensions.IsServerEmpty() && (MatchZyMatch.Live || (!_gameRules.WarmupRunning && !_pluginState.Game.WarmupRunning));
@@ -238,7 +238,7 @@ namespace GameModeManager.Rotation
 
         private void RotateAtMatchEnd()
         {
-            if (_scheduleDue != null && _pluginState.Game.RotationsEnabled && !_pluginState.Game.CountdownRunning && _mapChooser.MapChanging() != true
+            if (_scheduleDue != null && _pluginState.Game.RotationsEnabled && !_serverManager.MapChanging
                 && _pluginState.Game.Modes.TryGetValue(_scheduleDue.Mode, out IMode? mode) && !_pluginState.Game.CurrentMode.Equals(mode))
             {
                 ChangeToScheduled(_scheduleDue, mode);

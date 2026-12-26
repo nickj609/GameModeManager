@@ -86,7 +86,7 @@ namespace GameModeManager.Integrations.GG1MapChooser
         // Sets a mode as GG1's next map, the same result as a mode winning a vote
         public bool SetNextMode(IMode mode)
         {
-            if (VoteInProgress() || !CanBeNextMode(mode))
+            if (!Available || _activePool == null || VoteInProgress() || !CanBeNextMode(mode))
                 return false;
 
             Server.ExecuteCommand($"setnextmap {EnsureModeEntry(mode)}");

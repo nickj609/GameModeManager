@@ -159,7 +159,7 @@ namespace GameModeManager.Maps
             if (_pluginState.Game.IsCurrentMap(map))
                 PlayerFeedback.Send(caller, _localizer, "notify.map", MenuNotice.Warning, "general.validation.current");
             else if (!_mapChooser.SetNextMap(map))
-                PlayerFeedback.Send(caller, _localizer, "notify.map", MenuNotice.Warning, "admin.vote-unavailable");
+                PlayerFeedback.Send(caller, _localizer, "notify.map", MenuNotice.Warning, _mapChooser.WhyNotNext, map.DisplayName);
             else
                 if (!_nextMapAnnouncer.Announces())   // The announcement to everyone tells the admin too
                     PlayerFeedback.Send(caller, _localizer, "notify.map", MenuNotice.Success, "admin.done.nextmap", map.DisplayName);
@@ -193,7 +193,7 @@ namespace GameModeManager.Maps
                 return;
 
             if (!_mapChooser.StartMapVote())
-                PlayerFeedback.Send(caller, _localizer, "notify.map", MenuNotice.Warning, "admin.vote-unavailable");
+                PlayerFeedback.Send(caller, _localizer, "notify.map", MenuNotice.Warning, _mapChooser.WhyNoVote);
         }
     }
 }

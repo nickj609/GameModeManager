@@ -198,6 +198,8 @@ public class LifecycleTests
                 WarmupMinPlayers = new(4, 0),
                 WarmupReady = new(true, false),
                 WarmupReadyPercent = new(80, 100),
+                MapVoteAuto = false,
+                MapVoteExtend = true,
                 TimeLimit = new() { Enabled = true, Custom = true, Duration = 600, StartTime = 120.5f, Offset = 30, SavedTimeLimit = 20, WrittenTimeLimit = 10.5f }
             }.Save(path, NullLogger.Instance);
 
@@ -206,6 +208,8 @@ public class LifecycleTests
             Assert.Equal(new ReloadState.Kept<int>(4, 0), read.WarmupMinPlayers);
             Assert.Equal(new ReloadState.Kept<bool>(true, false), read.WarmupReady);
             Assert.Equal(new ReloadState.Kept<int>(80, 100), read.WarmupReadyPercent);
+            Assert.False(read.MapVoteAuto);
+            Assert.True(read.MapVoteExtend);
             ReloadState.TimeLimitSave limit = read.TimeLimit!;
             Assert.True(limit.Enabled && limit.Custom);
             Assert.Equal((600f, 120.5f, 30f, 20f, 10.5f), (limit.Duration, limit.StartTime, limit.Offset, limit.SavedTimeLimit!.Value, limit.WrittenTimeLimit));
@@ -229,6 +233,8 @@ public class LifecycleTests
             Assert.Equal(2, read.MapRotations);
             Assert.Null(read.RotationsEnabled);
             Assert.Null(read.WarmupMinPlayers);
+            Assert.Null(read.MapVoteAuto);
+            Assert.Null(read.MapVoteExtend);
             Assert.Null(read.TimeLimit);
         }
         finally
