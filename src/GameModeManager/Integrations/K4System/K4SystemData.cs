@@ -112,7 +112,7 @@ namespace GameModeManager.Integrations.K4System
                 return new DataQuery(
                     new() { new("place", "#", "number"), new("name", "Player"), new("steamid", "SteamID", "steamid"), new("rank", "Rank"), new("points", "Points", "number"), new("lastseen", "Last seen", "time") },
                     $"SELECT {Place}, p.name, p.steamid, p.`rank`, p.points, p.lastseen, p.`rank` AS `rank.no` " +
-                    $"FROM {Page($"SELECT r.name, r.steam_id AS steamid, r.`rank`, r.points, r.lastseen FROM {ranks} r WHERE {where} ORDER BY r.points DESC, r.steam_id")} " +
+                    $"FROM {Page($"SELECT r.name, r.steam_id AS steamid, r.`rank`, r.points, {PluginDatabase.Stamp("r.lastseen")} AS lastseen FROM {ranks} r WHERE {where} ORDER BY r.points DESC, r.steam_id")} " +
                     $"LEFT JOIN {Above($"SELECT points AS score FROM {ranks} WHERE points > 0")} ON a.score > p.points " +
                     "GROUP BY p.steamid, p.name, p.`rank`, p.points, p.lastseen ORDER BY p.points DESC, p.steamid",
                     $"SELECT COUNT(*) FROM {ranks} r WHERE {where}",

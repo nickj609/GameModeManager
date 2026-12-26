@@ -69,7 +69,7 @@ namespace GameModeManager.Integrations.K4System
                     new() { new("place", "#", "number"), new("name", "Player"), new("steamid", "SteamID", "steamid"), new("kills", "Kills", "number"), new("deaths", "Deaths", "number"),
                         new("assists", "Assists", "number"), new("headshots", "Headshots", "number"), new("mvp", "MVPs", "number"), new("lastseen", "Last seen", "time") },
                     $"SELECT {Place}, p.name, p.steamid, p.kills, p.deaths, p.assists, p.headshots, p.mvp, p.lastseen " +
-                    $"FROM {Page($"SELECT s.name, s.steam_id AS steamid, s.kills, s.deaths, s.assists, s.headshots, s.mvp, s.lastseen, {Rate("s.")} AS rate FROM {stats} s WHERE {where} ORDER BY rate DESC, s.kills DESC, s.steam_id")} " +
+                    $"FROM {Page($"SELECT s.name, s.steam_id AS steamid, s.kills, s.deaths, s.assists, s.headshots, s.mvp, {PluginDatabase.Stamp("s.lastseen")} AS lastseen, {Rate("s.")} AS rate FROM {stats} s WHERE {where} ORDER BY rate DESC, s.kills DESC, s.steam_id")} " +
                     $"LEFT JOIN {Above($"SELECT {Rate("")} AS score FROM {stats} WHERE kills >= @min")} ON a.score > p.rate " +
                     "GROUP BY p.steamid, p.name, p.kills, p.deaths, p.assists, p.headshots, p.mvp, p.lastseen, p.rate ORDER BY p.rate DESC, p.kills DESC, p.steamid",
                     $"SELECT COUNT(*) FROM {stats} s WHERE {where}",
@@ -92,7 +92,7 @@ namespace GameModeManager.Integrations.K4System
                     new() { new("place", "#", "number"), new("name", "Player"), new("steamid", "SteamID", "steamid"), new("kills", "Kills", "number"), new("deaths", "Deaths", "number"),
                         new("assists", "Assists", "number"), new("headshots", "Headshots", "number"), new("mvp", "MVPs", "number"), new("lastseen", "Last seen", "time") },
                     $"SELECT {Place}, p.name, p.steamid, p.kills, p.deaths, p.assists, p.headshots, p.mvp, p.lastseen " +
-                    $"FROM {Page($"SELECT s.name, s.steam_id AS steamid, s.kills, s.deaths, s.assists, s.headshots, s.mvp, s.lastseen FROM {stats} s WHERE {where} ORDER BY s.kills DESC, s.steam_id")} " +
+                    $"FROM {Page($"SELECT s.name, s.steam_id AS steamid, s.kills, s.deaths, s.assists, s.headshots, s.mvp, {PluginDatabase.Stamp("s.lastseen")} AS lastseen FROM {stats} s WHERE {where} ORDER BY s.kills DESC, s.steam_id")} " +
                     $"LEFT JOIN {Above($"SELECT kills AS score FROM {stats} WHERE kills > 0")} ON a.score > p.kills " +
                     "GROUP BY p.steamid, p.name, p.kills, p.deaths, p.assists, p.headshots, p.mvp, p.lastseen ORDER BY p.kills DESC, p.steamid",
                     $"SELECT COUNT(*) FROM {stats} s WHERE {where}",
@@ -142,7 +142,7 @@ namespace GameModeManager.Integrations.K4System
                     "MissionStreak" => setup.Missions != null ? $"(SELECT ms.streak FROM `{setup.Prefix}k4missionstate` ms WHERE ms.steam_id = @steamid)" : "NULL",
                     var type => setup.Stats && StatOf.TryGetValue(type, out string? column) ? $"(SELECT s.`{column}` FROM {stats} s WHERE s.steam_id = @steamid)" : "NULL"
                 };
-                string rows = Rows(all, parameters, i => $"{Progress(all[i])} AS progress, (SELECT a.unlocked_at FROM {unlocked} a WHERE a.steam_id = @steamid AND a.achievement_id = @a{i}) AS unlocked");
+                string rows = Rows(all, parameters, i => $"{Progress(all[i])} AS progress, (SELECT {PluginDatabase.Stamp("a.unlocked_at")} FROM {unlocked} a WHERE a.steam_id = @steamid AND a.achievement_id = @a{i}) AS unlocked");
                 return new DataQuery(
                     new() { new("steamid", "SteamID", "steamid"), new("name", "Achievement"), new("goal", "Goal"), new("progress", "Progress", "number"), new("target", "Target", "number"),
                         new("points", "Points", "number"), new("unlocked", "Unlocked", "time") },
