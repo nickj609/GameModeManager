@@ -10,7 +10,7 @@ To get started, make sure all of the following prerequisites are met:
 - Your `gamemodes_server.txt` or custom map group file is in [VDF Format](https://developer.valvesoftware.com/wiki/VDF) and contains a list of map groups.
    
 ## Installation
-1. Copy the release zip's `addons` and `cfg` folders to `/csgo/`.
+1. Copy the release zip's `addons` and `cfg` folders to `/csgo/`. Files with the same names are replaced, like cfgs you already have in `cfg/settings/`: back them up first.
 2. Update each game mode configuration file (i.e. comp.cfg) to include `css_gamemode <mode>`.
 3. Restart the server fully: a plugin reload doesn't load what's in `shared/`.
 4. Set up `GameModeManager.json`, which that start made. Restart, or run `css_plugins reload GameModeManager`, after changing it.

@@ -45,7 +45,7 @@ Files that share a `setting:` name are one row with a dropdown of their values, 
 
 Files in the settings folder without a prefix or a `setting:` header are helpers that other cfgs run, and aren't shown. So is a `disable_` file with no `enable_` file next to it (like Kus's `disable_map_voting.cfg`): there would be nothing to turn back on.
 
-**Settings that come with GameModeManager.** The release has these in `cfg/settings/`, each with a header. A server keeps its own files, so updating only adds the ones it doesn't have:
+**Settings that come with GameModeManager.** The release has these in `cfg/settings/`, each with a header. Updating replaces them, so [back up the ones you changed](Upgrading#updating-a-server) first. Your own files with other names stay:
 
 - **Match:** Friendly fire, Overtime, Halftime side swap, Team balance, Respawn, Kick idle players, and the values Round time, Max rounds and Freeze time
 - **Economy:** Free armor, Buy anywhere, Buying, and the values Buy time, Start money and Max money

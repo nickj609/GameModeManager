@@ -13,15 +13,17 @@ GameModeManager follows [Semantic Versioning](https://semver.org): MAJOR.MINOR.P
 The NuGet package [`GameModeManager.Shared`](https://www.nuget.org/packages/GameModeManager.Shared) has the plugin's version, so a plugin built against 2.6.0 keeps working with every later 2.x. See [Shared API](Shared-API).
 
 ## Updating a server
-1. Back up `addons/counterstrikesharp/configs/plugins/GameModeManager/`, with your `GameModeManager.json` and `panel-secrets.json`. If you changed the bundled plugins' configs, back those up too: the zip replaces `MenuManagerCore.json`, `MenuManager_Modules_Translation.json`, `GG1MapChooser.json` and `PMM_GG1MapChooser.json`.
-2. Copy the zip's `addons` and `cfg` folders to `/csgo/`.
+1. Back up `addons/counterstrikesharp/configs/plugins/GameModeManager/`, with your `GameModeManager.json` and `panel-secrets.json`. The zip replaces these, so back them up too if you changed them:
+   - The cfgs it has in `cfg/settings/`, `cfg/actions/` and `cfg/warmup/`. Your own files with other names stay.
+   - The bundled plugins' configs: `MenuManagerCore.json`, `MenuManager_Modules_Translation.json`, `GG1MapChooser.json` and `PMM_GG1MapChooser.json`.
+2. Copy the zip's `addons` and `cfg` folders to `/csgo/`, then put back the cfgs and bundled configs you changed.
 3. Restart the server fully. `css_plugins reload` isn't enough: it doesn't reload what's in `shared/`, and PMM_GG1MapChooser's Harmony patches need a restart.
 4. Run `css_gmm_status` in the server console. It shows the version, and any plugin GameModeManager can't fully use.
 
 On its first start, GameModeManager adds the new settings to `GameModeManager.json` and keeps the old file as `GameModeManager.json.v<old version>.bak`. Values you set are never changed. It won't load a config older than version 12: let it write a new one, then copy your settings across.
 
 ## Going back a version
-1. Stop the server and copy the older zip's `addons` and `cfg` folders to `/csgo/`.
+1. Stop the server and copy the older zip's `addons` and `cfg` folders to `/csgo/`, then put back the cfgs and bundled configs you changed.
 2. When the config version changed between the two, put `GameModeManager.json.v<old version>.bak` back as `GameModeManager.json`. An older version also reads a newer file, and leaves out the settings it doesn't know.
 3. Start the server, and run `css_gmm_status`.
 
@@ -34,7 +36,8 @@ A release's own notes start with what to do when it needs more than this, under 
 - **Needs CounterStrikeSharp 1.0.378 or newer.** An older one refuses to load the plugin and names the version it needs.
 - Admins and groups added from the panel with flags separated by spaces were saved as one flag that gives nothing. Add those again.
 - `Panel.Allow` is added to your config, with everything allowed as before. The config version stays 19.
-- The bundled setting cfgs for all-talk, buying, dropping knives and auto-bunnyhop changed. If you keep your own copies in `cfg/settings/`, compare them: a setting run on each round start (`exec_after_round_start`) now ends with its mode instead of carrying over.
+- **The panel's console stays on if it was on.** `Panel.Console` is off by default now, but 2.4.0 to 2.6.0 wrote `true` into `GameModeManager.json`, and your values are kept. If you don't use the console, set it to `false`.
+- The bundled cfgs for all-talk, buying, dropping knives and auto-bunnyhop, and the `dm` and `scoutz_only` warmups, changed. If you changed yours, compare them before you put them back: a setting run on each round start (`exec_after_round_start`) now ends with its mode instead of carrying over.
 - A database error, a typo in `GGMCmaps.tuning.json` or a missing GG1MapChooser no longer takes other features with it, and the log says what to fix.
 - **Shared API:** read-only views of the modes, maps, map groups and settings. The writable `Modes`, `Maps`, `MapGroups` and `Settings`, and the models' setters, are `[Obsolete]`: plugins built against 2.7.0 get a warning for them, and they keep working until 3.0. See [Moving to the read-only members](Shared-API#moving-to-the-read-only-members).
 - The zip has `THIRD-PARTY-NOTICES.txt` and `LICENSE` at its root and in GameModeManager's plugin folder.
