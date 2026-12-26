@@ -38,6 +38,7 @@ namespace GameModeManager.Players
 
         // Define class properties
         public LocalizedMenu MainMenu = new();
+        private List<string> _pages = new(); // MOTDManager's pages the menu was built with, by command
 
         // GG1MapChooser's player commands, run for the player from this menu. !nominate lists the current mode's maps. !nextmap and
         // !timeleft are answered here instead (GameInfo), as a notification.
@@ -93,9 +94,18 @@ namespace GameModeManager.Players
         // Built once in each language
         public void Load()
         {
+            _pages = MotdPages.Commands();
             LocalizedMenu _main = new();
             _menuLanguages.ForEach(culture => _main.Set(culture, CreateMainMenu()));
             MainMenu = _main;
+        }
+
+        // For !game. MOTDManager may have loaded, reloaded or unloaded since the menu was built
+        public void Open(CCSPlayerController player)
+        {
+            if (!MotdPages.Commands().SequenceEqual(_pages))
+                Load();
+            MainMenu.Open(player);
         }
 
         private IMenu? CreateMainMenu()
@@ -188,6 +198,16 @@ namespace GameModeManager.Players
                         });
                         break;
                 }
+            }
+
+            // MOTDManager's pages, named after their commands
+            foreach (string _page in _pages)
+            {
+                MenuActions.Add(menu, _page == "rules" ? _localizer.Localize("commands.menu-rules") : MotdPages.Label(_page), (player, option) =>
+                {
+                    MenuFactory.Api?.CloseMenu(player);
+                    player.ExecuteClientCommandFromServer($"css_{_page}");
+                });
             }
 
             if (_languages.Count > 1)

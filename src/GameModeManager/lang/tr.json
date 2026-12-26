@@ -251,5 +251,6 @@
   "schedule.change-now": "Planlanan {GOLD}{0}{DEFAULT} moduna geçiliyor.",
   "schedule.next-map": "Planlanan {GOLD}{0}{DEFAULT} modu bir sonraki haritada başlıyor.",
   "panel.not-allowed": "Bu sunucunun Panel.Allow ayarı {0} grubunu dışarıda bırakıyor.",
-  "general.validation.map-changing": "Harita zaten değişiyor."
+  "general.validation.map-changing": "Harita zaten değişiyor.",
+  "commands.menu-rules": "Kurallar"
 }

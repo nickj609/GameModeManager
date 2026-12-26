@@ -251,5 +251,6 @@
   "schedule.change-now": "Wechsel zum geplanten Modus {GOLD}{0}{DEFAULT}.",
   "schedule.next-map": "Der geplante Modus {GOLD}{0}{DEFAULT} beginnt mit der nächsten Karte.",
   "panel.not-allowed": "Panel.Allow auf diesem Server schließt {0} aus.",
-  "general.validation.map-changing": "Die Karte wird bereits gewechselt."
+  "general.validation.map-changing": "Die Karte wird bereits gewechselt.",
+  "commands.menu-rules": "Regeln"
 }

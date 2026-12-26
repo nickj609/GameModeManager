@@ -138,7 +138,7 @@ namespace GameModeManager.Players
         public void OnGameCommand(CCSPlayerController? player, CommandInfo command)
         {
             if (player != null)
-                _playerMenu.MainMenu?.Open(player);
+                _playerMenu.Open(player);
         }
 
         [CommandHelper(whoCanExecute: CommandUsage.CLIENT_ONLY)]

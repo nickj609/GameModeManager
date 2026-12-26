@@ -42,6 +42,7 @@ namespace GameModeManager
         private readonly AdminPanel _adminPanel;
         private readonly PanelAgent _panelAgent;
         private readonly StoreCredits _storeCredits;
+        private readonly StoreLegs _storeLegs;
         private readonly RotationManager _rotationManager;
         private readonly PluginState _pluginState;
         private readonly PlayerFreeze _playerFreeze;
@@ -51,7 +52,7 @@ namespace GameModeManager
         private readonly DependencyManager<Plugin, Config> _dependencyManager;
 
         // Define class constructor
-        public Plugin(DependencyManager<Plugin, Config> dependencyManager, VoteService voteService, GameModeApi gameModeApi, MenuFactory menuFactory, MapChooserBridge mapChooser, AdminPanel adminPanel, PanelAgent panelAgent, StoreCredits storeCredits, RotationManager rotationManager, PluginState pluginState, WarmupManager warmupManager, ServerManager serverManager, TimeLimitManager timeLimitManager, PlayerFreeze playerFreeze)
+        public Plugin(DependencyManager<Plugin, Config> dependencyManager, VoteService voteService, GameModeApi gameModeApi, MenuFactory menuFactory, MapChooserBridge mapChooser, AdminPanel adminPanel, PanelAgent panelAgent, StoreCredits storeCredits, StoreLegs storeLegs, RotationManager rotationManager, PluginState pluginState, WarmupManager warmupManager, ServerManager serverManager, TimeLimitManager timeLimitManager, PlayerFreeze playerFreeze)
         {
             _playerFreeze = playerFreeze;
             _timeLimitManager = timeLimitManager;
@@ -63,6 +64,7 @@ namespace GameModeManager
             _adminPanel = adminPanel;
             _panelAgent = panelAgent;
             _storeCredits = storeCredits;
+            _storeLegs = storeLegs;
             _menuFactory = menuFactory;
             _gameModeApi = gameModeApi;
             _voteService = voteService;
@@ -241,6 +243,7 @@ namespace GameModeManager
             // The web panel's link closes, so a reload doesn't leave an old one running
             _panelAgent.Stop();
             _storeCredits.Unload();
+            _storeLegs.Reset();
             // Hibernation back on, if the empty server rotation turned it off
             _rotationManager.Unload();
             base.Unload(hotReload);

@@ -132,7 +132,7 @@ It's off until you turn it on, and so is its console (`Panel.Console`, which als
 You need these on your server already, on Windows or Linux:
 - [Metamod:Source](https://github.com/alliedmodders/metamod-source/) 2.0
 - [CounterStrikeSharp](https://github.com/roflmuffin/CounterStrikeSharp) **v1.0.378+** (the with-runtime build; GameModeManager 2.0.0+ targets .NET 10, so use 1.0.x on older servers)
-- [MultiAddonManager](https://github.com/Source2ZE/MultiAddonManager), installed and turned on. It sends players the Workshop addon that menus need. GameModeManager adds that addon to its list by itself, and your other addons and its config stay as they are. To use your own addon instead, put its Workshop ID in `WorkshopAddon` in `GameModeManager.json` (comma-separated for several), or leave it empty to stop GameModeManager adding any. Only load one addon with these menu files: two would both replace the same files, so you can't be sure which styling players get.
+- [MultiAddonManager](https://github.com/Source2ZE/MultiAddonManager), installed and turned on. It sends players the Workshop addon that menus need. GameModeManager adds that addon to its list by itself, and your other addons and its config stay as they are. To use your own addon instead, [build one](https://github.com/nickj609/GameModeManager/wiki/Workshop-Addon) and put its Workshop ID in `WorkshopAddon` in `GameModeManager.json` (comma-separated for several), or leave it empty to stop GameModeManager adding any. Only load one addon with these menu files: two would both replace the same files, so you can't be sure which styling players get.
 
 Everything else is **in the release zip**, so copying it to `/csgo/` and restarting the server fully is enough:
 
@@ -166,6 +166,7 @@ The links above have their source. Their licenses, and those of the libraries in
 | `css_mapvote_extend <true\|false>` | Offers "extend map" in map votes or not for the current mode (for mode cfgs).                            |
 | `css_mapvote_rtv <true\|false>` | Turns `!rtv` and `!nominate` on or off for the current mode. Put it in the mode's `<mode>_settings.cfg`. A new mode starts with it on. |
 | `css_replace_bots` | For a setting's cfg: kicks the bots and adds the same number back, so settings that only apply to new bots (like `bot_difficulty`) apply to all of them. |
+| `css_store_hidelegs <true\|false>` | For a mode's `<mode>_settings.cfg`: players wearing an agent from cs2-store don't see their own legs in this mode, from their next spawn. For surf, where the store undoes SharpTimer's hidden legs. A new mode starts with it off. Added in 2.7.0. |
 | `css_gmm_status` | Shows what GameModeManager found on the server: plugins, map list, Workshop addon and settings. Include it in bug reports. |
 
 </details>
@@ -198,6 +199,7 @@ The links above have their source. Their licenses, and those of the libraries in
 | :------------- | :----------------------------------------------------------------------- |
 | `!game` | Menu of player commands, including GG1MapChooser's RTV, Nominate, Next map, Time left, and Language. |
 | `!currentmap` | Displays the current map.                                                |
+| `!motd`, `!rules`, `!agree` | Shows your own pages, and agrees to them. From [MOTDManager](https://github.com/nickj609/MOTDManager), an optional plugin, where you choose the commands. |
 | `!currentmode` | Displays the current game mode.                                          |
 | `!menu` | Choose your menu style. |
 | `!changemap` | Menu of the current mode's maps; picking one starts a yes/no vote to change to it. |

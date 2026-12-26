@@ -24,6 +24,7 @@ The commands below can be run by the server, such as within your mode configurat
 | css_rtv_end_of_map_vote <true\|false>         | Same as css_mapvote_auto, for mode configs written for 1.0.x.                                            |
 | css_rtv_extend <true\|false>                  | Same as css_mapvote_extend, for mode configs written for 1.0.x.                                          |
 | css_rtv_start_vote                            | Starts the end-of-map vote.                                                                              |
+| css_store_hidelegs <true\|false> | For a mode's `<mode>_settings.cfg`: players wearing an agent from cs2-store don't see their own legs in this mode, from their next spawn. For surf, where the store undoes SharpTimer's hidden legs. A new mode starts with it off. Added in 2.7.0. |
 | css_gmm_status                                | Shows what GameModeManager found on the server: plugins, map list, Workshop addon and settings. Include it in bug reports. Added in 2.1.0. |
 	
 # Admin Commands
@@ -54,6 +55,7 @@ Player commands are commands that standard players with no administrative rights
 | !game          | Displays a menu of player commands. Includes Language, to pick the language every plugin shows you in (like !lang). |
 | !menu          | Chooses your menu style.                                                                     |
 | !currentmap    | Displays the current map.                                                                    |
+| !motd, !rules, !agree | Shows your own pages, and agrees to them. From [MOTDManager](https://github.com/nickj609/MOTDManager), an optional plugin, where you choose the commands. |
 | !currentmode   | Displays the current game mode.                                                              |
 | !changemap     | Displays a menu of the current mode's maps. Picking one starts a yes/no vote to change to it. |
 | !changemode    | Displays a menu of modes. Picking one starts a yes/no vote to change to it.                  |

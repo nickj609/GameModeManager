@@ -7,7 +7,8 @@ namespace GameModeManager.Integrations.Store
     // Define class
     // cs2-store's public API (capability cs2-store:api) as StoreLink uses it, by exact signature. It isn't compiled against:
     // the "StoreAPI" package on NuGet belongs to another store plugin, and cs2-store's own assembly is only on servers that
-    // have it (tools/IntegrationCheck --server checks it there). It's all one feature: any change turns the integration off.
+    // have it (tools/IntegrationCheck --server checks it there). Any change to its credits and items turns the integration off;
+    // the list of items by type is only for hiding agents' legs.
     public static class StoreMembers
     {
         // Define class properties
@@ -25,6 +26,7 @@ namespace GameModeManager.Integrations.Store
         public static readonly PluginMember GiveCredits = PluginMember.Method(Api, "GivePlayerCredits", "int", new[] { Controller, "int" });
         public static readonly PluginMember IsVip = PluginMember.Method(Api, "IsPlayerVip", "bool", new[] { Controller });
         public static readonly PluginMember GetItem = PluginMember.Method(Api, "GetItem", Details, new[] { "string" });
+        public static readonly PluginMember ItemsByType = PluginMember.Method(Api, "GetItemsByType", $"List<KeyValuePair<string, {Details}>>", new[] { "string" });
         public static readonly PluginMember Purchase = PluginMember.Method(Api, "Item_Purchase", "bool", new[] { Controller, Details });
         public static readonly PluginMember Equip = PluginMember.Method(Api, "Item_Equip", "bool", new[] { Controller, Details });
         public static readonly PluginMember Unequip = PluginMember.Method(Api, "Item_Unequip", "bool", new[] { Controller, Details, "bool" });
@@ -40,6 +42,8 @@ namespace GameModeManager.Integrations.Store
             Capability, Purchased, DatabaseString, GetCredits, SetCredits, GiveCredits, IsVip, GetItem, Purchase, Equip, Unequip, Sell,
             PlayerItems, PlayerEquipment, ItemId, ItemPrice, ItemExpires, EquipmentId);
 
-        public static readonly PluginContract Contract = new("cs2-store", "StoreApi", "shared/StoreApi/StoreApi.dll", ContractSource.Server, Integration);
+        public static readonly PluginFeature Legs = new("hiding agents' legs in a mode (css_store_hidelegs)", ItemsByType);
+
+        public static readonly PluginContract Contract = new("cs2-store", "StoreApi", "shared/StoreApi/StoreApi.dll", ContractSource.Server, Integration, Legs);
     }
 }

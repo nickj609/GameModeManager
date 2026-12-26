@@ -251,5 +251,6 @@
   "schedule.change-now": "Wisselen naar de geplande modus {GOLD}{0}{DEFAULT}.",
   "schedule.next-map": "De geplande modus {GOLD}{0}{DEFAULT} begint bij de volgende kaart.",
   "panel.not-allowed": "Panel.Allow op deze server sluit {0} uit.",
-  "general.validation.map-changing": "De kaart wordt al gewisseld."
+  "general.validation.map-changing": "De kaart wordt al gewisseld.",
+  "commands.menu-rules": "Regels"
 }

@@ -251,5 +251,6 @@
   "schedule.change-now": "Перехід на запланований режим {GOLD}{0}{DEFAULT}.",
   "schedule.next-map": "Запланований режим {GOLD}{0}{DEFAULT} почнеться на наступній карті.",
   "panel.not-allowed": "Panel.Allow на цьому сервері не містить {0}.",
-  "general.validation.map-changing": "Карта вже змінюється."
+  "general.validation.map-changing": "Карта вже змінюється.",
+  "commands.menu-rules": "Правила"
 }

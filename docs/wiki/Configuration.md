@@ -452,7 +452,7 @@
 | Setting             | Description                                                                                                                               |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | Version             | Config version. GameModeManager won't load a config older than version 12. On load, it adds settings from newer versions with their defaults and sets this to the current version, keeping the previous file as `GameModeManager.json.v<old version>.bak` (the updated file has no comments). Values already set are never changed. |
-| WorkshopAddon       | Workshop IDs (comma separated) of the addons with the menu files, added to MultiAddonManager's list. Empty = you load them yourself.      |
+| WorkshopAddon       | Workshop IDs (comma separated) of the addons with the menu files, added to MultiAddonManager's list. Empty = you load them yourself. To change how the menus look, see [Workshop Addon](Workshop-Addon). |
 
 # Map Settings
 | Setting             | Description                                                                                                                               |
@@ -579,6 +579,14 @@ Messages to everyone stay in chat.
 > [!CAUTION]
 > - All configuration files must be within `/csgo/cfg/`.
 > - Your mode config files must use `css_gamemode` to cycle the game mode for the plugin.
+
+# MOTD and Rules Pages
+[MOTDManager](https://github.com/nickj609/MOTDManager) shows your own pages in the game, like the old MOTD window: a welcome message, your server's rules, or anything else. It's an optional plugin of its own, not in GameModeManager's zip, and there's nothing to set here. With both installed:
+- **`!game`** has a row for each page, with its first command.
+- **Text for one mode:** a heading like `## Timer commands [Surf, Bhop]` in a page only shows in those modes. MOTDManager follows GameModeManager's modes on its own, so use the names from `GameModes.List`.
+- **Workshop addon:** GameModeManager's (`3831211166`) already contains MOTDManager's default pages, so players need no other one.
+
+To customize it, change the pages' text in the `.md` files, and the colors, commands and when they open in `MOTDManager.json`, both in `configs/plugins/MOTDManager/`. MOTDManager's README and wiki explain them. Your own banner needs your own [Workshop addon](Workshop-Addon), built with the MOTDManager repository beside GameModeManager's: without it, the addon has no pages.
 
 # Store Settings
 Extras for [cs2-store](https://github.com/schwarper/cs2-store). They work with or without the web panel.

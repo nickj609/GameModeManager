@@ -251,5 +251,6 @@
   "schedule.change-now": "Changing to the scheduled mode {GOLD}{0}{DEFAULT}.",
   "schedule.next-map": "The scheduled mode {GOLD}{0}{DEFAULT} starts next map.",
   "panel.not-allowed": "This server's Panel.Allow leaves out {0}.",
-  "general.validation.map-changing": "The map is already changing."
+  "general.validation.map-changing": "The map is already changing.",
+  "commands.menu-rules": "Rules"
 }
