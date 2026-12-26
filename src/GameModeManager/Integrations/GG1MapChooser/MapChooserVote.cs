@@ -19,17 +19,19 @@ namespace GameModeManager.Integrations.GG1MapChooser
         private Plugin? _plugin;
         private GameRules _gameRules;
         private Config _config = new();
+        private PluginState _pluginState;
         private MapChooserBridge _mapChooser;
         private ServerManager _serverManager;
         private TimeLimitManager _timeLimitManager;
         private StringLocalizer _localizer;
 
         // Define class constructor
-        public MapChooserVote(GameRules gameRules, MapChooserBridge mapChooser, TimeLimitManager timeLimitManager, ServerManager serverManager, StringLocalizer localizer)
+        public MapChooserVote(GameRules gameRules, PluginState pluginState, MapChooserBridge mapChooser, TimeLimitManager timeLimitManager, ServerManager serverManager, StringLocalizer localizer)
         {
             _localizer = localizer;
             _gameRules = gameRules;
             _mapChooser = mapChooser;
+            _pluginState = pluginState;
             _serverManager = serverManager;
             _timeLimitManager = timeLimitManager;
         }
@@ -75,9 +77,33 @@ namespace GameModeManager.Integrations.GG1MapChooser
             _started = false;
             _gameMode = ConVar.Find("game_mode");
             _gameType = ConVar.Find("game_type");
+
+            // Loaded in the middle of a map: a mode played as one long round (surf, deathmatch) has no other round start on it
+            if (_pluginState.ResumingMap)
+                WatchTimeLimit();
         }
 
         // Define class methods
+        // One check per second while the map has a time limit
+        private void WatchTimeLimit()
+        {
+            if (_timer != null || _config.MapChooser.TriggerSecondsBeforeEnd <= 0)
+                return;
+
+            _timer = _plugin?.AddTimer(1.0f, () =>
+            {
+                if (!_mapChooser.AutoVote || _gameRules.WarmupRunning || _timeLimitManager.UnlimitedTime())
+                    return;
+
+                var remaining = _timeLimitManager.TimeRemaining();
+                // A GG1 "extend map" result moved the end: vote again when the new end comes near
+                if (remaining > _config.MapChooser.TriggerSecondsBeforeEnd)
+                    _started = false;
+                else if (remaining > 0)
+                    Start();
+            }, TimerFlags.REPEAT | TimerFlags.STOP_ON_MAPCHANGE);
+        }
+
         private void Start()
         {
             // MatchZy picks the next map of a series itself
@@ -152,23 +178,7 @@ namespace GameModeManager.Integrations.GG1MapChooser
         private HookResult OnRoundStart(EventRoundStart @event, GameEventInfo info)
         {
             _mapChooser.ApplyRoundVote();
-
-            // One check per second while the map has a time limit
-            if (_timer == null && _config.MapChooser.TriggerSecondsBeforeEnd > 0)
-            {
-                _timer = _plugin?.AddTimer(1.0f, () =>
-                {
-                    if (!_mapChooser.AutoVote || _gameRules.WarmupRunning || _timeLimitManager.UnlimitedTime())
-                        return;
-
-                    var remaining = _timeLimitManager.TimeRemaining();
-                    // A GG1 "extend map" result moved the end: vote again when the new end comes near
-                    if (remaining > _config.MapChooser.TriggerSecondsBeforeEnd)
-                        _started = false;
-                    else if (remaining > 0)
-                        Start();
-                }, TimerFlags.REPEAT | TimerFlags.STOP_ON_MAPCHANGE);
-            }
+            WatchTimeLimit();
             return HookResult.Continue;
         }
 
