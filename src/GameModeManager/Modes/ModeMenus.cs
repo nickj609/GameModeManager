@@ -158,7 +158,8 @@ namespace GameModeManager.Modes
             foreach (IMode mode in _pluginState.Game.Modes.Values.Where(_mapChooser.InVotes))
             {
                 bool fits = _mapChooser.FitsPlayers(mode);
-                string label = fits ? mode.Name : $"{mode.Name} · {_localizer.Localize("mode.players", _mapChooser.PlayerRange(mode))}";
+                string players = _mapChooser.PlayerRange(mode);
+                string label = fits ? mode.Name : MenuActions.WithNote(mode.Name, _localizer.Localize("mode.players", players), players);
                 MenuActions.Add(menu, label, (p, option) =>
                 {
                     MenuFactory.Api?.CloseMenu(p);

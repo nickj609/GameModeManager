@@ -45,7 +45,10 @@ namespace GameModeManager.Players
 
             int _maxRounds = ConVar.Find("mp_maxrounds")?.GetPrimitiveValue<int>() ?? 0;
             if (_maxRounds > 0)
-                _parts.Add(_localizer.Localize("timeleft.rounds", Math.Max(0, _maxRounds - _gameRules.TotalRoundsPlayed)));
+            {
+                int _rounds = Math.Max(0, _maxRounds - _gameRules.TotalRoundsPlayed);
+                _parts.Add(_localizer.Localize(_rounds == 1 ? "timeleft.round" : "timeleft.rounds", _rounds));
+            }
 
             // Wins a team still needs: mp_winlimit, else more than half of mp_maxrounds when the match can be clinched (the
             // game's default), like GG1MapChooser counts them
@@ -54,7 +57,10 @@ namespace GameModeManager.Players
             if (_winLimit <= 0 && _maxRounds > 0 && _canClinch)
                 _winLimit = _maxRounds / 2 + 1;
             if (_winLimit > 0)
-                _parts.Add(_localizer.Localize("timeleft.wins", Math.Max(0, _winLimit - HighestTeamScore())));
+            {
+                int _wins = Math.Max(0, _winLimit - HighestTeamScore());
+                _parts.Add(_localizer.Localize(_wins == 1 ? "timeleft.win" : "timeleft.wins", _wins));
+            }
 
             bool _limited = _parts.Count > 0;
             string _text = _limited ? string.Join(" · ", _parts) : _localizer.Localize("timeleft.none");

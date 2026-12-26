@@ -48,8 +48,8 @@ namespace GameModeManager.Integrations.SimpleAdmin
 
             AddToggle(menu, "admin.rotation-maps", _pluginState.Game.RotationsEnabled, () => _pluginState.Game.RotationsEnabled = !_pluginState.Game.RotationsEnabled);
             AddToggle(menu, "admin.rotation-modes", rotation.ModeRotation, () => rotation.ModeRotation = !rotation.ModeRotation);
-            AddValue(menu, "admin.rotation-interval", _localizer.Localize("admin.rotation-map-count", rotation.ModeInterval),
-                new[] { 1, 2, 3, 4, 5, 6, 8, 10 }, maps => _localizer.Localize("admin.rotation-map-count", maps), () => rotation.ModeInterval, maps => rotation.ModeInterval = maps);
+            AddValue(menu, "admin.rotation-interval", rotation.ModeInterval.ToString(),
+                new[] { 1, 2, 3, 4, 5, 6, 8, 10 }, maps => maps.ToString(), () => rotation.ModeInterval, maps => rotation.ModeInterval = maps);
 
             // 0 = a random mode, 1 = a vote on modes. Applies from the next map, which is when GG1's pool is set.
             Func<int, string> modeVote = choice => _localizer.Localize(choice == 1 ? "admin.rotation-mode-vote-vote" : "admin.rotation-mode-vote-random");
