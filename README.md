@@ -14,6 +14,7 @@ GameModeManager simplifies server administration for Counter-Strike 2 by providi
 - **Settings and actions from your own cfg files**: on/off settings, settings with a choice of values (Round time, Bot count), and one-off actions (Add bot CT, Swap teams). A comment header names and groups them, and each menu shows what's on now. Settings that need a restart or the next round offer to apply now, and ones that turn `sv_cheats` on ask first.
 - **Rounds page**: pause and unpause, team timeouts, and replaying or going back to a round from the game's backups.
 - **Works with [MatchZy](https://github.com/shobhit-pathak/MatchZy) and SharpTimer**: a `!matchzy` menu, MatchZy's own pause and restore during a match, and settings that would clash are hidden while it's loaded.
+- **Works with [MOTDManager](https://github.com/nickj609/MOTDManager)**: your welcome message and rules in a window like the old MOTD, with a row for each page in `!game` and text for just one mode.
 - **Customizable rotation** of maps and game modes, with mode schedules.
 - **Player voting** for settings and game modes.
 - **Per-mode map pools** for [GG1MapChooser](https://github.com/ssypchenko/GG1MapChooser): RTV, nominate and map votes only offer the current mode's maps.
@@ -122,7 +123,7 @@ The [GameModeManager Panel](https://github.com/nickj609/GameModeManager-WebPanel
 ![The web panel's servers page](https://raw.githubusercontent.com/nickj609/GameModeManager-WebPanel/main/docs/images/dashboard.png)
 
 - **Everything the in-game menus do:** maps, modes, votes, settings, actions, rounds, warmup, rotation and MatchZy, with the same questions and warnings, and staff get exactly what their admin flags give them.
-- **For your community:** every server with its players and a Connect button, player counts, where players come from, a searchable list of every server, leaderboards for players and maps, bans, rules and public profiles.
+- **For your community:** a home page with every server, its players and a Connect button, your game modes with their settings and commands, player counts, where players come from, leaderboards for players and maps, bans, rules, pages of your own and public profiles.
 - **Moderation with CS2-SimpleAdmin:** bans, mutes, gags and warnings, the chat log, player history, and ban appeals and player reports.
 - **No open ports:** GameModeManager connects out to the panel, so it works on hosts that only give you game ports, and RCON never leaves the server.
 
