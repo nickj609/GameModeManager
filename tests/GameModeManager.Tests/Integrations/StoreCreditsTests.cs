@@ -94,4 +94,88 @@ public class StoreCreditsTests
         // With nothing claimed there's nothing to save, and the error is logged
         await Assert.ThrowsAsync<TimeoutException>(() => StoreCredits.ClaimAsync(new[] { Mission("3", 0) }, Credits, known, _ => throw new TimeoutException()));
     }
+
+    // The days mission credits were on, as every run writes them down, and the paid list: what the store's database holds
+    private sealed class StoreDatabase
+    {
+        private readonly PaidList _paid = new();
+        private readonly HashSet<(string Day, int Slot)> _on = new();
+
+        // One run of a server that has them on since its load; what it pays, however many servers or loads came before
+        public async Task<int[]> Run(string loaded, string today, int[] credits, params K4SystemData.Finished[] finished)
+        {
+            foreach (var on in StoreCredits.DaysOn(loaded, today, credits))
+                _on.Add((on.Day, on.Slot));
+            return (await StoreCredits.ClaimAsync(StoreCredits.Due(finished, _on), credits, new HashSet<string>(), _paid.Claim)).Select(p => p.Credits).ToArray();
+        }
+    }
+
+    private static K4SystemData.Finished[] EasyOnDays(int from, int to) =>
+        Enumerable.Range(from, to - from + 1).Select(day => Mission("1", 0, day: $"2026-12-{day:00}")).ToArray();
+
+    // On from the 10th to the 12th, off for a week, on again on the 20th: the week between isn't paid, then or later
+    [Fact]
+    public async Task LeavesOutMissionsFinishedWhileTheyWereOff()
+    {
+        var store = new StoreDatabase();
+        Assert.Equal(new[] { 50, 50, 50 }, await store.Run("2026-12-10", "2026-12-12", Credits, EasyOnDays(8, 12)));   // Not those from before the first time
+        Assert.Equal(new[] { 50 }, await store.Run("2026-12-20", "2026-12-20", Credits, EasyOnDays(8, 20)));
+        Assert.Empty(await store.Run("2026-12-20", "2026-12-20", Credits, EasyOnDays(8, 20)));
+        Assert.Equal(new[] { 50 }, await store.Run("2026-12-20", "2026-12-21", Credits, EasyOnDays(8, 21)));
+    }
+
+    // Finished while they were on by someone who left before the next run: still theirs when they're back, once
+    [Fact]
+    public async Task KeepsWhatWasEarnedBeforeTheyWereTurnedOff()
+    {
+        var store = new StoreDatabase();
+        Assert.Empty(await store.Run("2026-12-10", "2026-12-12", Credits));
+        var back = new[] { Mission("1", 2, day: "2026-12-12"), Mission("1", 2, day: "2026-12-13") };
+        Assert.Equal(new[] { 200 }, await store.Run("2026-12-20", "2026-12-20", Credits, back));
+        Assert.Empty(await store.Run("2026-12-20", "2026-12-20", Credits, back));
+    }
+
+    // An amount of 0 is off for that difficulty: raised later, its old missions aren't paid, and the others go on as they were
+    [Fact]
+    public async Task AnAmountRaisedFromZeroCountsFromThatDay()
+    {
+        var store = new StoreDatabase();
+        var finished = new[] { Mission("1", 0, day: "2026-12-10"), Mission("1", 1, day: "2026-12-10"), Mission("1", 0, day: "2026-12-12") };
+        Assert.Equal(new[] { 100 }, await store.Run("2026-12-10", "2026-12-10", new[] { 0, 100, 200, 500 }, finished[..2]));
+        Assert.Equal(new[] { 50 }, await store.Run("2026-12-12", "2026-12-12", Credits, finished));
+    }
+
+    // K4 keeps a weekly mission under its Monday (the 7th), whenever it was finished: one day on in its week is enough
+    [Theory]
+    [InlineData("2026-12-06", false)]
+    [InlineData("2026-12-07", true)]
+    [InlineData("2026-12-13", true)]
+    [InlineData("2026-12-14", false)]
+    public async Task AWeeklyMissionCountsWhenTheyWereOnInItsWeek(string on, bool paid) =>
+        Assert.Equal(paid ? new[] { 500 } : Array.Empty<int>(), await new StoreDatabase().Run(on, on, Credits, Mission("1", 3, day: "2026-12-07")));
+
+    // Another server that shares the store had them on all along: turning them on here takes nothing from its players
+    [Fact]
+    public async Task OneServersDaysCountOnTheOthers()
+    {
+        var store = new StoreDatabase();
+        Assert.Empty(await store.Run("2026-12-01", "2026-12-15", Credits));
+        Assert.Equal(new[] { 50, 50 }, await store.Run("2026-12-15", "2026-12-15", Credits, EasyOnDays(14, 15)));
+        Assert.Empty(await store.Run("2026-12-01", "2026-12-15", Credits, EasyOnDays(14, 15)));
+    }
+
+    // Written down in one statement, 30 days at most (K4 keeps 14), over the end of a month too
+    [Fact]
+    public void WritesDownTheDaysSinceTheLoad()
+    {
+        var days = StoreCredits.DaysOn("2026-11-29", "2026-12-02", new[] { 50, 0, 0, 500 });
+        Assert.Equal(new[] { "2026-11-29", "2026-11-30", "2026-12-01", "2026-12-02" }, days.Select(d => d.Day).Distinct());
+        Assert.Equal(new[] { (0, 50), (3, 500) }, days.Take(2).Select(d => (d.Slot, d.Credits)));
+        Assert.Equal("2026-11-26", StoreCredits.DaysOn("2025-01-01", "2026-12-26", Credits)[0].Day);
+
+        var (sql, parameters) = Assert.Single(StoreCredits.OnWrites(days.Take(2).ToList()));
+        Assert.Equal("INSERT IGNORE INTO gmm_mission_credits (steam_id, day, slot, mission_id, credits) VALUES ('on', @d0, @s0, '', @c0), ('on', @d1, @s1, '', @c1)", sql);
+        Assert.Equal(new object[] { "2026-11-29", 0, 50, "2026-11-29", 3, 500 }, parameters.Values);
+        Assert.Empty(StoreCredits.OnWrites(StoreCredits.DaysOn("2026-12-01", "2026-12-02", new[] { 0, 0, 0, 0 })));
+    }
 }

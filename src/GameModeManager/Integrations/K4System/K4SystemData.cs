@@ -48,7 +48,7 @@ namespace GameModeManager.Integrations.K4System
         private const int KeptDays = 14;   // K4 deletes missions older than this
 
         private static readonly string[] Difficulties = { "easy", "medium", "hard", "weekly" };   // By the slot K4 stores
-        private const int WeeklySlot = 3;
+        internal const int WeeklySlot = 3;
 
         private sealed record Rank(string Name, long Points, int Number, bool Open);
         private sealed record Mission(string Type, int Target, string Detail, int Reward, string Icon, string Difficulty);
@@ -269,7 +269,8 @@ namespace GameModeManager.Integrations.K4System
         // Finished missions of these players since a day (yyyy-MM-dd), for the store's mission credits. Off the game thread
         public sealed record Finished(string SteamId, int Slot, string Id, string Day);
 
-        public string Today() => Day(DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, _setup.Zone)));
+        public string Today() => DayOf(DateTime.UtcNow);
+        public string DayOf(DateTime utc) => Day(DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(utc, _setup.Zone)));
         public static string Before(string day, int days) => Day(DateOnly.ParseExact(day, "yyyy-MM-dd", CultureInfo.InvariantCulture).AddDays(-days));
 
         public async Task<List<Finished>> FinishedAsync(PluginDatabase database, List<string> players, string since, CancellationToken stop)
