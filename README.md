@@ -145,7 +145,7 @@ Everything else is **in the release zip**, so copying it to `/csgo/` and restart
 The links above have their source. Their licenses, and those of the libraries in the zip (MaxMind.Db, MySqlConnector, Gameloop.Vdf, Harmony and the bundled plugins' own), are in [`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt), at the zip's root and in GameModeManager's plugin folder. Their config files are set up to work together.
 
 > [!WARNING]
-> Installing replaces these plugins and their config files: `MenuManagerCore.json`, `MenuManager_Modules_Translation.json`, `GG1MapChooser.json` and `PMM_GG1MapChooser.json`. **Back them up first if you've customized them.**
+> Installing or updating replaces these plugins and their config files: `MenuManagerCore.json`, `MenuManager_Modules_Translation.json`, `GG1MapChooser.json` and `PMM_GG1MapChooser.json`. It also replaces cfgs with the same names in `cfg/settings/`, `cfg/actions/` and `cfg/warmup/`. **Back them up first if you've customized them.**
 
 ## Commands
 <details>
