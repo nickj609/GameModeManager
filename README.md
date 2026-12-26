@@ -185,7 +185,7 @@ The links above have their source. Their licenses, and those of the libraries in
 | `!timelimit <true\|false> <seconds>` | Sets the time limit for the current map.                                                                               |
 | `!setting <enable\|disable> <setting name>` | Enables or disables a custom game setting. For example, for **enable_movement_unlock.cfg** you would do **!setting enable movement_unlock**. |
 | `!setting set <setting name> <value>` | Sets a value setting, like **!setting set "Round time" "5 minutes"**. See the FAQ, "How do I add custom settings?" |
-| `!vote "<question>" [answers]` | With CS2-SimpleAdmin: asks everyone a question, with your answers or yes and no. |
+| `!vote "<question>" [answers]` | With CS2-SimpleAdmin: asks everyone a question, with your answers or yes and no. Needs `@css/generic` and `Votes.Enabled`. |
 
 </details>
 
@@ -202,7 +202,7 @@ The links above have their source. Their licenses, and those of the libraries in
 | `!menu` | Choose your menu style. |
 | `!changemap` | Menu of the current mode's maps; picking one starts a yes/no vote to change to it. Off by default (`Votes.Enabled`). |
 | `!changemode` | Menu of modes; picking one starts a yes/no vote to change to it. Off by default (`Votes.Enabled` and `Votes.GameModes`). |
-| `!changesetting` | Menu of settings, each shown as on or off; pick one to start a vote on turning it the other way.     |
+| `!changesetting` | Menu of settings, each shown as on or off; pick one to start a vote on turning it the other way. Off by default (`Votes.Enabled` and `Votes.GameSettings`). |
 | `!ready` / `!unready` | In a warmup with ready-up (`Warmup.Ready`): says you're ready, or not any more. The warmup ends once enough players are. |
 | `!actions` | Menu of actions: the Rounds page (pause, timeouts, replaying a round) and the cfgs in `cfg/actions/`, like adding a bot. Admins run them; players see only the ones they can run or vote on. |
 | `!matchzy` | While [MatchZy](https://github.com/shobhit-pathak/MatchZy) is loaded: its practice tools in practice, your match commands otherwise (ready, pause, timeouts, coach), and Match controls for admins with `@css/config`. |
@@ -223,9 +223,11 @@ To get started, make sure all of the following prerequisites are met:
 
 ## Installation
 1. Download the [Latest Release](https://github.com/nickj609/GameModeManager/releases/latest). 
-2. Copy the `addons` and `cfg` folders to `/csgo/`.
+2. Copy the `addons` and `cfg` folders to `/csgo/`. Files with the same names are replaced, so back up the cfgs you changed first.
 3. Update each game mode configuration file (i.e. comp.cfg) to include `css_gamemode <mode>`.
-4. After the first run, update the configuration file `GameModeManager.json`.
+4. Restart the server fully. A plugin reload isn't enough.
+5. Set up `GameModeManager.json`, which that start made. After changing it, restart or run `css_plugins reload GameModeManager`.
+6. Run `css_gmm_status` in the server console. It shows anything that's missing.
 
 For more information about the configuration of this plugin and the use of the [Shared API](https://github.com/nickj609/GameModeManager/wiki/Shared-API), see our [Wiki](https://github.com/nickj609/GameModeManager/wiki).
 

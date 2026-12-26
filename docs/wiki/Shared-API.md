@@ -58,7 +58,10 @@ public interface IGameModeControl
     void ChangeMode(IMode mode);
     void ChangeMap(IMap map, int delay);
 
-    bool SetNextMap(IMap map);      // False while GG1MapChooser's vote is running
+    // The map or mode the current one changes to at its end. False while GG1MapChooser's vote is running or a MatchZy
+    // series is on: these pass, so try again later. Also false when GG1MapChooser isn't loaded, the map isn't one of the
+    // current mode's, or the mode is the current one or has no maps.
+    bool SetNextMap(IMap map);
     bool SetNextMode(IMode mode);
 
     // Players are told when a change applies (next round, after a restart, next map). One that needs a restart
@@ -223,7 +226,7 @@ public class MyPlugin : BasePlugin
 
         // React to changes instead of checking for them
         _gameModes.Events.ModeChanged += OnModeChanged;
-        _gameModes.Events.SettingChanged += (setting, on) => Server.PrintToChatAll($"{setting.DisplayName} is now {(on ? "on" : "off")}");
+        _gameModes.Events.SettingChanged += OnSettingChanged;
 
         // Read and change things
         if (_gameModes.State.ModesByName.TryGetValue("Casual", out IMode? mode))
@@ -234,16 +237,24 @@ public class MyPlugin : BasePlugin
             _gameModes.Control.SetValue(roundTime, "5 minutes");
     }
 
-    // Stop listening when this plugin unloads, so GameModeManager doesn't call into it
+    // Stop listening to every event when this plugin unloads, so GameModeManager doesn't call into it. That takes a named
+    // method: a lambda can't be removed again
     public override void Unload(bool hotReload)
     {
-        if (_gameModes != null)
-            _gameModes.Events.ModeChanged -= OnModeChanged;
+        if (_gameModes == null)
+            return;
+        _gameModes.Events.ModeChanged -= OnModeChanged;
+        _gameModes.Events.SettingChanged -= OnSettingChanged;
     }
 
     private void OnModeChanged(IMode old, IMode current)
     {
         Server.PrintToChatAll($"Mode changed from {old.Name} to {current.Name}");
+    }
+
+    private void OnSettingChanged(ISetting setting, bool on)
+    {
+        Server.PrintToChatAll($"{setting.DisplayName} is now {(on ? "on" : "off")}");
     }
 }
 ```
