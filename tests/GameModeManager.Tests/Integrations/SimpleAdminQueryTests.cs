@@ -1,3 +1,4 @@
+using GameModeManager.Common;
 using GameModeManager.Integrations.SimpleAdmin;
 using GameModeManager.Panel;
 using GameModeManager.Tests.Support;
@@ -60,6 +61,40 @@ public sealed class SimpleAdminQueryTests : IDisposable
         // Only mutes have a type (mute, gag, silence)
         Assert.Equal(list == "mutes", active.Columns.Any(c => c.Key == "type"));
     }
+
+    // SimpleAdmin's times are in its Timezone: a ban made just now looked hours old, so "active" left a short one out
+    [Theory]
+    [InlineData("America/New_York")]
+    [InlineData("Asia/Tokyo")]
+    [InlineData("UTC")]
+    public void ReadsTimesInSimpleAdminsOwnTimeZone(string id)
+    {
+        _css.Write("configs/plugins/CS2-SimpleAdmin/CS2-SimpleAdmin.json",
+            $$"""{ "Timezone": "{{id}}", "DatabaseConfig": { "DatabaseType": "MySQL", "DatabaseHost": "db", "DatabaseName": "sa", "DatabaseUser": "u", "DatabasePassword": "p" } }""");
+        var simpleAdmin = new SimpleAdminData();
+        Assert.Null(simpleAdmin.Connect().Problem);
+        DateTime local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, TimeZoneInfo.FindSystemTimeZoneById(id));
+        DataQuery bans = simpleAdmin.Query("bans", "active", "")!;
+        Assert.InRange((DateTime)bans.Parameters["@now"]!, local.AddMinutes(-1), local.AddMinutes(1));
+
+        // The panel shows it in UTC, and counts its end from that
+        var issued = new DateTime(2026, 1, 15, 20, 0, 0);
+        string expected = id switch { "America/New_York" => "2026-01-16 01:00", "Asia/Tokyo" => "2026-01-15 11:00", _ => "2026-01-15 20:00" };
+        Assert.Equal(expected, bans.Format("created", issued));
+        Assert.Equal(expected, simpleAdmin.Query("admins", "all", "")!.Format("ends", issued));
+    }
+
+    [Theory]
+    [InlineData("""{ "Timezone": "Nowhere/None" }""")]
+    [InlineData("""{ "Timezone": "" }""")]
+    [InlineData("{}")]
+    public void AnUnknownTimeZoneIsUtc(string config) =>
+        Assert.Equal(TimeZoneInfo.Utc, SimpleAdminData.Zone(System.Text.Json.JsonDocument.Parse(config).RootElement));
+
+    // 02:30 on the night New York's clocks go forward never was: no error for a row that says so
+    [Fact]
+    public void ATimeTheClocksSkippedStillReads() =>
+        Assert.Equal(new DateTime(2026, 3, 8, 7, 30, 0), PluginDatabase.ToUtc(new DateTime(2026, 3, 8, 2, 30, 0), TimeZoneInfo.FindSystemTimeZoneById("America/New_York")));
 
     [Fact]
     public void FindsLinkedAccountsOnlyBySteamId()

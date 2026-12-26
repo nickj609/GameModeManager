@@ -79,12 +79,32 @@ namespace GameModeManager.Integrations.SimpleAdmin
         // This server as sa_servers names it: what a ban's origin is matched with
         public override string? ServerKey => SimpleAdminLink.ServerAddress();
 
+        // SimpleAdmin writes and compares its times in its config's Timezone ("UTC" unless the owner changed it)
+        private TimeZoneInfo _zone = TimeZoneInfo.Utc;
+
         // Define class methods
+        // The config's Timezone, or UTC for one the server doesn't know, as SimpleAdmin does
+        internal static TimeZoneInfo Zone(System.Text.Json.JsonElement? config)
+        {
+            try
+            {
+                return config is { ValueKind: System.Text.Json.JsonValueKind.Object } settings && PluginDatabase.Text(settings, "Timezone") is { Length: > 0 } zone
+                    ? TimeZoneInfo.FindSystemTimeZoneById(zone) : TimeZoneInfo.Utc;
+            }
+            catch (Exception error) when (error is TimeZoneNotFoundException or InvalidTimeZoneException)
+            {
+                return TimeZoneInfo.Utc;
+            }
+        }
+
+        private string Time(object? value) => PluginDatabase.Time(value is DateTime time ? PluginDatabase.ToUtc(time, _zone) : value);
+
         public override (PluginDatabase? Database, string? Problem) Connect()
         {
             const string file = "plugins/CS2-SimpleAdmin/CS2-SimpleAdmin.json";
             var config = PluginDatabase.ReadConfig(file);
             var (fromConfig, problem) = PluginDatabase.FromConfig(config, Name, file);
+            _zone = Zone(config);
             // Its own multi-account check (on by default): the panel's linked accounts follow it
             _alts = !(config is { ValueKind: System.Text.Json.JsonValueKind.Object } settings && settings.TryGetProperty("CheckMultiAccountsByIp", out var check) && check.ValueKind == System.Text.Json.JsonValueKind.False);
             // A SQLite setup is refused by FromConfig; otherwise the API's connection string is the one SimpleAdmin really uses
@@ -105,7 +125,7 @@ namespace GameModeManager.Integrations.SimpleAdmin
             // Active: also not past its end, as SimpleAdmin marks a finished one a little later (the panel shows it as Expired)
             string where = filter == "all" ? "1=1" : "status = 'ACTIVE' AND (duration = 0 OR DATE_ADD(created, INTERVAL duration MINUTE) > @now)";
             if (filter != "all")
-                parameters["@now"] = DateTime.UtcNow;
+                parameters["@now"] = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, _zone);
             if (search.Length > 0)
             {
                 var (like, steamId) = PluginDatabase.Search(search);
@@ -131,7 +151,7 @@ namespace GameModeManager.Integrations.SimpleAdmin
                 parameters,
                 (column, value) => column switch
                 {
-                    "created" => PluginDatabase.Time(value),
+                    "created" => Time(value),
                     "length" => PluginDatabase.Minutes(value),
                     "country" => Panel.PanelCountries.Shared?.OfAddress(value?.ToString()),
                     _ => value?.ToString()
@@ -139,7 +159,7 @@ namespace GameModeManager.Integrations.SimpleAdmin
         }
 
         // sa_admins with its flags (sa_admins_flags) and group (sa_groups); sa_groups with its flags and how many admins use it
-        private static DataQuery AdminQuery(string list, string search)
+        private DataQuery AdminQuery(string list, string search)
         {
             var parameters = new Dictionary<string, object?>();
             if (list == "groups")
@@ -166,7 +186,7 @@ namespace GameModeManager.Integrations.SimpleAdmin
                 $"FROM sa_admins a LEFT JOIN sa_groups g ON g.id = a.group_id WHERE {where} ORDER BY a.immunity DESC, a.player_name LIMIT @limit OFFSET @offset",
                 $"SELECT COUNT(*) FROM sa_admins a WHERE {where}",
                 parameters,
-                (column, value) => column == "ends" ? (value == null ? "Never" : PluginDatabase.Time(value)) : value?.ToString());
+                (column, value) => column == "ends" ? (value == null ? "Never" : Time(value)) : value?.ToString());
         }
 
         public override string? Refusal(string list, string action, PanelCommand command) =>

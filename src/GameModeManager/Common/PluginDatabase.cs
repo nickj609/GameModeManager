@@ -276,6 +276,13 @@ namespace GameModeManager.Common
             _ => value.ToString() ?? ""
         };
 
+        // A plugin's local time in UTC, which the panel's times are. A time the clocks skipped in spring counts as before that.
+        public static DateTime ToUtc(DateTime time, TimeZoneInfo zone)
+        {
+            time = DateTime.SpecifyKind(time, DateTimeKind.Unspecified);
+            return zone.IsInvalidTime(time) ? DateTime.SpecifyKind(time - zone.BaseUtcOffset, DateTimeKind.Utc) : TimeZoneInfo.ConvertTimeToUtc(time, zone);
+        }
+
         public static string Minutes(object? value) => value switch
         {
             null => "",
