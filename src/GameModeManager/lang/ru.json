@@ -18,6 +18,7 @@
   "commands.menu-changesetting": "Голосовать за настройку",
   "commands.menu-currentmode": "Текущий Режим",
   "commands.menu-currentmap": "Текущая Карта",
+  "commands.menu-modecommands": "Команды Режима",
   "commands.menu-language": "Язык",
   "commands.menu-nextmap": "Следующая Карта",
   "commands.menu-rtv": "RTV",

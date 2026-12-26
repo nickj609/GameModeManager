@@ -18,6 +18,7 @@
   "commands.menu-changesetting": "Głosuj nad ustawieniem",
   "commands.menu-currentmode": "Aktualny Tryb",
   "commands.menu-currentmap": "Aktualna Mapa",
+  "commands.menu-modecommands": "Komendy Trybu",
   "commands.menu-language": "Język",
   "commands.menu-nextmap": "Następna Mapa",
   "commands.menu-rtv": "RTV",

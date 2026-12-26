@@ -72,7 +72,7 @@ Players choose what to play next with [GG1MapChooser](https://github.com/ssypche
 - **Change the mode by vote:** one other game mode can appear in the vote beside the maps, and if it wins, the server changes to it. Votes can also choose a map at random from the current mode.
 - **Vote your way:** the ⚙ button at the top of the vote panel picks how each player votes: mouse, WASD, number keys or chat. Click it, or press `R` with WASD or `0` with number keys. **Auto** follows the style the player chose in `!menu`, and their `!menu` choice doesn't change.
 - **Quick yes/no votes:** type `!changemap` or `!changemode` to pick from a list, or add a name to vote on it straight away, like `!changemode Gun Game`. Off until you set `Votes.Enabled` to `true` (and `Votes.GameModes` for modes).
-- **Handy commands:** `!nextmap` shows what's next, `!timeleft` shows the time remaining, and `!game` puts these all in one menu.
+- **Handy commands:** `!nextmap` shows what's next, `!timeleft` shows the time remaining, and `!game` puts these all in one menu, with the commands the current mode's plugins add.
 
 Admins can start a random vote or a yes/no vote from **Start vote** in `!maps`, `!modes` and the admin menu.
 
@@ -196,7 +196,7 @@ The links above have their source. Their licenses, and those of the libraries in
 
 | Command        | Description                                                              |
 | :------------- | :----------------------------------------------------------------------- |
-| `!game` | Menu of player commands, including GG1MapChooser's RTV, Nominate, Next map, Time left, and Language. |
+| `!game` | Menu of player commands, including GG1MapChooser's RTV, Nominate, Next map and Time left, the commands the current mode's plugins add, and Language. |
 | `!currentmap` | Displays the current map.                                                |
 | `!currentmode` | Displays the current game mode.                                          |
 | `!menu` | Choose your menu style. |

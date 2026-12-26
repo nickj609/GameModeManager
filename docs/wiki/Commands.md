@@ -51,7 +51,7 @@ Player commands are commands that standard players with no administrative rights
 
 | Command        | Description                                                                                  |
 | :------------- | :------------------------------------------------------------------------------------------- |
-| !game          | Displays a menu of player commands. Includes Language, to pick the language every plugin shows you in (like !lang). |
+| !game          | Displays a menu of player commands. Includes Mode Commands, the chat commands this mode adds, and Language, to pick the language every plugin shows you in (like !lang). |
 | !menu          | Chooses your menu style.                                                                     |
 | !currentmap    | Displays the current map.                                                                    |
 | !currentmode   | Displays the current game mode.                                                              |
@@ -60,6 +60,8 @@ Player commands are commands that standard players with no administrative rights
 | !changesetting | Displays a menu of settings, each shown as on or off. Pick one to start a vote on turning it the other way. Off by default (`Votes.Enabled` and `Votes.GameSettings`). |
 | !ready / !unready | In a warmup with ready-up (`Warmup.Ready`): says you're ready, or not any more. The warmup ends once enough players are. |
 | !actions | Menu of actions: replaying a round, and the cfgs in `cfg/actions/`, like adding a bot. Admins run them; players see only the ones they can run or vote on. |
+
+**Mode Commands** in `!game` lists the chat commands of the plugins the current mode's cfgs load with `css_plugins load`, like SharpTimer's in a surf mode. It isn't there in a mode without any, and plugins that are always on aren't in it. Picking one runs it, as if you had typed it in your console. Commands you don't have the permission for, and ones that need more than their name, are left out, and MatchZy's are one row, `!matchzy`.
 
 These come from [GG1MapChooser](https://github.com/ssypchenko/GG1MapChooser), which is included with GameModeManager:
 

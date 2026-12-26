@@ -18,6 +18,7 @@
   "commands.menu-changesetting": "Szavazás beállításról",
   "commands.menu-currentmode": "Jelenlegi Mód",
   "commands.menu-currentmap": "Jelenlegi Pálya",
+  "commands.menu-modecommands": "Mód Parancsok",
   "commands.menu-language": "Nyelv",
   "commands.menu-nextmap": "Következő Pálya",
   "commands.menu-rtv": "RTV",

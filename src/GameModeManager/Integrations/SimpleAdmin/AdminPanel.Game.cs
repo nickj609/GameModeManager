@@ -56,12 +56,7 @@ namespace GameModeManager.Integrations.SimpleAdmin
             AddValue(menu, "admin.rotation-mode-vote", modeVote(rotation.VoteForMode ? 1 : 0), new[] { 0, 1 }, modeVote,
                 () => rotation.VoteForMode ? 1 : 0, choice => rotation.ModeVote = choice == 1 ? "vote" : "random");
             AddToggle(menu, "admin.rotation-count-skipped", rotation.CountSkippedMaps, () => rotation.CountSkippedMaps = !rotation.CountSkippedMaps);
-            AddToggle(menu, "admin.rtv", _config.MapChooser.Rtv, () =>
-            {
-                // !game has an RTV row only while it's on
-                _config.MapChooser.Rtv = !_config.MapChooser.Rtv;
-                _playerMenu.Load();
-            });
+            AddToggle(menu, "admin.rtv", _config.MapChooser.Rtv, () => _config.MapChooser.Rtv = !_config.MapChooser.Rtv);
             AddToggle(menu, "admin.rotation-empty", rotation.WhenServerEmpty, () => rotation.WhenServerEmpty = !rotation.WhenServerEmpty);
             AddValue(menu, "admin.rotation-empty-time", _localizer.Localize("admin.rotation-minutes", rotation.CustomTimeLimit / 60),
                 new[] { 5, 10, 15, 20, 30, 60 }, minutes => _localizer.Localize("admin.rotation-minutes", minutes), () => rotation.CustomTimeLimit / 60, minutes => rotation.CustomTimeLimit = minutes * 60);

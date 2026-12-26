@@ -18,6 +18,7 @@
   "commands.menu-changesetting": "Ayar oylaması",
   "commands.menu-currentmode": "Mevcut Mod",
   "commands.menu-currentmap": "Mevcut Harita",
+  "commands.menu-modecommands": "Mod Komutları",
   "commands.menu-language": "Dil",
   "commands.menu-nextmap": "Sonraki Harita",
   "commands.menu-rtv": "RTV",

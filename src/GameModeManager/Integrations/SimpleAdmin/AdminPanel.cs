@@ -23,7 +23,6 @@ namespace GameModeManager.Integrations.SimpleAdmin
         private Plugin? _plugin;
         private MapMenus _mapMenus;
         private ModeMenus _modeMenus;
-        private PlayerMenu _playerMenu;
         private MapChooserBridge _mapChooser;
         private PluginState _pluginState;
         private SettingMenus _settingMenus;
@@ -37,14 +36,13 @@ namespace GameModeManager.Integrations.SimpleAdmin
         private IStringLocalizer _iLocalizer;
 
         // Define class constructor
-        public AdminPanel(PluginState pluginState, MapMenus mapMenus, ModeMenus modeMenus, PlayerMenu playerMenu, MapChooserBridge mapChooser, SettingMenus settingMenus, SettingStates settingStates, ActionMenus actionMenus, MatchZyMenus matchZyMenus, RotationManager rotationManager, StringLocalizer localizer, IStringLocalizer iLocalizer, ILogger<AdminPanel> logger)
+        public AdminPanel(PluginState pluginState, MapMenus mapMenus, ModeMenus modeMenus, MapChooserBridge mapChooser, SettingMenus settingMenus, SettingStates settingStates, ActionMenus actionMenus, MatchZyMenus matchZyMenus, RotationManager rotationManager, StringLocalizer localizer, IStringLocalizer iLocalizer, ILogger<AdminPanel> logger)
         {
             _matchZyMenus = matchZyMenus;
             _rotationManager = rotationManager;
             _logger = logger;
             _mapMenus = mapMenus;
             _modeMenus = modeMenus;
-            _playerMenu = playerMenu;
             _mapChooser = mapChooser;
             _localizer = localizer;
             _iLocalizer = iLocalizer;

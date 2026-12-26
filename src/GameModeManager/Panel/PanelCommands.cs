@@ -20,7 +20,6 @@ namespace GameModeManager.Panel
         private ActionMenus _actionMenus;
         private WarmupManager _warmupManager;
         private GameRules _gameRules;
-        private PlayerMenu _playerMenu;
         private RotationManager _rotationManager;
         private PanelReport _report;
         private PanelData _data;
@@ -30,7 +29,7 @@ namespace GameModeManager.Panel
 
         // Define class constructor
         public PanelCommands(PluginState pluginState, MapMenus mapMenus, ModeMenus modeMenus, SettingMenus settingMenus,
-            ActionMenus actionMenus, WarmupManager warmupManager, GameRules gameRules, PlayerMenu playerMenu, RotationManager rotationManager, PanelReport report, PanelData data,
+            ActionMenus actionMenus, WarmupManager warmupManager, GameRules gameRules, RotationManager rotationManager, PanelReport report, PanelData data,
             StringLocalizer localizer, ILogger<PanelCommands> logger)
         {
             _pluginState = pluginState;
@@ -40,7 +39,6 @@ namespace GameModeManager.Panel
             _actionMenus = actionMenus;
             _warmupManager = warmupManager;
             _gameRules = gameRules;
-            _playerMenu = playerMenu;
             _rotationManager = rotationManager;
             _report = report;
             _data = data;
@@ -387,10 +385,7 @@ namespace GameModeManager.Panel
                 case "modes": rotation.ModeRotation = on; break;
                 case "countSkipped": rotation.CountSkippedMaps = on; break;
                 case "whenEmpty": rotation.WhenServerEmpty = on; break;
-                case "rtv":
-                    _config.MapChooser.Rtv = on;
-                    _playerMenu.Load();   // !game has an RTV row only while it's on
-                    break;
+                case "rtv": _config.MapChooser.Rtv = on; break;
                 case "interval" when number is >= 1 and <= 10: rotation.ModeInterval = number; break;
                 case "emptyMinutes" when number is >= 1 and <= 120: rotation.CustomTimeLimit = number * 60; break;
                 case "modeVote" when value is "random" or "vote": rotation.ModeVote = value; break;

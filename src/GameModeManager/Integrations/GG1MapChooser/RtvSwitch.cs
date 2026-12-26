@@ -14,15 +14,13 @@ namespace GameModeManager.Integrations.GG1MapChooser
     {
         // Define class dependencies
         private Config _config = new();
-        private PlayerMenu _playerMenu;
         private PluginState _pluginState;
         private StringLocalizer _localizer;
 
         // Define class constructor
-        public RtvSwitch(PluginState pluginState, PlayerMenu playerMenu, StringLocalizer localizer)
+        public RtvSwitch(PluginState pluginState, StringLocalizer localizer)
         {
             _localizer = localizer;
-            _playerMenu = playerMenu;
             _pluginState = pluginState;
         }
 
@@ -48,17 +46,7 @@ namespace GameModeManager.Integrations.GG1MapChooser
         // Define class methods
         public void ResetForMode()
         {
-            SetInMode(true);
-        }
-
-        // !game has an RTV row only while it's on
-        private void SetInMode(bool enabled)
-        {
-            if (_pluginState.Game.RtvInMode == enabled)
-                return;
-
-            _pluginState.Game.RtvInMode = enabled;
-            _playerMenu.Load();
+            _pluginState.Game.RtvInMode = true;
         }
 
         // Define command handlers
@@ -66,7 +54,7 @@ namespace GameModeManager.Integrations.GG1MapChooser
         public void OnModeRtvCommand(CCSPlayerController? player, CommandInfo command)
         {
             if (bool.TryParse(command.ArgByIndex(1), out bool enabled))
-                SetInMode(enabled);
+                _pluginState.Game.RtvInMode = enabled;
         }
 
         private HookResult OnChat(CCSPlayerController? player, CommandInfo command)

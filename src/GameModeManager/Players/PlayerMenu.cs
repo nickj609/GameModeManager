@@ -22,10 +22,12 @@ namespace GameModeManager.Players
         private StringLocalizer _localizer;
         private MenuLanguages _menuLanguages;
         private GameInfo _gameInfo;
+        private ModeCfgs _modeCfgs;
 
         // Define class constructor
-        public PlayerMenu(NominateChooser nominateChooser, PluginState pluginState, StringLocalizer localizer, MapMenus mapMenus, ModeMenus modeMenus, SettingMenus settingMenus, MenuLanguages menuLanguages, GameInfo gameInfo)
+        public PlayerMenu(NominateChooser nominateChooser, PluginState pluginState, StringLocalizer localizer, MapMenus mapMenus, ModeMenus modeMenus, SettingMenus settingMenus, MenuLanguages menuLanguages, GameInfo gameInfo, ModeCfgs modeCfgs)
         {
+            _modeCfgs = modeCfgs;
             _gameInfo = gameInfo;
             _menuLanguages = menuLanguages;
             _nominateChooser = nominateChooser;
@@ -37,8 +39,6 @@ namespace GameModeManager.Players
         }
 
         // Define class properties
-        public LocalizedMenu MainMenu = new();
-
         // GG1MapChooser's player commands, run for the player from this menu. !nominate lists the current mode's maps. !nextmap and
         // !timeleft are answered here instead (GameInfo), as a notification.
         private static readonly Dictionary<string, (string Label, string Command)> MapChooserCommands = new()
@@ -69,7 +69,7 @@ namespace GameModeManager.Players
         private IMenu? LanguageMenu(CCSPlayerController player)
         {
             using var _temporaryCulture = MenuLanguages.For(player);
-            IMenu? _menu = MenuFactory.Api?.GetMenu(_localizer.Localize("commands.menu-language"), p => MainMenu.Open(p));
+            IMenu? _menu = MenuFactory.Api?.GetMenu(_localizer.Localize("commands.menu-language"), Open);
             CultureInfo _current = player.GetLanguage();
 
             foreach (CultureInfo _culture in _languages)
@@ -89,16 +89,38 @@ namespace GameModeManager.Players
             return _menu;
         }
 
-        // Define load method
-        // Built once in each language
-        public void Load()
+        // The chat commands of the plugins this mode loads: they're what a mode adds for players. Not the plugins that are always on.
+        private List<string> ModeCommands(CCSPlayerController player)
         {
-            LocalizedMenu _main = new();
-            _menuLanguages.ForEach(culture => _main.Set(culture, CreateMainMenu()));
-            MainMenu = _main;
+            return _modeCfgs.Of(_pluginState.Game.CurrentMode.Name) is ModeCfg cfg ? PluginChatCommands.For(player, cfg.Plugins) : new();
         }
 
-        private IMenu? CreateMainMenu()
+        private IMenu? ModeCommandsMenu(CCSPlayerController player)
+        {
+            using var _temporaryCulture = MenuLanguages.For(player);
+            IMenu? _menu = MenuFactory.Api?.GetMenu(_localizer.Localize("commands.menu-modecommands"), Open);
+
+            // Only the name: a plugin's own description is in one language, and longer than a row
+            foreach (string _name in ModeCommands(player))
+            {
+                MenuActions.Add(_menu, $"!{_name}", (p, option) =>
+                {
+                    MenuFactory.Api?.CloseMenu(p);
+                    p.ExecuteClientCommandFromServer($"css_{_name}");
+                });
+            }
+            return _menu;
+        }
+
+        // Define menu methods
+        // !game. Built when it opens: its rows follow the mode, the plugins loaded now, RTV and what the player can run.
+        public void Open(CCSPlayerController player)
+        {
+            using var _temporaryCulture = MenuLanguages.For(player);
+            CreateMainMenu(player)?.Open(player);
+        }
+
+        private IMenu? CreateMainMenu(CCSPlayerController viewer)
         {
             // Create main menu
             IMenu? menu = MenuFactory.Api?.GetMenu(_localizer.Localize("commands.menu-title"));
@@ -137,6 +159,9 @@ namespace GameModeManager.Players
                 else
                     MenuActions.Add(menu, _localizer.Localize(label), select);
             }
+
+            if (ModeCommands(viewer).Count > 0)
+                menu?.AddMenuOption(_localizer.Localize("commands.menu-modecommands"), (player, option) => ModeCommandsMenu(player)?.Open(player));
 
             foreach (string _command in _pluginState.Game.PlayerCommands)
             {

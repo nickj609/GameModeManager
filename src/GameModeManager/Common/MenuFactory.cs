@@ -12,18 +12,16 @@ namespace GameModeManager.Common
         private MapMenus _mapMenus;
         private ModeMenus _modeMenus;
         private WarmupMenus _warmupMenus;
-        private PlayerMenu _playerMenu;
         private SettingMenus _settingMenus;
         // PanoramaMenuManager (MenuManagerCore)
         private readonly PluginCapability<IMenuApi?> _pluginCapability = new("menu:nfcore");
 
         // Define class constructor
-        public MenuFactory(MapMenus mapMenus, WarmupMenus warmupMenus, ModeMenus modeMenus, PlayerMenu playerMenu, SettingMenus settingMenus)
+        public MenuFactory(MapMenus mapMenus, WarmupMenus warmupMenus, ModeMenus modeMenus, SettingMenus settingMenus)
         {
             _mapMenus = mapMenus;
             _warmupMenus = warmupMenus;
             _modeMenus = modeMenus;
-            _playerMenu = playerMenu;
             _settingMenus = settingMenus;
         }
 
@@ -41,7 +39,6 @@ namespace GameModeManager.Common
             _mapMenus.Load();
             _modeMenus.Load();
             _warmupMenus.Load();
-            _playerMenu.Load();
             _settingMenus.Load();
         }
     }

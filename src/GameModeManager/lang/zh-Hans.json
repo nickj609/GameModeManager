@@ -18,6 +18,7 @@
   "commands.menu-changesetting": "投票更改设置",
   "commands.menu-currentmode": "当前模式",
   "commands.menu-currentmap": "当前地图",
+  "commands.menu-modecommands": "模式指令",
   "commands.menu-language": "语言",
   "commands.menu-nextmap": "下张地图",
   "commands.menu-rtv": "RTV投票",
