@@ -254,6 +254,8 @@ namespace GameModeManager.Panel
     {
         public bool CanStart { get; set; }
         public string? Unavailable { get; set; }
+        public bool CanStartRandom { get; set; }
+        public string? RandomUnavailable { get; set; }
     }
 
     public sealed class PanelWarmup

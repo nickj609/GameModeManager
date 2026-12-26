@@ -145,16 +145,28 @@ namespace GameModeManager.Panel
             return status;
         }
 
-        // Whether an admin can start a vote now, and why not: the vote service's own rules
-        private PanelVotes Votes()
+        private PanelVotes Votes() => VotesNow(
+            enabled: _config.Votes.Enabled,
+            mapChooser: _mapChooser.Available,
+            series: MatchZyMatch.Series,
+            running: _voteService.InProgress || _mapChooser.VoteInProgress(),
+            nextPicked: _mapChooser.NextMapChosen(),
+            warmup: !_config.Votes.AllowInWarmup && (_gameRules.WarmupRunning || _pluginState.Game.WarmupRunning),
+            maps: _pluginState.Game.CurrentMode.MapSet.Count);
+
+        // Whether an admin can start a vote now, and why not: the vote service's own rules for a yes/no vote. The random map
+        // vote is GG1MapChooser's (MapMenus.StartVote), so the config's rules for player votes don't hold it back, as in game.
+        internal static PanelVotes VotesNow(bool enabled, bool mapChooser, bool series, bool running, bool nextPicked, bool warmup, int maps)
         {
-            string? why = !_config.Votes.Enabled ? "Player votes are turned off in GameModeManager's config (Votes.Enabled)."
-                : MatchZyMatch.Series ? "Not available during a match series."
-                : _voteService.InProgress || _mapChooser.VoteInProgress() ? "A vote is running."
-                : _mapChooser.NextMapChosen() ? "The next map is already picked."
-                : !_config.Votes.AllowInWarmup && (_gameRules.WarmupRunning || _pluginState.Game.WarmupRunning) ? "Votes are off during warmup."
+            string? both = series ? "Not available during a match series."
+                : running ? "A vote is running."
+                : nextPicked ? "The next map is already picked."
                 : null;
-            return new PanelVotes { CanStart = why == null, Unavailable = why };
+            string? why = !enabled ? "Player votes are turned off in GameModeManager's config (Votes.Enabled)."
+                : both ?? (warmup ? "Votes are off during warmup." : null);
+            string? random = !mapChooser ? "GG1MapChooser isn't loaded."
+                : both ?? (maps < 2 ? "This mode only has one map." : null);
+            return new PanelVotes { CanStart = why == null, Unavailable = why, CanStartRandom = random == null, RandomUnavailable = random };
         }
 
         private PanelWarmup Warmup()

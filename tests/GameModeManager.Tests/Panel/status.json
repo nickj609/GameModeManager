@@ -9,7 +9,7 @@
     "map": { "name": "de_dust2", "displayName": "de_dust2" },
     "nextMap": "de_mirage",
     "voteInProgress": false,
-    "votes": { "canStart": true, "unavailable": null },
+    "votes": { "canStart": true, "unavailable": null, "canStartRandom": true, "randomUnavailable": null },
     "modes": [
       { "name": "Casual", "displayName": "Casual", "maps": [ "de_dust2", "de_mirage", "de_inferno" ], "defaultMap": "de_dust2" },
       { "name": "Competitive", "displayName": "Competitive", "maps": [ "de_dust2", "de_mirage", "de_inferno", "de_nuke" ], "defaultMap": "de_mirage" },
