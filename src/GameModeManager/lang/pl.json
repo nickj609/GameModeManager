@@ -255,5 +255,6 @@
   "schedule.change-now": "Zmiana na zaplanowany tryb {GOLD}{0}{DEFAULT}.",
   "schedule.next-map": "Zaplanowany tryb {GOLD}{0}{DEFAULT} zacznie się na następnej mapie.",
   "panel.not-allowed": "Panel.Allow na tym serwerze wyklucza {0}.",
-  "general.validation.map-changing": "Mapa jest już zmieniana."
+  "general.validation.map-changing": "Mapa jest już zmieniana.",
+  "commands.menu-rules": "Zasady"
 }

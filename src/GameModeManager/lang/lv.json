@@ -255,5 +255,6 @@
   "schedule.change-now": "Pāriet uz ieplānoto režīmu {GOLD}{0}{DEFAULT}.",
   "schedule.next-map": "Ieplānotais režīms {GOLD}{0}{DEFAULT} sāksies nākamajā kartē.",
   "panel.not-allowed": "Šī servera Panel.Allow neietver {0}.",
-  "general.validation.map-changing": "Karte jau tiek mainīta."
+  "general.validation.map-changing": "Karte jau tiek mainīta.",
+  "commands.menu-rules": "Noteikumi"
 }

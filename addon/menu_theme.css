@@ -1,7 +1,7 @@
 
 /* GameModeManager theme, added after PMM's ui.css by build-menu-addon.ps1.
    Regular menus (!maps, !modes, !settings, !warmup, !game, !menu) use PMM's Mono look, which build-menu-addon.ps1 applies.
-   Its accent is Morosco.io orange (#f5a623) instead of Mono's white, which colours the side bars, the row's focus bar and
+   Its accent is orange (#f5a623) instead of Mono's white, which colours the side bars, the row's focus bar and
    switches like the vote panels. */
 
 /* PMM colours the title with the accent too: it keeps Mono's white, so only the bars are orange */

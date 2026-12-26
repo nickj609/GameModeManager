@@ -255,5 +255,6 @@
   "schedule.change-now": "正在切换到计划模式{GOLD}{0}{DEFAULT}。",
   "schedule.next-map": "计划模式{GOLD}{0}{DEFAULT}将在下一张地图开始。",
   "panel.not-allowed": "此服务器的 Panel.Allow 未包含 {0}。",
-  "general.validation.map-changing": "地图已在更换中。"
+  "general.validation.map-changing": "地图已在更换中。",
+  "commands.menu-rules": "规则"
 }

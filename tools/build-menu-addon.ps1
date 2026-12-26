@@ -1,6 +1,7 @@
 # Builds the client Workshop addon that PanoramaMenuManager and its bridges need, from their release zips.
 # Creates the addon in CS2's csgo_addons folders, copies the panorama files, adds the MODE badge color and compiles.
 # Safe to run again: it replaces only the panorama files below. Publishing stays manual, in Workshop Tools.
+# MOTDManager's pages are copied by its own tools\build-addon.ps1, when its repo is beside this one.
 # The theme is in GameModeManager's addon folder. The vote title tokens and the plugin versions to pack come from the server
 # repo (plugins.yaml), so the addon matches the plugins the server runs. The map pictures are bisect\build-menu-images.ps1's.
 #
@@ -16,7 +17,11 @@ param(
     [string]$ZipFolder = (Join-Path $env:USERPROFILE "Downloads"),
     [string]$CS2Path,
     [string]$ServerRepo = (Join-Path $PSScriptRoot "..\..\cs2-modded-bisect-server"),
-    [switch]$AnyVersion
+    [switch]$AnyVersion,
+    # For MOTDManager's pages. Beside this repo when left out, and without it the addon is built without them
+    [string]$MotdRepo,
+    # Your own banners for MOTDManager's pages, <name>.png, 1624 x 290. The server repo's custom_files\addon\banners when left out
+    [string]$BannerFolder
 )
 
 $ErrorActionPreference = "Stop"
@@ -66,6 +71,12 @@ function Find-CS2 {
     }
     return $null
 }
+
+$motdRepoGiven = [bool]$MotdRepo
+if (-not $motdRepoGiven) { $MotdRepo = Join-Path $PSScriptRoot "..\..\MOTDManager" }
+$motdBuild = Join-Path $MotdRepo "tools\build-addon.ps1"
+$hasMotd = Test-Path -LiteralPath $motdBuild
+if (-not $hasMotd -and $motdRepoGiven) { Stop-WithError "No MOTDManager repo at $MotdRepo." }
 
 if (-not $CS2Path) { $CS2Path = Find-CS2 }
 if (-not $CS2Path) { Stop-WithError "CS2 not found. Pass -CS2Path, and tick Counter-Strike 2 Workshop Tools under CS2 > Properties > DLC in Steam." }
@@ -122,6 +133,35 @@ foreach ($pattern in $zipPatterns) {
     }
     if ($copied -eq 0) { Stop-WithError "$($zip.Name) has no files under $zipPrefix" }
     Write-Host "  $($zip.Name): $copied file(s)"
+}
+
+# MOTDManager's pages, copied by its own build script, which returns the files it added
+$bannersGiven = [bool]$BannerFolder
+if (-not $bannersGiven) { $BannerFolder = Join-Path $ServerRepo "custom_files\addon\banners" }
+$motdImages = @()
+if ($hasMotd) {
+    $motdOptions = @{ CopyTo = $contentDir }
+    # Without the server repo's folder, MOTDManager uses its own addon\banners
+    if ($bannersGiven -or (Test-Path -LiteralPath $BannerFolder)) { $motdOptions.BannerFolder = $BannerFolder }
+    $motd = & $motdBuild @motdOptions
+    if (-not $motd) { Stop-WithError "MOTDManager's build-addon.ps1 didn't add its pages." }
+    $sourceFiles += $motd.SourceFiles
+    $motdImages = @($motd.ImageFiles)
+}
+else {
+    Write-Host "  Building without MOTDManager's pages. To add them, clone https://github.com/nickj609/MOTDManager beside GameModeManager." -ForegroundColor Yellow
+}
+
+# The pages were GameModeManager's own before: remove what earlier builds left, by exact name, so it isn't published
+$oldPictures = @("warning", "shield", "command", "clock", "star", "info", "chat", "people", "trophy", "flag", "banner")
+$oldPictures += @(Get-ChildItem -LiteralPath $BannerFolder -Filter "*.png" -ErrorAction SilentlyContinue | ForEach-Object { "banner_$($_.BaseName.ToLowerInvariant())" })
+$oldFiles = @("panorama/layout/custom_game/gmm_rules.xml", "panorama/styles/custom_game/gmm_rules.css")
+$oldFiles += @($oldPictures | ForEach-Object { "panorama/images/custom_game/gmm/rules_$_.png" })
+foreach ($file in $oldFiles) {
+    $compiledName = (($file -replace '\.xml$', '.vxml_c') -replace '\.css$', '.vcss_c') -replace '\.png$', '_png.vtex_c'
+    foreach ($old in (Join-Path $contentDir $file), (Join-Path $gameDir $compiledName)) {
+        if (Test-Path -LiteralPath $old -PathType Leaf) { Remove-Item -LiteralPath $old -Force }
+    }
 }
 
 foreach ($file in $sourceFiles) {
@@ -210,17 +250,19 @@ Write-Host "  Added the vote title tokens"
 
 # Add the pictures from the server repo's bisect\build-menu-images.ps1: map files, then a CSS class for each map and mode, as the bridge names them.
 # The compiler only takes a PNG through a file:// reference in CSS, and builds it along with that stylesheet.
-$imageFiles = @()
+$imageFiles = $motdImages
 
 # GameModeManager's own pictures (addon\images, from tools\draw-notify-icons.ps1): the notification icons menu_theme.css uses
 $ownImages = Join-Path $PSScriptRoot "..\addon\images"
 $ownTarget = Join-Path $contentDir "panorama\images\custom_game\gmm"
 New-Item -ItemType Directory -Force -Path $ownTarget | Out-Null
-foreach ($picture in Get-ChildItem -LiteralPath $ownImages -Filter "*.png") {
+$ownPictures = @(Get-ChildItem -LiteralPath $ownImages -Filter "*.png")
+foreach ($picture in $ownPictures) {
     Copy-Item -LiteralPath $picture.FullName -Destination (Join-Path $ownTarget $picture.Name) -Force
     $imageFiles += "panorama/images/custom_game/gmm/$($picture.Name)"
 }
-Write-Host "  Added $($imageFiles.Count) notification icon(s)"
+Write-Host "  Added $($ownPictures.Count) icon(s)"
+
 $imagesDir = Join-Path $env:USERPROFILE "Documents\CS2\addon-images"
 $manifestPath = Join-Path $imagesDir "images.json"
 if (Test-Path $manifestPath) {

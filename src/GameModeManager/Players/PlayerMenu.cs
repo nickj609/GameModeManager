@@ -215,6 +215,16 @@ namespace GameModeManager.Players
                 }
             }
 
+            // MOTDManager's pages, named after their commands
+            foreach (string _page in MotdPages.Commands())
+            {
+                MenuActions.Add(menu, _page == "rules" ? _localizer.Localize("commands.menu-rules") : MotdPages.Label(_page), (player, option) =>
+                {
+                    MenuFactory.Api?.CloseMenu(player);
+                    player.ExecuteClientCommandFromServer($"css_{_page}");
+                });
+            }
+
             if (_languages.Count > 1)
             {
                 menu?.AddMenuOption(_localizer.Localize("commands.menu-language"), (player, option) =>

@@ -49,6 +49,12 @@ namespace GameModeManager.Integrations.Store
         public static bool OwnsAll(object api, CCSPlayerController player) => Members.Call(StoreMembers.IsVip, api, player) is true;
 
         public static Dictionary<string, string>? Item(object api, string id) => Members.Call(StoreMembers.GetItem, api, id) as Dictionary<string, string>;
+
+        // The store's own items, not copies: a change to one applies until the store is reloaded. None if the store changed this
+        public static IEnumerable<Dictionary<string, string>> ItemsOfType(object api, string type) =>
+            Binder.For(StoreMembers.Legs)?.Call(StoreMembers.ItemsByType, api, type) is List<KeyValuePair<string, Dictionary<string, string>>> items
+                ? items.Select(item => item.Value) : Enumerable.Empty<Dictionary<string, string>>();
+
         public static bool Buy(object api, CCSPlayerController player, Dictionary<string, string> item) => Members.Call(StoreMembers.Purchase, api, player, item) is true;
         public static bool Equip(object api, CCSPlayerController player, Dictionary<string, string> item) => Members.Call(StoreMembers.Equip, api, player, item) is true;
         public static bool Sell(object api, CCSPlayerController player, Dictionary<string, string> item) => Members.Call(StoreMembers.Sell, api, player, item) is true;

@@ -255,5 +255,6 @@
   "schedule.change-now": "Passage au mode programmé {GOLD}{0}{DEFAULT}.",
   "schedule.next-map": "Le mode programmé {GOLD}{0}{DEFAULT} commence à la prochaine carte.",
   "panel.not-allowed": "Panel.Allow sur ce serveur exclut {0}.",
-  "general.validation.map-changing": "La carte est déjà en train de changer."
+  "general.validation.map-changing": "La carte est déjà en train de changer.",
+  "commands.menu-rules": "Règles"
 }

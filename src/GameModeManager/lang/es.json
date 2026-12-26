@@ -255,5 +255,6 @@
   "schedule.change-now": "Cambiando al modo programado {GOLD}{0}{DEFAULT}.",
   "schedule.next-map": "El modo programado {GOLD}{0}{DEFAULT} empieza en el próximo mapa.",
   "panel.not-allowed": "Panel.Allow en este servidor excluye {0}.",
-  "general.validation.map-changing": "El mapa ya está cambiando."
+  "general.validation.map-changing": "El mapa ya está cambiando.",
+  "commands.menu-rules": "Reglas"
 }

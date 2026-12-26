@@ -52,7 +52,7 @@ namespace GameModeManager.Common
                         Configs[path] = (written, root);
                     return root;
                 }
-                catch (Exception error) when (error is JsonException or IOException)
+                catch (Exception error) when (error is JsonException or IOException or UnauthorizedAccessException)
                 {
                     return null;
                 }

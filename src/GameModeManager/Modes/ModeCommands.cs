@@ -21,6 +21,7 @@ namespace GameModeManager.Modes
         private ServerManager _serverManager;
         private Config _config = new Config();
         private MapChooserBridge _mapChooser;
+        private StoreLegs _storeLegs;
         private RtvSwitch _rtvSwitch;
         private GameModeEvents _events;
         private AdminPanel _adminPanel;
@@ -28,11 +29,12 @@ namespace GameModeManager.Modes
         private readonly HashSet<string> _unknownModes = new(StringComparer.OrdinalIgnoreCase); // Names css_gamemode already warned about
 
         // Define class constructor
-        public ModeCommands(AdminPanel adminPanel, RtvSwitch rtvSwitch, PluginState pluginState, StringLocalizer localizer, ServerManager serverManager, ModeMenus modeMenus, MapMenus mapMenus, MapChooserBridge mapChooser, GameModeEvents events, ILogger<ModeCommands> logger)
+        public ModeCommands(AdminPanel adminPanel, RtvSwitch rtvSwitch, StoreLegs storeLegs, PluginState pluginState, StringLocalizer localizer, ServerManager serverManager, ModeMenus modeMenus, MapMenus mapMenus, MapChooserBridge mapChooser, GameModeEvents events, ILogger<ModeCommands> logger)
         {
             _logger = logger;
             _adminPanel = adminPanel;
             _rtvSwitch = rtvSwitch;
+            _storeLegs = storeLegs;
             _events = events;
             _mapChooser = mapChooser;
             _mapMenus = mapMenus;
@@ -93,6 +95,7 @@ namespace GameModeManager.Modes
 
                         // RTV is on unless this mode's cfg says otherwise
                         _rtvSwitch.ResetForMode();
+                        _storeLegs.Reset();
 
                         // GG1's extend and round-win votes are what GG1MapChooser.json says, unless this mode's cfg says otherwise
                         _mapChooser.ResetVoteOptions();
