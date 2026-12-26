@@ -47,7 +47,8 @@ namespace GameModeManager.Integrations.GG1MapChooser
         private List<Regex>? _center;
         private List<Regex>? _chat;
         private List<Regex>? _random;
-        private int _announcedTick = -1000;
+        private const int NotYet = -1000;
+        private int _announcedTick = NotYet;
         private string _announced = "";
 
         // Load config
@@ -68,6 +69,8 @@ namespace GameModeManager.Integrations.GG1MapChooser
         // Define on map start behavior
         public void OnMapStart(string map)
         {
+            // The ticks start again with each map: the last map's would count as just now
+            _announcedTick = NotYet;
             Hook();
         }
 

@@ -74,6 +74,7 @@ namespace GameModeManager.Rotation
             _holdTimer = null;
             _pluginState.Game.MapHeld = false;
             _holdTimedOut = false;
+            _askedMap = null; // That change is over. Kept, a vote's winner that fails on this map would be taken for it (GiveUpMapChange)
             _pluginState.Game.CountdownRunning = false;
             _countdownShown = false;
 
