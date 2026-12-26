@@ -55,6 +55,13 @@ namespace GameModeManager.Common
             return names.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).All(IsLoaded);
         }
 
+        // The name in what css_plugins is given: "plugins/disabled/MatchZy/MatchZy.dll" is MatchZy
+        public static string NameIn(string plugin)
+        {
+            string name = plugin[(plugin.LastIndexOfAny(new[] { '/', '\\' }) + 1)..];
+            return name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) ? name[..^4] : name;
+        }
+
         // That plugin, when it's loaded
         public static IPlugin? Find(string name)
         {

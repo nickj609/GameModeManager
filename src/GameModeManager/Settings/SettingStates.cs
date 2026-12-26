@@ -330,7 +330,7 @@ namespace GameModeManager.Settings
             else if (name.Equals("css_plugins", StringComparison.OrdinalIgnoreCase) && words.Count > 2)
             {
                 string action = words[1].ToLowerInvariant();
-                string plugin = words[2].EndsWith(".dll", StringComparison.OrdinalIgnoreCase) ? Path.GetFileNameWithoutExtension(words[2]) : words[2];
+                string plugin = LoadedPlugins.NameIn(words[2]);
                 if (action is "load" or "start")
                     checks.Plugins[plugin] = true;
                 else if (action is "unload" or "stop")

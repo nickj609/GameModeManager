@@ -21,6 +21,7 @@ namespace GameModeManager.Panel
         private AdminPanel _adminPanel;
         private PanelData _data;
         private PanelCountries _countries;
+        private ModeCfgs _modeCfgs;
         private Config _config = new();
         private string _version = "";
         private HashSet<string>? _assemblies;   // The names of the assemblies loaded, as Loaded last found them
@@ -28,7 +29,7 @@ namespace GameModeManager.Panel
 
         // Define class constructor
         public PanelReport(PluginState pluginState, SettingStates settingStates, MapChooserBridge mapChooser, VoteService voteService,
-            GameRules gameRules, ActionMenus actionMenus, AdminPanel adminPanel, PanelData data, PanelCountries countries)
+            GameRules gameRules, ActionMenus actionMenus, AdminPanel adminPanel, PanelData data, PanelCountries countries, ModeCfgs modeCfgs)
         {
             _pluginState = pluginState;
             _settingStates = settingStates;
@@ -39,6 +40,7 @@ namespace GameModeManager.Panel
             _adminPanel = adminPanel;
             _data = data;
             _countries = countries;
+            _modeCfgs = modeCfgs;
         }
 
         // Load config
@@ -81,7 +83,14 @@ namespace GameModeManager.Panel
                 VoteInProgress = _voteService.InProgress || _mapChooser.VoteInProgress(),
                 Votes = Votes(),
                 Modes = game.Modes.Values.OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase)
-                    .Select(m => new PanelMode { Name = m.Name, DisplayName = m.Name, Maps = m.MapSet.Select(map => map.Name).ToList(), DefaultMap = m.DefaultMap?.Name }).ToList(),
+                    .Select(m => new PanelMode
+                    {
+                        Name = m.Name,
+                        DisplayName = m.Name,
+                        Maps = m.MapSet.Select(map => map.Name).ToList(),
+                        DefaultMap = m.DefaultMap?.Name,
+                        Rules = _modeCfgs.Of(m.Name)?.Rules
+                    }).ToList(),
                 Maps = game.Maps.Values.OrderBy(m => m.DisplayName, StringComparer.OrdinalIgnoreCase)
                     .Select(m => new PanelItem { Name = m.Name, DisplayName = m.DisplayName }).ToList(),
                 Settings = game.Settings.Values.Where(s => !SettingMenus.Hidden(s)).OrderBy(s => s.DisplayName, StringComparer.OrdinalIgnoreCase)

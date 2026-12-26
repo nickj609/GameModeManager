@@ -229,6 +229,7 @@ namespace GameModeManager.Panel
     {
         public List<string> Maps { get; set; } = new();
         public string? DefaultMap { get; set; }         // The map a change to this mode goes to (its DefaultMap), or null
+        public Dictionary<string, string>? Rules { get; set; } // The rules its cfgs set, as ConVars (ModeCfg.RuleConVars); null while they aren't known
     }
 
     public sealed class PanelSetting : PanelItem

@@ -632,3 +632,5 @@ The optional [GameModeManager web panel](https://github.com/nickj609/GameModeMan
 > An empty CS2 server goes to sleep. The panel still shows it and its commands still run: one that changes the game wakes the server for 3 minutes. A command the game can't get to within 12 seconds isn't run at all, and the panel says so.
 >
 > Every command from the panel is logged as `[Panel] <admin> (<SteamID>): <command>`, and players see the same chat lines as when an admin uses the in-game menus. Admin and player names reach the panel and the log without control characters.
+>
+> The panel lists each mode's rules, like the rounds, friendly fire and starting weapons. GameModeManager reads them from the cfgs a map in that mode runs, without running them: `server.cfg`, the game's own `gamemode_*.cfg`, the mode's cfg and its `_settings.cfg`, with every cfg those run, and MatchZy's when the mode loads it. They're read again at each map start. What a plugin changes by itself isn't in them.

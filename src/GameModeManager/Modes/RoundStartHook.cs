@@ -71,7 +71,8 @@ namespace GameModeManager.Modes
         public static string? Next(string? own, bool left) => own == null ? left ? Nothing : null : own.Contains('"') ? null : own;
 
         // <mode>_settings.cfg, which runs at each map start
-        public static string SettingsConfig(IMode mode) => $"{PluginExtensions.RemoveCfgExtension(mode.Config)}_settings.cfg";
+        public static string SettingsConfig(IMode mode) => SettingsConfig(mode.Config);
+        internal static string SettingsConfig(string config) => $"{PluginExtensions.RemoveCfgExtension(config)}_settings.cfg";
 
         private static string? In(string cfg) => WarmupSnapshot.Read(cfg, WarmupSnapshot.ReadCfg).RoundStart;
     }

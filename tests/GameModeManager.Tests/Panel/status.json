@@ -11,7 +11,8 @@
     "voteInProgress": false,
     "votes": { "canStart": true, "unavailable": null, "canStartRandom": true, "randomUnavailable": null },
     "modes": [
-      { "name": "Casual", "displayName": "Casual", "maps": [ "de_dust2", "de_mirage", "de_inferno" ], "defaultMap": "de_dust2" },
+      { "name": "Casual", "displayName": "Casual", "maps": [ "de_dust2", "de_mirage", "de_inferno" ], "defaultMap": "de_dust2",
+        "rules": { "mp_maxrounds": "15", "mp_match_can_clinch": "1", "mp_friendlyfire": "1", "ff_damage_reduction_bullets": "0", "mp_solid_teammates": "2" } },
       { "name": "Competitive", "displayName": "Competitive", "maps": [ "de_dust2", "de_mirage", "de_inferno", "de_nuke" ], "defaultMap": "de_mirage" },
       { "name": "Deathmatch", "displayName": "Deathmatch", "maps": [ "de_dust2", "aim_map" ], "defaultMap": "aim_map" },
       { "name": "BattleBall", "displayName": "Battle Ball", "maps": [ "battleball" ], "defaultMap": "battleball" }

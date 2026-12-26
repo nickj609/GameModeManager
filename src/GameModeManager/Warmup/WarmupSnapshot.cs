@@ -116,18 +116,19 @@ namespace GameModeManager.Warmup
         {
             int gameType = ConVar.Find("game_type")?.GetPrimitiveValue<int>() ?? -1;
             int gameMode = ConVar.Find("game_mode")?.GetPrimitiveValue<int>() ?? -1;
-
-            return (gameType, gameMode) switch
-            {
-                (0, 0) => "gamemode_casual.cfg",
-                (0, 1) => "gamemode_competitive.cfg",
-                (0, 2) => "gamemode_competitive2v2.cfg",
-                (1, 0) => "gamemode_armsrace.cfg",
-                (1, 1) => "gamemode_demolition.cfg",
-                (1, 2) => "gamemode_deathmatch.cfg",
-                _ => null
-            };
+            return GameModeConfig(gameType, gameMode);
         }
+
+        internal static string? GameModeConfig(int gameType, int gameMode) => (gameType, gameMode) switch
+        {
+            (0, 0) => "gamemode_casual.cfg",
+            (0, 1) => "gamemode_competitive.cfg",
+            (0, 2) => "gamemode_competitive2v2.cfg",
+            (1, 0) => "gamemode_armsrace.cfg",
+            (1, 1) => "gamemode_demolition.cfg",
+            (1, 2) => "gamemode_deathmatch.cfg",
+            _ => null
+        };
 
         // The game's gamemode cfgs (gamemode_deathmatch.cfg ...), which a warmup cfg can exec
         private static bool IsGameModeConfig(string cfg) => Path.GetFileName(cfg).StartsWith("gamemode_", StringComparison.OrdinalIgnoreCase);
@@ -226,7 +227,7 @@ namespace GameModeManager.Warmup
         }
 
         // One line's commands, split at ; and ended by //, as the console does: neither counts inside quotes
-        private static IEnumerable<List<string>> Commands(string line)
+        internal static IEnumerable<List<string>> Commands(string line)
         {
             var command = new List<string>();
             var token = new StringBuilder();
@@ -273,7 +274,7 @@ namespace GameModeManager.Warmup
         }
 
         // As exec finds it: from the cfg folder, with .cfg added when it has no extension
-        private static string Normalize(string cfg)
+        internal static string Normalize(string cfg)
         {
             string path = cfg.Trim().Replace('\\', '/').TrimStart('/');
             return Path.HasExtension(path) ? path : path + ".cfg";

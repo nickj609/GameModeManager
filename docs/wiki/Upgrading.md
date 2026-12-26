@@ -69,6 +69,6 @@ The panel and GameModeManager talk over one protocol (version 1), so every panel
 | 2.4.1 | Discord posts show the picture of the map a mode change goes to |
 | 2.5.0 | Skins (WeaponPaints), Store (cs2-store), VIP (VIPCore), Ranks & missions (K4-System) |
 | 2.6.0 | Linked accounts and shared IPs (CS2-SimpleAdmin), K4-System's Kills board, stats and achievements |
-| 2.7.0 | Agents in the Store, ban appeals sent to the staff of the server that banned, K4-System's K/D and HS% boards, commands and a live status while an empty server sleeps, and `Panel.Allow`: the panel turns off what a server doesn't take |
+| 2.7.0 | Agents in the Store, ban appeals sent to the staff of the server that banned, K4-System's K/D and HS% boards, each mode's rules, commands and a live status while an empty server sleeps, and `Panel.Allow`: the panel turns off what a server doesn't take |
 
 Update GameModeManager on every server when you update the panel, so each page works on all of them.
