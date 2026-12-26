@@ -80,9 +80,10 @@ namespace GameModeManager.Integrations.GG1MapChooser
 
         // GG1 answers nothing, so what it would refuse is refused here: a vote running, or a map its list doesn't have (another
         // mode's, or any map while the pool is only modes). Without a pool of GameModeManager's, what GG1 has isn't known.
+        // In a MatchZy series too: MatchZy changes to its own next map, and GG1 forgets the pick there.
         public bool SetNextMap(IMap map)
         {
-            if (!Available || VoteInProgress() || _activePool?.ContainsKey(map.Name) == false)
+            if (!Available || MatchZyMatch.Series || VoteInProgress() || _activePool?.ContainsKey(map.Name) == false)
                 return false;
 
             Server.ExecuteCommand($"setnextmap {map.Name}");
@@ -91,7 +92,7 @@ namespace GameModeManager.Integrations.GG1MapChooser
         }
 
         // Why SetNextMap or SetNextMode said no: the text for the admin, with the map or mode as {0}
-        public string WhyNotNext => !Available ? "admin.no-map-chooser" : VoteInProgress() ? "admin.vote-unavailable" : "admin.not-next";
+        public string WhyNotNext => !Available ? "admin.no-map-chooser" : MatchZyMatch.Series ? "vote.series" : VoteInProgress() ? "admin.vote-unavailable" : "admin.not-next";
 
         // Why StartMapVote or StartModeVote said no
         public string WhyNoVote => !Available ? "admin.no-map-chooser" : MatchZyMatch.Series ? "vote.series" : "admin.vote-unavailable";

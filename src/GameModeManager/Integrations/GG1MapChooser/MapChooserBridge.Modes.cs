@@ -83,10 +83,10 @@ namespace GameModeManager.Integrations.GG1MapChooser
             return candidates.Count > 0 ? candidates[Random.Shared.Next(candidates.Count)] : null;
         }
 
-        // Sets a mode as GG1's next map, the same result as a mode winning a vote
+        // Sets a mode as GG1's next map, the same result as a mode winning a vote. Refused when SetNextMap is.
         public bool SetNextMode(IMode mode)
         {
-            if (!Available || _activePool == null || VoteInProgress() || !CanBeNextMode(mode))
+            if (!Available || MatchZyMatch.Series || _activePool == null || VoteInProgress() || !CanBeNextMode(mode))
                 return false;
 
             Server.ExecuteCommand($"setnextmap {EnsureModeEntry(mode)}");
