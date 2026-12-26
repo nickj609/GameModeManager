@@ -82,11 +82,15 @@ namespace GameModeManager.Integrations.Store
         // Every 30 s, once cs2-store is on the server (in plugins/ or plugins/disabled, or loaded): without it there's nothing to do
         private void Watch()
         {
-            if (_timer == null && _plugin != null && PanelPlugins.Installed(StoreLink.Folder))
-                _timer = _plugin.AddTimer(30, Tick, TimerFlags.REPEAT);
+            if (_timer != null || _plugin == null || !PanelPlugins.Installed(StoreLink.Folder))
+                return;
+            _timer = _plugin.AddTimer(30, Tick, TimerFlags.REPEAT);
+            // Purchases are watched from the start (all plugins have loaded by then), not only from the first tick
+            _plugin.AddTimer(1, () => Attach());
         }
 
-        private void Tick()
+        // Watches the store's purchases: the copy that's loaded now. Its API, or null when it isn't
+        private object? Attach()
         {
             try
             {
@@ -99,6 +103,20 @@ namespace GameModeManager.Integrations.Store
                         StoreLink.OnPurchase(api, OnPurchase, true);
                     _watched = api;
                 }
+                return api;
+            }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                Warn((error.InnerException ?? error).Message);
+                return null;
+            }
+        }
+
+        private void Tick()
+        {
+            try
+            {
+                object? api = Attach();
                 if (api != null)
                     RefundReturning(api);
                 if (api != null && _config.Store.MissionCredits.Enabled)

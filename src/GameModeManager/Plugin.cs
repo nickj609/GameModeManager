@@ -127,7 +127,9 @@ namespace GameModeManager
                 _pluginState.Game.RecentModes = saved.RecentModes.ToList();
                 _pluginState.Game.MapRotations = saved.MapRotations;
                 _pluginState.Game.RtvInMode = saved.RtvInMode;
-                _pluginState.MapStartedUtc = saved.MapStartedUtc;
+                // Not in a file from before 2.7.0: then every old round backup would count as this map's
+                if (saved.MapStartedUtc != default)
+                    _pluginState.MapStartedUtc = saved.MapStartedUtc;
                 if (saved.WarmupScheduled)
                     _warmupManager.ScheduleWarmup(saved.WarmupMode);
                 // Set by an admin, the panel or the mode's cfg, which doesn't run again: kept unless the config changed since
@@ -168,8 +170,9 @@ namespace GameModeManager
         // match starts, which ends a time limit as it always does (TimeLimitManager's match start)
         private void SaveState(bool keepTimeLimit)
         {
+            // With a config that was refused nothing loaded, and what the last load saved stays
             string map = RunningMap();
-            if (map.Length == 0)
+            if (map.Length == 0 || Config is null)
                 return;
 
             new ReloadState
@@ -197,6 +200,7 @@ namespace GameModeManager
         public override void OnAllPluginsLoaded(bool hotReload)
         {
             base.OnAllPluginsLoaded(hotReload);
+            LoadedPlugins.Refresh();
 
             // Check if PanoramaMenuManager is installed
             try

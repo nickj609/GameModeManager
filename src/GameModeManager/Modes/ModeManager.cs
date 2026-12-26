@@ -105,6 +105,10 @@ namespace GameModeManager.Modes
                 _pluginState.Game.CurrentMode = currentMode;
             else
                 _logger.LogWarning($"Cannot find mode {_config.GameModes.Default.Name} in mode list.");
+
+            // The game only says "couldn't exec" in the console, and players would vote for a mode that changes nothing
+            if (WarmupSnapshot.MissingConfigs(_pluginState.Game.Modes.Values, WarmupSnapshot.ReadCfg) is { Count: > 0 } missing)
+                _logger.LogWarning("The cfg of these modes isn't in csgo/cfg, so choosing them only changes the map: {Modes}", string.Join(", ", missing));
         }
     }
 }

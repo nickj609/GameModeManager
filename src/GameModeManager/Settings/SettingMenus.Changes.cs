@@ -145,7 +145,7 @@ namespace GameModeManager.Settings
         // would undo it (bots.cfg sets bot_difficulty, for one), so the changes made on this map are run again after that.
         private void RunFile(string setting, string file)
         {
-            Server.ExecuteCommand($"exec {_config.Settings.Folder}/{file}");
+            Run(file);
             _changedThisMap.RemoveAll(change => change.Setting.Equals(setting, StringComparison.OrdinalIgnoreCase));
             _changedThisMap.Add((setting, file));
         }
@@ -153,7 +153,14 @@ namespace GameModeManager.Settings
         private void OnWarmupEnded()
         {
             foreach ((string _, string file) in _changedThisMap)
-                Server.ExecuteCommand($"exec {_config.Settings.Folder}/{file}");
+                Run(file);
+        }
+
+        private void Run(string file)
+        {
+            string cfg = $"{_config.Settings.Folder}/{file}";
+            RoundStartHook.Changed(cfg);
+            Server.ExecuteCommand($"exec {cfg}");
         }
 
         // Define API methods

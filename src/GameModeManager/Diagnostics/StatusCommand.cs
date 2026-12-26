@@ -77,8 +77,17 @@ namespace GameModeManager.Diagnostics
                 $"Rotation: maps {OnOff(_pluginState.Game.RotationsEnabled)}, modes {OnOff(rotation.ModeRotation)} (every {rotation.ModeInterval}, {rotation.ModeVote}, skipped maps count: {OnOff(rotation.CountSkippedMaps)}), schedules {OnOff(rotation.ModeSchedules)}, when empty {OnOff(rotation.WhenServerEmpty)}",
                 $"Mode rotation now: {_pluginState.Game.MapRotations} map(s) counted, this map ends with a mode change: {(_mapChooser.ModeChangeDue() ? (_mapChooser.ModesOnly ? "yes, by vote" : "yes, random") : "no")}",
                 $"Next map messages: {(_config.MapChooser.NextMapMessages ? "GameModeManager's" : "GG1MapChooser's")}",
-                $"Settings: {SettingsStatus()}"
+                $"Settings: {SettingsStatus()}",
+                $"Mode cfgs: {ConfigsStatus()}"
             };
+        }
+
+        // Read now, so a cfg that was added or taken away since the load counts
+        private string ConfigsStatus()
+        {
+            var modes = _pluginState.Game.Modes.Values.Concat(_pluginState.Game.WarmupModes.Values);
+            List<string> missing = WarmupSnapshot.MissingConfigs(modes, WarmupSnapshot.ReadCfg);
+            return missing.Count == 0 ? "found" : $"MISSING for {string.Join(", ", missing)}";
         }
 
         // How many settings are on and off now, and which ones show no state (their cfg files set nothing that can be checked)

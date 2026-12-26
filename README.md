@@ -71,7 +71,7 @@ Players choose what to play next with [GG1MapChooser](https://github.com/ssypche
 - **Only the right maps:** votes and nominations only list maps from the current game mode, so a surf server won't offer a competitive map.
 - **Change the mode by vote:** one other game mode can appear in the vote beside the maps, and if it wins, the server changes to it. Votes can also choose a map at random from the current mode.
 - **Vote your way:** the ⚙ button at the top of the vote panel picks how each player votes: mouse, WASD, number keys or chat. Click it, or press `R` with WASD or `0` with number keys. **Auto** follows the style the player chose in `!menu`, and their `!menu` choice doesn't change.
-- **Quick yes/no votes:** type `!changemap` or `!changemode` to pick from a list, or add a name to vote on it straight away, like `!changemode Gun Game`.
+- **Quick yes/no votes:** type `!changemap` or `!changemode` to pick from a list, or add a name to vote on it straight away, like `!changemode Gun Game`. Off until you set `Votes.Enabled` to `true` (and `Votes.GameModes` for modes).
 - **Handy commands:** `!nextmap` shows what's next, `!timeleft` shows the time remaining, and `!game` puts these all in one menu.
 
 Admins can start a random vote or a yes/no vote from **Start vote** in `!maps`, `!modes` and the admin menu.
@@ -87,7 +87,7 @@ With `Votes.Style` set to `"native"`, map and mode votes like `!changemap de_dus
 
 GG1MapChooser is **required** since 2.0.0: it picks the maps, and GameModeManager picks the mode and decides when the map changes. GameModeManager 1.0.x had its own RTV and map menus, so stay on 1.0.x if you need those.
 
-- **Map lists:** GameModeManager builds one map list per mode from your map groups in `cfg/GGMCmaps.tuning.json`. Change `weight`, `minplayers` and `maxplayers` there and your changes are kept. GG1's own pool vote can't be used with this.
+- **Map lists:** GameModeManager builds one map list per mode from your map groups in `cfg/GGMCmaps.tuning.json`. Change `weight`, `minplayers` and `maxplayers` there and your changes are kept. A `GGMCmaps.json` you had before GameModeManager is kept as a `.bak` file beside it. GG1's own pool vote can't be used with this.
 - **Settings:** `MapChooser.Rtv` turns `!rtv` and `!nominate` off, and end-of-map votes and rotations keep working. For one mode, add `css_mapvote_rtv false` to its `<mode>_settings.cfg`. In `GameModes.List`, a mode's `InVotes: false` keeps it out of votes, `!nominate`, `!changemode` and random picks, and `InRotation: false` keeps it out of mode rotation. `MinPlayers` and `MaxPlayers` (off by default) keep it out of player votes and `!nominate` outside that player count, and player menus show it greyed out with the players it's for. Random picks prefer modes that fit. Choosing a mode by name in admin commands and menus ignores them. Admins and schedules can still choose it. `MapChooser.ModesInVotes` turns modes in votes off. `MapChooser.TriggerSecondsBeforeEnd` (default 60) and `TriggerKillsBeforeEnd` (default 13) set when the end-of-map vote starts on time-limited matches and arms race.
 - **Map changes:** at the end of a match, GameModeManager changes to the winning map, or a random one if nobody voted, after a short countdown. With `Rotation.Enabled: false` it leaves the map alone. If nobody votes, the random pick can also land on the mode in the vote. GameModeManager announces the next map or mode itself, as a notification and a chat line (`MapChooser.NextMapMessages`).
 - **Mode rotation:** with `Rotation.ModeRotation`, the mode changes every `ModeInterval` maps. On the map where it changes, `ModeVote: "random"` skips the map vote and picks a random mode, and `"vote"` makes every vote on that map, `!rtv` included, a vote on modes only. `CountSkippedMaps` decides whether maps left early count. Random picks and mode votes skip the last `RecentModes` modes played, so the same few modes don't keep coming back. Players are told at the start of that map's match.
@@ -200,8 +200,8 @@ The links above have their source. Their licenses, and those of the libraries in
 | `!currentmap` | Displays the current map.                                                |
 | `!currentmode` | Displays the current game mode.                                          |
 | `!menu` | Choose your menu style. |
-| `!changemap` | Menu of the current mode's maps; picking one starts a yes/no vote to change to it. |
-| `!changemode` | Menu of modes; picking one starts a yes/no vote to change to it.         |
+| `!changemap` | Menu of the current mode's maps; picking one starts a yes/no vote to change to it. Off by default (`Votes.Enabled`). |
+| `!changemode` | Menu of modes; picking one starts a yes/no vote to change to it. Off by default (`Votes.Enabled` and `Votes.GameModes`). |
 | `!changesetting` | Menu of settings, each shown as on or off; pick one to start a vote on turning it the other way.     |
 | `!ready` / `!unready` | In a warmup with ready-up (`Warmup.Ready`): says you're ready, or not any more. The warmup ends once enough players are. |
 | `!actions` | Menu of actions: the Rounds page (pause, timeouts, replaying a round) and the cfgs in `cfg/actions/`, like adding a bot. Admins run them; players see only the ones they can run or vote on. |

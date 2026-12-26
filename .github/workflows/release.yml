@@ -186,9 +186,10 @@ jobs:
   # Publishes the package when its version isn't on NuGet yet, so a run can also catch up after a missed one. Uses NuGet's
   # Trusted Publishing, so there's no key to store: nuget.org needs a policy for this repo and release.yml. It also goes to
   # GitHub Packages, which is what the repo's Packages list shows.
+  # After the release: when that fails, its version isn't on NuGet either. Without a new version there's no release to wait for.
   nuget:
-    needs: build
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [build, publish]
+    if: ${{ !cancelled() && needs.build.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.publish.result) && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
     runs-on: windows-latest
     permissions:
       contents: read

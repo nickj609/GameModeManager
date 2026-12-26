@@ -6,6 +6,7 @@ using CounterStrikeSharp.API.Core;
 using Microsoft.Extensions.Logging;
 using GameModeManager.Shared.Models;
 using Microsoft.Extensions.Localization;
+using CounterStrikeSharp.API.Modules.Timers;
 
 // Declare namespace
 namespace GameModeManager.Integrations.SimpleAdmin
@@ -59,6 +60,7 @@ namespace GameModeManager.Integrations.SimpleAdmin
         private const string HintSeparator = " · ";
         private PluginBinding? _members;
         private object? _api;
+        private object? _failedApi;
         public bool Active => _api != null;
         private Action? _readyHandler;
         private readonly ConditionalWeakTable<object, string> _titles = new(); // Each page's title, for PMM_SimpleAdmin's arrows
@@ -81,24 +83,42 @@ namespace GameModeManager.Integrations.SimpleAdmin
         }
 
         // Define class methods
-        // After all plugins loaded. SimpleAdmin fires its ready event when its data is loaded, also after a reload of it.
+        // After all plugins loaded. SimpleAdmin can also load later (its database wasn't set up yet) or be replaced by a new
+        // copy, so it's looked for again.
         public void Initialize()
         {
             if (!_config.AdminPanel.Enabled)
                 return;
 
+            Attach();
+            _plugin?.AddTimer(10.0f, Attach, TimerFlags.REPEAT);
+        }
+
+        // SimpleAdmin fires its ready event when its data is loaded, also after a reload of it
+        private void Attach()
+        {
             // Checked now, so a changed member is logged at load: PMM_SimpleAdmin's for the arrows too
             _members = SimpleAdminLink.Members();
             SimpleAdminArrows.Members();
             if (_members == null || !_members.On(SimpleAdminMembers.Section))
                 return;
 
+            object? api;
             try
             {
-                _api = SimpleAdminLink.Api(_members);
-                if (_api == null)
-                    return;
+                api = SimpleAdminLink.Api(_members);
+            }
+            catch (Exception)
+            {
+                return; // Still loading, or on its way out: looked for again
+            }
+            if (api == null || ReferenceEquals(api, _api) || ReferenceEquals(api, _failedApi))
+                return;
 
+            try
+            {
+                Detach(); // From the copy it replaces
+                _api = api;
                 _readyHandler = () => Server.NextFrame(Register);
                 _members.Event(SimpleAdminMembers.Ready).AddEventHandler(_api, _readyHandler);
                 Register();
@@ -111,12 +131,15 @@ namespace GameModeManager.Integrations.SimpleAdmin
             }
             catch (Exception ex)
             {
+                _failedApi = api; // Said once: not tried again with this copy
                 _api = null;
                 _logger.LogWarning("CS2-SimpleAdmin section not added: {Message}", (ex.InnerException ?? ex).Message);
             }
         }
 
-        public void Unload()
+        public void Unload() => Detach();
+
+        private void Detach()
         {
             if (_api == null)
                 return;

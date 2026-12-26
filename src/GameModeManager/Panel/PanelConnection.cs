@@ -145,10 +145,13 @@ namespace GameModeManager.Panel
                     using (JsonDocument answer = JsonDocument.Parse(first ?? "{}"))
                     {
                         string type = TypeOf(answer.RootElement);
-                        if (type != "welcome")
-                            refused = type == "error" && answer.RootElement.TryGetProperty("message", out var message) && message.ValueKind == JsonValueKind.String
+                        if (type == "error")
+                            refused = answer.RootElement.TryGetProperty("message", out var message) && message.ValueKind == JsonValueKind.String
                                 ? message.GetString() ?? ""
-                                : "no welcome";
+                                : "no reason given";
+                        // Closed first (a panel that's stopping), or a message that overtook the welcome: tried again soon
+                        else if (type != "welcome")
+                            throw new IOException("it ended the link before its welcome");
                     }
                     if (refused != null)
                     {
@@ -235,7 +238,7 @@ namespace GameModeManager.Panel
         // What an answer other than a link means, in words the server's owner can act on. Null: the error says it
         internal static string? Refusal(int status) => status switch
         {
-            400 => "it only takes a secure link. Use wss:// in Panel.Url, and have the proxy in front of the panel pass X-Forwarded-Proto (400)",
+            400 => "it refused the address or the link. The panel's AllowedHosts must have the host in Panel.Url, that needs wss://, and the proxy in front of the panel must pass X-Forwarded-Proto (400)",
             401 => "the token in panel-secrets.json is wrong, or was replaced on the panel. Make a new one in Site settings, Servers (401)",
             403 => "Cloudflare Access refused it. Check AccessClientId and AccessClientSecret in panel-secrets.json (403)",
             404 => "there's no panel at this address. Panel.Url ends in /agent (404)",

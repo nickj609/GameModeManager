@@ -149,6 +149,7 @@ namespace GameModeManager.Panel
         private PanelVotes Votes()
         {
             string? why = !_config.Votes.Enabled ? "Player votes are turned off in GameModeManager's config (Votes.Enabled)."
+                : MatchZyMatch.Series ? "Not available during a match series."
                 : _voteService.InProgress || _mapChooser.VoteInProgress() ? "A vote is running."
                 : _mapChooser.NextMapChosen() ? "The next map is already picked."
                 : !_config.Votes.AllowInWarmup && (_gameRules.WarmupRunning || _pluginState.Game.WarmupRunning) ? "Votes are off during warmup."

@@ -39,6 +39,8 @@ A release's own notes start with what to do when it needs more than this, under 
 - **The panel's console stays on if it was on.** `Panel.Console` is off by default now, but 2.4.0 to 2.6.0 wrote `true` into `GameModeManager.json`, and your values are kept. If you don't use the console, set it to `false`.
 - The bundled cfgs for all-talk, buying, dropping knives and auto-bunnyhop, and the `dm` and `scoutz_only` warmups, changed. If you changed yours, compare them before you put them back: a setting run on each round start (`exec_after_round_start`) now ends with its mode instead of carrying over.
 - A database error, a typo in `GGMCmaps.tuning.json` or a missing GG1MapChooser no longer takes other features with it, and the log says what to fix.
+- The log now names settings in `GameModeManager.json` that don't exist (a misspelled name, or one from an older version) and modes whose cfg isn't there. Nothing else changes for them: they did nothing before either.
+- A `gamemodes_server.txt` without a "mapgroups" block with maps stops the plugin from loading, as a missing file does. It loaded with no modes before.
 - **Shared API:** read-only views of the modes, maps, map groups and settings. The writable `Modes`, `Maps`, `MapGroups` and `Settings`, and the models' setters, are `[Obsolete]`: plugins built against 2.7.0 get a warning for them, and they keep working until 3.0. See [Moving to the read-only members](Shared-API#moving-to-the-read-only-members).
 - The zip has `THIRD-PARTY-NOTICES.txt` and `LICENSE` at its root and in GameModeManager's plugin folder.
 

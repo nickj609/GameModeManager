@@ -115,10 +115,19 @@ namespace GameModeManager.Integrations.GG1MapChooser
                 _modeNames.Add(mode.Name);
             }
 
-            JsonObject? existing = MapPools.ReadJson(MapPools.PoolsFile, _logger, out bool broken) ?? MapPools.ReadJson(MapPools.MapsFile, _logger, out _);
+            JsonObject? tuning = MapPools.ReadJson(MapPools.PoolsFile, _logger, out bool broken);
+            // No pools of GameModeManager's yet: a GGMCmaps.json here is its owner's, from before it, and SetPool replaces it
+            bool first = !broken && tuning == null && File.Exists(MapPools.MapsFile);
+            if (first)
+                MapPools.Keep(MapPools.MapsFile, "GameModeManager writes GGMCmaps.json from now on, with the current mode's maps.", _logger);
+
+            JsonObject? existing = tuning ?? MapPools.ReadJson(MapPools.MapsFile, _logger, out _);
             if (!_config.MapChooser.GeneratePools && existing != null)
             {
                 _pools = existing;
+                // Every mode's pool, for the next start: GGMCmaps.json only ever has the current one
+                if (first)
+                    MapPools.WriteIfChanged(MapPools.PoolsFile, _pools, _logger);
                 return;
             }
 
@@ -127,7 +136,11 @@ namespace GameModeManager.Integrations.GG1MapChooser
             if (broken)
                 _logger.LogError("{File} is left as it is. Until it's fixed, every map has the default weight and no player limits.", MapPools.PoolsFile);
             else if (_pools.Count > 0)
+            {
+                if (tuning != null && MapPools.Lost(tuning, _pools) is { Count: > 0 } lost)
+                    MapPools.Keep(MapPools.PoolsFile, $"Maps with a weight or player limits of their own aren't in the map groups any more, so they leave GGMCmaps.tuning.json: {string.Join(", ", lost)}.", _logger);
                 MapPools.WriteIfChanged(MapPools.PoolsFile, _pools, _logger);
+            }
         }
 
         // Makes GG1 vote / RTV / nominate from this mode's maps: its map file gets only this pool, then it reloads

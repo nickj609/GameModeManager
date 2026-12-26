@@ -94,6 +94,38 @@ public class MapPoolsTests
         Assert.Equal(1, (int)pools["Casual"]!["de_dust2"]!["weight"]!);
     }
 
+    // A map lost to a typo in the map group file took its weight with it: the file is copied first when that's about to happen
+    [Fact]
+    public void NamesTheTunedMapsThatWouldGo()
+    {
+        JsonObject existing = Existing("""
+            { "Casual": { "de_dust2": { "weight": 3 }, "de_nuke": { "weight": 1, "minplayers": 0, "maxplayers": 0 }, "de_train": { "maxplayers": 10 }, "odd": 5 },
+              "Retired": { "de_cache": { "minplayers": 4 } }, "Odd": 5 }
+            """);
+        JsonObject pools = MapPools.Build(new[] { Mode("Casual", new Map("de_dust2")) }, existing);
+        Assert.Equal(new[] { "Casual: de_train", "Retired: de_cache" }, MapPools.Lost(existing, pools));
+        Assert.Empty(MapPools.Lost(pools, pools));
+    }
+
+    // A line copied and not renamed: "an item with the same key" stopped the pools and everything after them
+    [Theory]
+    [InlineData("""{ "Casual": { "de_dust2": { "weight": 3 }, "de_dust2": { "weight": 1 } } }""")]
+    [InlineData("""{ "Casual": {}, "Casual": {} }""")]
+    public void AMapListedTwiceIsABrokenFile(string json)
+    {
+        string file = Path.Combine(Path.GetTempPath(), $"gmm-pools-{Guid.NewGuid():N}.json");
+        try
+        {
+            File.WriteAllText(file, json);
+            Assert.Null(MapPools.ReadJson(file, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, out bool broken));
+            Assert.True(broken);
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
     // JsonNode's string indexer throws on an array or a value: one mode entry that isn't an object once stopped every pool being
     // built, and GG1MapChooser got no maps from GameModeManager at all
     [Theory]

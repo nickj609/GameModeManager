@@ -70,7 +70,7 @@ namespace GameModeManager.Integrations.GG1MapChooser
         // Define on map start behavior
         public void OnMapStart(string map)
         {
-            _timer?.Kill();
+            // It stopped with the last map (STOP_ON_MAPCHANGE), and CounterStrikeSharp may have given its handle to a new timer
             _timer = null;
             _started = false;
             _gameMode = ConVar.Find("game_mode");
@@ -80,7 +80,8 @@ namespace GameModeManager.Integrations.GG1MapChooser
         // Define class methods
         private void Start()
         {
-            if (_started)
+            // MatchZy picks the next map of a series itself
+            if (_started || MatchZyMatch.Series)
                 return;
 
             _started = true;
@@ -150,6 +151,8 @@ namespace GameModeManager.Integrations.GG1MapChooser
 
         private HookResult OnRoundStart(EventRoundStart @event, GameEventInfo info)
         {
+            _mapChooser.ApplyRoundVote();
+
             // One check per second while the map has a time limit
             if (_timer == null && _config.MapChooser.TriggerSecondsBeforeEnd > 0)
             {

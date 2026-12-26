@@ -3,6 +3,7 @@ using System.Collections;
 using System.Reflection;
 using CounterStrikeSharp.API.Core;
 using Microsoft.Extensions.Logging;
+using System.Runtime.ExceptionServices;
 
 // Declare namespace
 namespace GameModeManager.Common
@@ -133,16 +134,21 @@ namespace GameModeManager.Common
                 return null;
 
             Type type = capability.GetType();
-            if (Copies(capability, out IList? copies))
-                return copies is { Count: > 0 } ? (copies[^1] as Delegate)?.DynamicInvoke() : null;
-
             try
             {
+                if (Copies(capability, out IList? copies))
+                    return copies is { Count: > 0 } ? (copies[^1] as Delegate)?.DynamicInvoke() : null;
                 return type.GetMethod("Get", Type.EmptyTypes)?.Invoke(capability, null);
             }
             catch (TargetInvocationException ex) when (ex.InnerException is KeyNotFoundException)
             {
                 return null;
+            }
+            catch (TargetInvocationException ex) when (ex.InnerException != null)
+            {
+                // That plugin's own error, as it threw it: callers look for the ones that mean its API is missing
+                ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
+                throw;
             }
         }
 

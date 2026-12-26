@@ -55,8 +55,8 @@ Player commands are commands that standard players with no administrative rights
 | !menu          | Chooses your menu style.                                                                     |
 | !currentmap    | Displays the current map.                                                                    |
 | !currentmode   | Displays the current game mode.                                                              |
-| !changemap     | Displays a menu of the current mode's maps. Picking one starts a yes/no vote to change to it. |
-| !changemode    | Displays a menu of modes. Picking one starts a yes/no vote to change to it.                  |
+| !changemap     | Displays a menu of the current mode's maps. Picking one starts a yes/no vote to change to it. Off by default (`Votes.Enabled`). |
+| !changemode    | Displays a menu of modes. Picking one starts a yes/no vote to change to it. Off by default (`Votes.Enabled` and `Votes.GameModes`). |
 | !changesetting | Displays a menu of settings, each shown as on or off. Pick one to start a vote on turning it the other way.              |
 | !ready / !unready | In a warmup with ready-up (`Warmup.Ready`): says you're ready, or not any more. The warmup ends once enough players are. |
 | !actions | Menu of actions: replaying a round, and the cfgs in `cfg/actions/`, like adding a bot. Admins run them; players see only the ones they can run or vote on. |

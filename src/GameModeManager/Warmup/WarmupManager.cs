@@ -93,6 +93,9 @@ namespace GameModeManager.Warmup
                     _pluginState.Game.WarmupMode = warmupMode;
                 else
                     _logger.LogError($"Unable to find warmup mode {_config.Warmup.Default.Name} in warmup mode list.");
+
+                if (WarmupSnapshot.MissingConfigs(_pluginState.Game.WarmupModes.Values, WarmupSnapshot.ReadCfg) is { Count: > 0 } missing)
+                    _logger.LogWarning("The cfg of these warmup modes isn't in csgo/cfg, so they do nothing: {Modes}", string.Join(", ", missing));
             }
         }
 
@@ -157,10 +160,10 @@ namespace GameModeManager.Warmup
         
         // The scheduled warmup, when the map's first player joins. Not while MatchZy is loaded: its matches have their own warmup
         // and ready-up (an admin can still start one). "Random" picks a different warmup mode here, each time one starts on its
-        // own; an admin's pick (RunWarmup) is the warmup they get.
+        // own; an admin's pick (RunWarmup) is the warmup they get. Arms Race has none, also when the mode before it scheduled one.
         public void StartWarmup(IMode warmupMode)
         {
-            if (!_pluginState.Game.WarmupScheduled || _pluginState.Game.WarmupRunning || LoadedPlugins.IsLoaded(LoadedPlugins.MatchZy))
+            if (!_pluginState.Game.WarmupScheduled || _pluginState.Game.WarmupRunning || LoadedPlugins.IsLoaded(LoadedPlugins.MatchZy) || GameRules.ArmsRace)
                 return;
 
             if (_random && _pluginState.Game.WarmupModes.Count > 0)
@@ -172,8 +175,13 @@ namespace GameModeManager.Warmup
         // GameModeManager owns the warmup's length and start, so the cfg only says what the warmup plays like and it works
         // whether the game's own warmup is running or a mode's cfg has already ended it. The cfg runs after the warmup has
         // started, so a restart can't undo it, then players respawn because weapons and spawns only apply on a new spawn.
-        public void RunWarmup(IMode warmupMode)
+        // False, and nothing happens, while the map or mode changes: the warmup would end with the map, and a new mode's
+        // css_gamemode would be ignored for it (OnGameModeCommand), so the new map would run with the old mode.
+        public bool RunWarmup(IMode warmupMode)
         {
+            if (_pluginState.Game.MapHeld)
+                return false;
+
             // Started over another: the first one's settings go back before this one's are saved
             if (_pluginState.Game.WarmupRunning)
                 _snapshot.Restore();
@@ -206,6 +214,7 @@ namespace GameModeManager.Warmup
                 Server.ExecuteCommand($"exec {warmupMode.Config}");
                 _plugin?.AddTimer(0.25f, RespawnPlayers, TimerFlags.STOP_ON_MAPCHANGE); // The cfg runs from the command queue first
             }, TimerFlags.STOP_ON_MAPCHANGE);
+            return true;
         }
 
         private static void RespawnPlayers()

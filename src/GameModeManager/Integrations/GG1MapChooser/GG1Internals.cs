@@ -63,7 +63,8 @@ namespace GameModeManager.Integrations.GG1MapChooser
             object? api = null;
             try
             {
-                api = GG1Api.Find();
+                // It never takes its API back: unloaded, its last copy would still answer, a vote it was in for good
+                api = LoadedPlugins.IsUnloaded(GG1Members.Contract.Plugin) ? null : GG1Api.Find();
             }
             catch (Exception ex) when (GG1Api.MissingApi(ex))
             {

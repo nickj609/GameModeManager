@@ -33,7 +33,7 @@ namespace GameModeManager.Common
         // Define class methods
         public void Load()
         {
-            Api = _pluginCapability.Get();
+            Api = PluginBinding.Capability(_pluginCapability) as IMenuApi; // Null without MenuManagerCore, and its newest copy
         }
 
         public void LoadMenus()

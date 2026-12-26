@@ -102,7 +102,11 @@ namespace GameModeManager.Warmup
                 PlayerFeedback.Reply(command, player, _localizer, "notify.warmup", MenuNotice.Warning, "warmup.mode-not-found", command.ArgByIndex(1));
                 return;
             }
-            _warmupManager.RunWarmup(mode);
+            if (!_warmupManager.RunWarmup(mode))
+            {
+                PlayerFeedback.Reply(command, player, _localizer, "notify.warmup", MenuNotice.Warning, "general.validation.map-changing");
+                return;
+            }
             Started(player, command, "admin.done.warmup-started", mode.Name);
         }
 

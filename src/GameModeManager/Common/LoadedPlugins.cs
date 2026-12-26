@@ -37,6 +37,12 @@ namespace GameModeManager.Common
         // can't be read.
         public static bool IsLoaded(string name) => Find(name) != null;
 
+        // It was unloaded, or never loaded. False when the list can't be read: then what it registered is all there is to go by
+        public static bool IsUnloaded(string name) => Find(name) == null && _cached is { Count: > 0 };
+
+        // Read again at the next question: at a server start plugins load within the second a list is kept for
+        public static void Refresh() => _cachedUntil = DateTime.MinValue;
+
         // A setting or action's "// conflicts: MatchZy, Other": one of those plugins is loaded, so it's hidden from the menus
         public static bool AnyLoaded(string names)
         {

@@ -60,14 +60,16 @@ namespace GameModeManager.Integrations.GG1MapChooser
         }
 
         // GG1's own vote after enough round wins. On means what GG1MapChooser.json says, and it's off on a map that ends with
-        // a random mode, which has no map vote.
-        private void ApplyRoundVote()
+        // a random mode, which has no map vote, and during a MatchZy series, whose next map is already picked. At each round's
+        // start too: a series can be loaded at any time.
+        public void ApplyRoundVote()
         {
-            if (_autoVote == null && !RandomModeDue() && _roundVoteConfigured == null)
+            bool off = RandomModeDue() || MatchZyMatch.Series;
+            if (_autoVote == null && !off && _roundVoteConfigured == null)
                 return;
 
             _roundVoteConfigured ??= _gg1.RoundWinVote();
-            _gg1.SetRoundWinVote(AutoVote && _roundVoteConfigured != false && !RandomModeDue());
+            _gg1.SetRoundWinVote(AutoVote && _roundVoteConfigured != false && !off);
         }
 
         // Changes to a map of the active pool
@@ -92,12 +94,12 @@ namespace GameModeManager.Integrations.GG1MapChooser
         public string WhyNotNext => !Available ? "admin.no-map-chooser" : VoteInProgress() ? "admin.vote-unavailable" : "admin.not-next";
 
         // Why StartMapVote or StartModeVote said no
-        public string WhyNoVote => Available ? "admin.vote-unavailable" : "admin.no-map-chooser";
+        public string WhyNoVote => !Available ? "admin.no-map-chooser" : MatchZyMatch.Series ? "vote.series" : "admin.vote-unavailable";
 
-        // Starts GG1's vote for the next map (changes at the end of the map), unless one ran or is running
+        // Starts GG1's vote for the next map (changes at the end of the map), unless one ran or is running, or MatchZy runs a series
         public bool StartMapVote()
         {
-            if (!Available || VoteInProgress() || NextMapChosen() || (ModesOnly ? ActivePoolMaps < 2 : _pluginState.Game.CurrentMode.MapSet.Count < 2))
+            if (!Available || MatchZyMatch.Series || VoteInProgress() || NextMapChosen() || (ModesOnly ? ActivePoolMaps < 2 : _pluginState.Game.CurrentMode.MapSet.Count < 2))
                 return false;
 
             _logger.LogInformation(ModesOnly ? "Starting GG1MapChooser end-of-map vote on modes" : "Starting GG1MapChooser end-of-map vote");

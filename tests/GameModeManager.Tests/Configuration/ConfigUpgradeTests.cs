@@ -82,6 +82,50 @@ public class ConfigUpgradeTests
         Assert.False((bool)current["Panel"]!["Console"]!);
     }
 
+    // A misspelled name was kept and ignored without a word, and its setting stayed at the default
+    [Theory]
+    [InlineData("""{ "Votes": { "Enabeld": true } }""", "Votes.Enabeld (Enabled?)")]
+    [InlineData("""{ "votes": { } }""", "votes (Votes?)")]
+    [InlineData("""{ "Votes": { "Enabled": true, "Colour": "red" } }""", "Votes.Colour")]
+    [InlineData("""{ "GameModes": { "List": [ { "Name": "Casual" }, { "Name": "Surf", "Mapgroups": [ "mg_surf" ] } ] } }""", "GameModes.List[1].Mapgroups (MapGroups?)")]
+    [InlineData("""{ "$schema": "x", "ConfigVersion": 19, "Votes": 5, "GameModes": { "List": [ 5 ] } }""", null)]
+    public void NamesSettingsThatDontExist(string file, string? unknown)
+    {
+        var config = new Config();
+        config.GameModes.List = new() { new ModeEntry(), new ModeEntry() };
+        Assert.Equal(unknown == null ? Array.Empty<string>() : new[] { unknown }, ConfigUpgrade.Unknown(Json(file), JsonSerializer.SerializeToNode(config)));
+    }
+
+    [Fact]
+    public void TheDefaultConfigHasNoUnknownNames()
+    {
+        JsonNode config = JsonSerializer.SerializeToNode(new Config())!;
+        Assert.Empty(ConfigUpgrade.Unknown(config, config));
+    }
+
+    // The second time a version's file changed, the first copy stayed and the log named it as the previous file
+    [Fact]
+    public void KeepsEveryDifferentFileAsACopy()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "gmm-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            string path = Path.Combine(folder, "GameModeManager.json");
+            File.WriteAllText(path, "one");
+            Assert.Equal(path + ".v19.bak", ConfigUpgrade.Backup(path, 19));
+            Assert.Equal(path + ".v19.bak", ConfigUpgrade.Backup(path, 19));   // The same file: one copy
+            File.WriteAllText(path, "two");
+            Assert.Equal(path + ".v19.2.bak", ConfigUpgrade.Backup(path, 19));
+            Assert.Equal("one", File.ReadAllText(path + ".v19.bak"));
+            Assert.Equal("two", File.ReadAllText(path + ".v19.2.bak"));
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
     // The real config: an empty file gets every section, and a full one nothing
     [Fact]
     public void UpgradesAnEmptyFileToTheWholeConfig()

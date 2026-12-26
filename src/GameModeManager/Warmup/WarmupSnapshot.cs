@@ -1,6 +1,7 @@
 // Included libraries
 using System.Text;
 using CounterStrikeSharp.API;
+using GameModeManager.Shared.Models;
 using CounterStrikeSharp.API.Modules.Cvars;
 
 // Declare namespace
@@ -92,6 +93,12 @@ namespace GameModeManager.Warmup
         }
 
         // A cfg from the server's cfg folder, or null
+        // The cfgs of these modes that aren't in the cfg folder, named "<mode> (<cfg>)": such a mode changes the map and nothing
+        // else. The game's own gamemode cfgs are in its VPK, so they're never missing. Pure with readFile.
+        internal static List<string> MissingConfigs(IEnumerable<IMode> modes, Func<string, string?> readFile) => modes
+            .Where(mode => !IsGameModeConfig(Normalize(mode.Config)) && readFile(Normalize(mode.Config)) == null)
+            .Select(mode => $"{mode.Name} ({mode.Config})").ToList();
+
         internal static string? ReadCfg(string relative)
         {
             try

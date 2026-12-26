@@ -53,8 +53,9 @@ namespace GameModeManager.Panel
             return null;
         }
 
-        // Off the game thread. Returns the output (cut at PanelProtocol.MaxOutputChars) or throws with a reason.
-        public static async Task<string> RunAsync(Target target, string line, CancellationToken stop)
+        // Off the game thread. Returns the output (cut at PanelProtocol.MaxOutputChars) or throws with a reason. sent: the line
+        // is on its way, so from there it may have run, whatever comes back.
+        public static async Task<string> RunAsync(Target target, string line, CancellationToken stop, Action? sent = null)
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
             timeout.CancelAfter(TimeSpan.FromSeconds(8));
@@ -73,6 +74,7 @@ namespace GameModeManager.Panel
                 break;
             }
 
+            sent?.Invoke();
             await WriteAsync(stream, 2, ExecCommand, line, timeout.Token);
 
             // The reply can come in several packets; it's done once nothing more arrives for a moment

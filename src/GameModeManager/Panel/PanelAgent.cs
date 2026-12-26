@@ -65,6 +65,7 @@ namespace GameModeManager.Panel
         private BasePlugin? _plugin;
         private readonly PanelStatusOrder _statusOrder = new();
         private bool _slowStatusLogged;
+        private bool _failedStatusLogged;
         private volatile bool _largeStatusLogged;   // Set on a background task, reset on the game thread
 
         // From a map's end until the next one's game rules are found, a status would read the old map's: none is built then,
@@ -158,6 +159,7 @@ namespace GameModeManager.Panel
                 return;
 
             _slowStatusLogged = false;
+            _failedStatusLogged = false;
             _largeStatusLogged = false;
             int ended = _mapsEnded;
             _ = Task.Delay(TimeSpan.FromSeconds(2)).ContinueWith(_ => Server.NextWorldUpdate(() =>
@@ -421,8 +423,9 @@ namespace GameModeManager.Panel
             }
             catch (Exception error)
             {
-                // Between maps some of the game's state isn't there yet; the next status will be
-                _logger.LogDebug("[Panel] Status skipped: {Error}", error.Message);
+                // Between maps some of the game's state isn't there yet; the next status will be. One that never can be built
+                // (a game update moved what it reads) leaves the panel without this server, so the log says why
+                StatusFailed(error);
                 return;
             }
             double took = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
@@ -450,9 +453,16 @@ namespace GameModeManager.Panel
                 }
                 catch (Exception error) when (error is not OutOfMemoryException)
                 {
-                    _logger.LogDebug("[Panel] Status skipped: {Error}", error.Message);
+                    StatusFailed(error);
                 }
             });
+        }
+
+        private void StatusFailed(Exception error)
+        {
+            if (!_failedStatusLogged)
+                _logger.LogWarning("[Panel] This server's status couldn't be sent to the panel (logged once a map): {Error}", error.Message);
+            _failedStatusLogged = true;
         }
 
         // The console: checked and read on the game thread, then RCON off it. The answer is a JSON string, so sending it from
@@ -477,14 +487,17 @@ namespace GameModeManager.Panel
             _ = Task.Run(async () =>
             {
                 PanelResult result;
+                bool sent = false;
                 try
                 {
-                    string output = await PanelConsole.RunAsync(target, line.Trim(), stop);
+                    string output = await PanelConsole.RunAsync(target, line.Trim(), stop, () => sent = true);
                     result = new PanelResult { Ok = true, Message = "Sent.", Output = output };
                 }
                 catch (Exception error) when (error is IOException or System.Net.Sockets.SocketException or OperationCanceledException or InvalidOperationException or InvalidDataException or EndOfStreamException)
                 {
-                    result = PanelResult.Refused(error is OperationCanceledException
+                    // Once the server has the line, only its answer is missing (a slow server, or a line that ends the link)
+                    result = PanelResult.Refused(sent ? "The server didn't answer. The command may have run, so check before trying again."
+                        : error is OperationCanceledException
                         ? "RCON didn't answer in time."
                         : $"Couldn't reach this server's RCON ({error.Message}). Is the server started with -usercon?");
                 }

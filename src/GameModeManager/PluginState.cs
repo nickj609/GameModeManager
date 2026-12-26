@@ -66,6 +66,7 @@ namespace GameModeManager
             public bool RtvEnabled(Config config) => config.MapChooser.Rtv && RtvInMode;
             public bool WarmupScheduled = false;
             public bool CountdownRunning = false;
+            public bool MapHeld = false; // Players are held for a map or mode change (ServerManager.HoldPlayers)
             public IMode CurrentMode = DefaultMode;
             public List<string> RecentModes = new(); // Modes played before the current one, the latest first
             public IMode WarmupMode = DefaultWarmup;

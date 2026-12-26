@@ -72,6 +72,7 @@ namespace GameModeManager.Rotation
         public void OnMapStart(string map)
         {
             _holdTimer = null;
+            _pluginState.Game.MapHeld = false;
             _holdTimedOut = false;
             _pluginState.Game.CountdownRunning = false;
             _countdownShown = false;
@@ -95,6 +96,7 @@ namespace GameModeManager.Rotation
             if (_holdTimer == null)
                 return;
             _holdTimer = null;
+            _pluginState.Game.MapHeld = false;
             PlayerExtensions.UnfreezePlayers();
         }
 
@@ -134,6 +136,8 @@ namespace GameModeManager.Rotation
             // Warmup ends with the map. A map change puts the mode back for the next map (its cfg brings back the plugins the
             // warmup's cfg unloaded); a mode change leaves that to the new mode's cfg.
             _warmupManager.EndWarmup(modeChange ? WarmupEnd.ModeChange : WarmupEnd.MapChange);
+            // From here to the next map no other starts: the new mode's css_gamemode would be ignored for it (WarmupManager)
+            _pluginState.Game.MapHeld = true;
 
             if (_config.Warmup.PerMap)
             {
@@ -157,6 +161,7 @@ namespace GameModeManager.Rotation
                 _logger.LogError("The map did not change within {Limit} seconds: unfreezing players.", _holdLimit);
                 _holdTimer?.Kill();
                 _holdTimer = null;
+                _pluginState.Game.MapHeld = false;
                 _mapChooser.GiveUpMapChange(_askedMap);
                 _holdTimedOut = _mapChooser.MapChanging() == true;
                 _askedMap = null;

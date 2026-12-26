@@ -275,6 +275,18 @@ public sealed class PanelLinkTests : IDisposable
         Assert.Contains("bad message (1007)", await log.NextAsync());
     }
 
+    // A link that ends before the welcome (a panel that's stopping) read as a refusal, which waits 5 minutes
+    [Fact]
+    public async Task ALinkThatEndsBeforeItsWelcomeIsTriedAgainSoon()
+    {
+        Connect();
+        using (FakePanel.Link first = await _panel.NextLinkAsync())
+            await first.CloseAsync(WebSocketCloseStatus.EndpointUnavailable, "stopping");
+        FakePanel.Link second = await _panel.NextLinkAsync();
+        await second.WelcomeAsync();
+        Assert.Equal(2, _panel.Accepted);
+    }
+
     // The panel stops waiting after 15 s and tells the admin so: what the game gets to after that isn't run
     [Fact]
     public void AnOldCommandIsTooLate()

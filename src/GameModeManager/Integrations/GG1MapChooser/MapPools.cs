@@ -17,7 +17,8 @@ namespace GameModeManager.Integrations.GG1MapChooser
         public static string PoolsFile => Path.Join(Server.GameDirectory, "csgo", "cfg", "GGMCmaps.tuning.json");
 
         // Define class methods
-        // Null when it isn't there, or can't be read: broken is true then, and the file must not be written over
+        // Null when it isn't there, or can't be read: broken is true then, and the file must not be written over. A map or mode
+        // in it twice (a line copied and not renamed) is an error too: which of the two counts can't be known.
         public static JsonObject? ReadJson(string file, ILogger logger, out bool broken)
         {
             broken = false;
@@ -25,7 +26,7 @@ namespace GameModeManager.Integrations.GG1MapChooser
             {
                 if (!File.Exists(file))
                     return null;
-                if (JsonNode.Parse(File.ReadAllText(file), documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }) is JsonObject content)
+                if (JsonNode.Parse(File.ReadAllText(file), documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true, AllowDuplicateProperties = false }) is JsonObject content)
                     return content;
                 logger.LogError("Can't read {File}: it isn't a list of map pools ({{ ... }})", file);
             }
@@ -57,6 +58,37 @@ namespace GameModeManager.Integrations.GG1MapChooser
                 logger.LogError("Could not write {File}: {Message}", file, ex.Message);
                 return false;
             }
+        }
+
+        // Keeps a copy of a file that's about to be replaced, beside it: <file>.<time>.bak
+        public static void Keep(string file, string why, ILogger logger)
+        {
+            string copy = $"{file}.{DateTime.Now:yyyyMMdd-HHmmss}.bak";
+            try
+            {
+                File.Copy(file, copy, overwrite: true);
+                logger.LogWarning("{Why} The file as it was is kept as {Copy}.", why, Path.GetFileName(copy));
+            }
+            catch (Exception ex)
+            {
+                logger.LogError("Could not copy {File}: {Message}", file, ex.Message);
+            }
+        }
+
+        // The maps with a weight or player limits of their own that aren't in the new pools: taken off the map group file, or
+        // lost to a typo in it. Named "<mode>: <map>". Pure: no server calls.
+        internal static List<string> Lost(JsonObject existing, JsonObject pools)
+        {
+            var lost = new List<string>();
+            foreach (var (mode, maps) in existing)
+                foreach (var (map, value) in maps as JsonObject ?? new JsonObject())
+                {
+                    if (value is not JsonObject entry || (pools[mode] as JsonObject)?.ContainsKey(map) == true)
+                        continue;
+                    if (ReadInt(entry, "weight", 1) != 1 || ReadInt(entry, "minplayers", 0) != 0 || ReadInt(entry, "maxplayers", 0) != 0)
+                        lost.Add($"{mode}: {map}");
+                }
+            return lost;
         }
 
         // The pools: { "<mode>": { "<map>": { ws, display, mapid, minplayers, maxplayers, weight } } }.

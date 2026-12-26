@@ -276,8 +276,9 @@ namespace GameModeManager.Panel
                 return PanelResult.Refused(why);
             if (!_pluginState.Game.WarmupModes.TryGetValue(command.Arg("mode"), out IMode? mode))
                 return PanelResult.Refused(Plain("warmup.mode-not-found", command.Arg("mode")));
-            _warmupManager.RunWarmup(mode);
-            return PanelResult.Done(Plain("admin.done.warmup-started", mode.Name));
+            return _warmupManager.RunWarmup(mode)
+                ? PanelResult.Done(Plain("admin.done.warmup-started", mode.Name))
+                : PanelResult.Refused(Plain("general.validation.map-changing"));
         }
 
         private PanelResult ScheduleWarmup(PanelCommand command)

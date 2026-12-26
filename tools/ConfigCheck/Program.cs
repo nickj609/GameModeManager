@@ -2,14 +2,25 @@
 // because that's the file most people upgrade with: dotnet run --project tools/ConfigCheck -- <path to GameModeManager.json>
 using System.Text.Json;
 using GameModeManager;
+using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
+using GameModeManager.Configuration;
+
+if (args.Length != 1 || !File.Exists(args[0]))
+{
+    Console.Error.WriteLine(args.Length == 1 ? $"There's no file {args[0]}" : "Usage: dotnet run --project tools/ConfigCheck -- <path to GameModeManager.json>");
+    return 2;
+}
 
 // As CounterStrikeSharp reads it (ConfigManager): a trailing comma stops the plugin loading, and a name in the wrong case is ignored
 var options = new JsonSerializerOptions { ReadCommentHandling = JsonCommentHandling.Skip };
 
 try
 {
-    Config config = JsonSerializer.Deserialize<Config>(File.ReadAllText(args[0]), options) ?? throw new Exception("The file is empty");
+    string text = File.ReadAllText(args[0]);
+    Config config = JsonSerializer.Deserialize<Config>(text, options) ?? throw new Exception("The file is empty");
+    foreach (string name in ConfigUpgrade.Unknown(JsonNode.Parse(text, documentOptions: new() { CommentHandling = JsonCommentHandling.Skip }), JsonSerializer.SerializeToNode(config)))
+        Console.WriteLine($"::warning::Not a setting, so it does nothing: {name}");
     config.Validate(new WarningLogger());
     Console.WriteLine($"OK: {config.GameModes.List.Count} modes, version {config.Version}, vote style {config.Votes.Style}");
     return 0;

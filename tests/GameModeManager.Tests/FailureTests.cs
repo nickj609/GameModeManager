@@ -175,6 +175,52 @@ public class FailureTests
     [InlineData(null, false, null)]
     public void ALeftoverRoundStartCommandIsCleared(string? own, bool left, string? sent) => Assert.Equal(sent, RoundStartHook.Next(own, left));
 
+    // Kus's modes with all-talk set it again at each round's start, so Alltalk turned off in the menu came back a round later
+    [Theory]
+    [InlineData("exec settings/alltalk_on.cfg", "settings/disable_alltalk.cfg", true)]
+    [InlineData("SV_ALLTALK 1", "settings/disable_alltalk.cfg", true)]                    // Set in the command itself
+    [InlineData("exec settings/alltalk_on.cfg", "settings/disable_buying.cfg", false)]    // Only both print a line
+    [InlineData("exec settings/alltalk_on.cfg", "settings/alltalk_on.cfg", false)]        // Gives its own command
+    [InlineData("exec settings/gone.cfg", "settings/disable_alltalk.cfg", false)]
+    [InlineData("echo", "settings/disable_alltalk.cfg", false)]
+    [InlineData(null, "settings/disable_alltalk.cfg", false)]
+    public void ARoundStartCommandThatUndoesASettingEnds(string? command, string cfg, bool ends)
+    {
+        var files = new Dictionary<string, string>
+        {
+            ["settings/alltalk_on.cfg"] = "sv_alltalk 1\nsv_deadtalk 1\nexec_after_round_start \"exec settings/alltalk_on.cfg\"\necho \"on\"",
+            ["settings/disable_alltalk.cfg"] = "sv_alltalk 0\necho \"off\"",
+            ["settings/disable_buying.cfg"] = "mp_buytime 0\necho \"off\"",
+        };
+        Assert.Equal(ends, RoundStartHook.Undoes(command, cfg, path => files.GetValueOrDefault(path)));
+    }
+
+    // A mode without its cfg changes the map and nothing else, and only the game's console said so
+    [Fact]
+    public void ModesWithoutTheirCfgAreNamed()
+    {
+        Mode Of(string name, string cfg) => new(name, cfg, new HashSet<GameModeManager.Shared.Models.IMapGroup>());
+        var modes = new[] { Of("Casual", "casual.cfg"), Of("Surf", "surf"), Of("Arena", "arenas.cfg"), Of("Valve's", "gamemode_casual.cfg") };
+        Assert.Equal(new[] { "Arena (arenas.cfg)" }, WarmupSnapshot.MissingConfigs(modes, path => path is "casual.cfg" or "surf.cfg" ? "" : null));
+    }
+
+    // A capability's provider that throws says so itself, not "Exception has been thrown by the target of an invocation"
+    [Fact]
+    public void AProvidersOwnErrorComesThrough()
+    {
+        var capability = new PluginCapability<object>("test:throws");
+        Capabilities.RegisterPluginCapability<object>(capability, () => throw new InvalidOperationException("not ready"));
+        Assert.Equal("not ready", Assert.Throws<InvalidOperationException>(() => PluginBinding.Capability(capability)).Message);
+    }
+
+    // A typo near the top of gamemodes_server.txt still parses, as a file with no map groups
+    [Theory]
+    [InlineData("\"GameModes_Server.txt\" { \"mapgroup\" { \"mg_a\" { \"maps\" { \"de_dust2\" \"\" } } } }")]
+    [InlineData("\"GameModes_Server.txt\" { \"mapgroups\" { } }")]
+    [InlineData("\"GameModes_Server.txt\" { \"mapgroups\" { \"mg_a\" { \"map\" { \"de_dust2\" \"\" } } } }")]
+    public void AMapGroupFileWithoutMapsHasNone(string text) =>
+        Assert.True(MapGroupFile.Parse(text)?.Any(group => group.Maps is { Count: > 0 }) != true);
+
     // The bundled cfgs: every cfg they run is there, each setting can be turned off again, and nothing outlives the map
     [Fact]
     public void BundledCfgsAreSound()
@@ -194,7 +240,17 @@ public class FailureTests
 
         string settings = Path.Combine(Cfg, "settings");
         foreach (string enable in Directory.GetFiles(settings, "enable_*.cfg").Select(Path.GetFileName)!)
-            Assert.True(File.Exists(Path.Combine(settings, enable.Replace("enable_", "disable_"))), $"{enable} can't be turned off");
+        {
+            string disable = Path.Combine(settings, enable.Replace("enable_", "disable_"));
+            Assert.True(File.Exists(disable), $"{enable} can't be turned off");
+
+            // Turned off and on again, a ConVar only the "off" file sets would stay off. Not the ones that are fine that way:
+            // knife drop has a setting of its own, players dying when they disconnect is server.cfg's value too, bot_kick is a
+            // command, and sv_water_slow_amount has another name in CS2
+            HashSet<string> Set(string file) => Regex.Matches(File.ReadAllText(file), @"^((?:mp|sv|bot|cash)_\w+)", RegexOptions.Multiline).Select(m => m.Value).ToHashSet();
+            var left = Set(disable).Except(Set(Path.Combine(settings, enable))).Except(new[] { "mp_drop_knife_enable", "mp_disconnect_kills_players", "bot_kick", "sv_water_slow_amount" });
+            Assert.True(!left.Any(), $"{enable} doesn't give back {string.Join(", ", left)}");
+        }
     }
 
     // Buying off sets the money and buy time to 0. On, every one of them was 1: $1 and a second to spend it

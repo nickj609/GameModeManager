@@ -77,7 +77,7 @@ namespace GameModeManager
         public int Cooldown { get; set; } = 60; // Seconds before the same player can start another vote
         public bool AllowSpectators { get; set; } = false; // Spectators can vote (and count towards the percentage)
         public bool AllowInWarmup { get; set; } = false; // Allows votes during warmup
-        public string NativeTitleToken { get; set; } = ""; // Native panel title for setting votes, from platform_english.txt on every player's PC. Empty = setting votes use the menu. Maps and modes always use "Change current level to X?"
+        public string? NativeTitleToken { get; set; } = ""; // Native panel title for setting votes, from platform_english.txt on every player's PC. Empty = setting votes use the menu. Maps and modes always use "Change current level to X?"
         public bool NativeQuestions { get; set; } = false; // !vote questions on the F1/F2 panel too (needs NativeTitleToken). false = the menu
     }
 
@@ -457,10 +457,12 @@ namespace GameModeManager
                 Logger.LogError("Can't find the map group file {File}. GameModeManager can't load without it: it builds its modes from that file's map groups. Add the file there, or set GameModes.MapGroupFile in GameModeManager.json to your map group file (a path in the csgo folder).", mapGroupFile);
                 throw new Exception($"Can't find the map group file {mapGroupFile}");
             }
-            // The same for a file with a typo in it: going on would leave a server with no modes
+            // The same for a file with a typo in it: going on would leave a server with no modes. Some typos near its top still
+            // parse, but as a file without map groups.
             try
             {
-                MapGroupFile.Parse(File.ReadAllText(mapGroupFile));
+                if (MapGroupFile.Parse(File.ReadAllText(mapGroupFile))?.Any(group => group.Maps is { Count: > 0 }) != true)
+                    throw new InvalidDataException("no \"mapgroups\" block with maps in it was found.");
             }
             catch (Exception ex)
             {
