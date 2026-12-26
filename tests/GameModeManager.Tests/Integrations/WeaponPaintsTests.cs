@@ -220,6 +220,43 @@ public sealed class WeaponPaintsTests : IDisposable
         Assert.Equal("Wear goes from 0 to 1.", await Refusal(Command(("skins", """[{"weapon":"7","paint":"282","team":"t","wear":"2","seed":"1"}]"""))));
     }
 
+    // WeaponPaints reads the StatTrak count from the database after a save, so the kills it only has in memory go there first
+    [Fact]
+    public async Task SavesTheStatTrakKillsSinceThePlayerJoined()
+    {
+        const string other = "76561198000000001";
+        var (weaponPaints, database) = Connected();
+        weaponPaints.CountKill(SteamId, 2, 7);
+        weaponPaints.CountKill(SteamId, 2, 7);
+        weaponPaints.CountKill(SteamId, 3, 507);
+        weaponPaints.CountKill(other, 2, 7);
+        var kills = weaponPaints.KillsOf(SteamId);
+        Assert.Equal(new Dictionary<(int, int), int> { [(2, 7)] = 2, [(3, 507)] = 1 }, kills);
+
+        // Added to the stored count, for this player's skins that count
+        var writes = WeaponPaintsData.KillWrites(SteamId, kills);
+        Assert.Equal(2, writes.Count);
+        Assert.All(writes, write =>
+        {
+            Assert.StartsWith("UPDATE wp_player_skins SET weapon_stattrak_count = weapon_stattrak_count + @kills WHERE steamid = @steamid ", write.Sql);
+            Assert.EndsWith("AND weapon_stattrak = 1 AND weapon_paint_id > 0", write.Sql);
+            Assert.Equal(SteamId, write.Parameters["@steamid"]);
+        });
+        Assert.Equal((2, 7, 2), ((int)writes[0].Parameters["@team"]!, (int)writes[0].Parameters["@weapon"]!, (int)writes[0].Parameters["@kills"]!));
+
+        // A save that fails keeps them for the next one
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => weaponPaints.SaveAsync(database, SteamId, Skin(), cancelled.Token, kills));
+        Assert.Equal(kills, weaponPaints.KillsOf(SteamId));
+
+        // Once saved, only the kills made meanwhile are left, so none is added twice
+        weaponPaints.CountKill(SteamId, 2, 7);
+        weaponPaints.KillsSaved(SteamId, kills);
+        Assert.Equal(new Dictionary<(int, int), int> { [(2, 7)] = 1 }, weaponPaints.KillsOf(SteamId));
+        Assert.Equal(new Dictionary<(int, int), int> { [(2, 7)] = 1 }, weaponPaints.KillsOf(other));
+    }
+
     // One save every few seconds per player, as WeaponPaints' own !wp
     [Fact]
     public void WaitsBetweenSaves()

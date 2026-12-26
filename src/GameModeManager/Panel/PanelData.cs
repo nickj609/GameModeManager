@@ -145,6 +145,18 @@ namespace GameModeManager.Panel
                     plugin.AddTimer(1.0f, RefreshWaiting, TimerFlags.STOP_ON_MAPCHANGE);   // After WeaponPaints' own handler
                 return HookResult.Continue;
             });
+            // StatTrak kills, for the saves
+            WeaponPaintsData skins = _sources.OfType<WeaponPaintsData>().First();
+            plugin.RegisterEventHandler<EventPlayerDeath>((@event, _) =>
+            {
+                skins.OnDeath(@event);
+                return HookResult.Continue;
+            });
+            plugin.RegisterEventHandler<EventPlayerDisconnect>((@event, _) =>
+            {
+                skins.OnDisconnect(@event);
+                return HookResult.Continue;
+            });
         }
 
         // The new map's players load their skins as they join
@@ -321,13 +333,14 @@ namespace GameModeManager.Panel
                 reply(PanelResult.Refused(wait));
                 return;
             }
+            var kills = source.KillsOf(steamId);
 
             _ = Task.Run(async () =>
             {
                 PanelResult result;
                 try
                 {
-                    result = save ? await source.SaveAsync(database, steamId, command, stop) : await source.ReadAsync(database, steamId, command, stop);
+                    result = save ? await source.SaveAsync(database, steamId, command, stop, kills) : await source.ReadAsync(database, steamId, command, stop);
                 }
                 catch (Exception error) when (error is not OutOfMemoryException)
                 {
@@ -341,7 +354,11 @@ namespace GameModeManager.Panel
                         _logger.LogInformation("[Panel] {SteamId} {Plugin}: a list of skins", steamId, source.Name);
                     else
                         _logger.LogInformation("[Panel] {SteamId} {Plugin}: weapon {Weapon}, paint {Paint}", steamId, source.Name, command.Arg("weapon"), command.Arg("paint"));
-                    Server.NextWorldUpdate(() => RefreshSkins(steamId));
+                    Server.NextWorldUpdate(() =>
+                    {
+                        source.KillsSaved(steamId, kills);
+                        RefreshSkins(steamId);
+                    });
                 }
                 reply(result);
             });

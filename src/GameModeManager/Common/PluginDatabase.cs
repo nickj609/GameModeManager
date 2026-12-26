@@ -276,6 +276,10 @@ namespace GameModeManager.Common
             _ => value.ToString() ?? ""
         };
 
+        // A column the database stamped itself (CURRENT_TIMESTAMP), as Unix seconds: it's in the database's own time zone, which
+        // needn't be UTC, and only the database knows which that is. Time writes it in UTC
+        public static string Stamp(string column) => $"CAST(UNIX_TIMESTAMP({column}) AS SIGNED)";
+
         // A plugin's local time in UTC, which the panel's times are. A time the clocks skipped in spring counts as before that.
         public static DateTime ToUtc(DateTime time, TimeZoneInfo zone)
         {

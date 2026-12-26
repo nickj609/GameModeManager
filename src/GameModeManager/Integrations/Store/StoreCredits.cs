@@ -45,7 +45,9 @@ namespace GameModeManager.Integrations.Store
 
         // Used by one payment run at a time, off the game thread
         private readonly HashSet<string> _known = new();
-        private string _ready = "", _since = "";
+        private string _store = "", _day = "";                      // The store's database, and the last day written down there as on
+        private HashSet<(string Day, int Slot)> _on = new();
+        private DateTime _loadedAt = DateTime.UtcNow;
 
         // Load config
         public void OnConfigParsed(Config config)
@@ -58,6 +60,7 @@ namespace GameModeManager.Integrations.Store
         {
             _plugin = plugin;
             _stop = new CancellationTokenSource();
+            _loadedAt = DateTime.UtcNow;
             Watch();
         }
 
@@ -197,7 +200,8 @@ namespace GameModeManager.Integrations.Store
             List<string> players = Utilities.GetPlayers()
                 .Where(p => p.IsValid && !p.IsBot && p.Connected == PlayerConnectedState.Connected && StoreLink.Credits(api, p) >= 0)
                 .Select(p => p.SteamID.ToString()).Where(PanelData.IsSteamId).ToList();
-            if (players.Count == 0 || !PanelPlugins.Loaded(_k4.Folder))
+            // With nobody here too, so the day is written down as on
+            if (!PanelPlugins.Loaded(_k4.Folder))
                 return;
             if (DateTime.UtcNow - _readAt > TimeSpan.FromMinutes(5))
             {
@@ -216,9 +220,10 @@ namespace GameModeManager.Integrations.Store
             {
                 try
                 {
-                    await PrepareAsync(store, stop);
+                    await PrepareAsync(store, credits, stop);
+                    var finished = await _k4.FinishedAsync(missions, players, _on.Select(o => o.Day).Min(StringComparer.Ordinal) ?? _day, stop);
                     // 0 rows: paid before, here or on another server
-                    List<Payment> earned = await ClaimAsync(await _k4.FinishedAsync(missions, players, _since, stop), credits, _known, async row =>
+                    List<Payment> earned = await ClaimAsync(Due(finished, _on), credits, _known, async row =>
                         await store.ExecuteAsync($"INSERT IGNORE INTO {PaidTable} (steam_id, day, slot, mission_id, credits) VALUES (@steamid, @day, @slot, @mission, @credits)", row, stop) > 0);
                     if (stop.IsCancellationRequested)
                         await ReleaseAsync(store, earned);   // The plugin unloaded meanwhile: the next load pays them
@@ -335,23 +340,67 @@ namespace GameModeManager.Integrations.Store
             }
         }
 
-        // The list of paid missions, made the first time. Its "start" row is the day it was: missions finished before aren't paid
-        private async Task PrepareAsync(PluginDatabase store, CancellationToken stop)
+        // The list of paid missions, made the first time. The days mission credits are on are in it too, once a day by every server
+        // that has them on: missions finished while they were off aren't paid when they're turned on again (Due)
+        private async Task PrepareAsync(PluginDatabase store, int[] credits, CancellationToken stop)
         {
-            if (_ready == store.ConnectionString)
-                return;
-            _known.Clear();
             string today = _k4.Today();
-            var day = new Dictionary<string, object?> { ["@today"] = today, ["@old"] = K4SystemData.Before(today, KeptDays) };
-            await store.ExecuteAsync($"CREATE TABLE IF NOT EXISTS {PaidTable} (steam_id VARCHAR(20) NOT NULL, day CHAR(10) NOT NULL, slot TINYINT NOT NULL, mission_id VARCHAR(100) NOT NULL, " +
-                "credits INT NOT NULL, PRIMARY KEY (steam_id, day, slot, mission_id))", new(), stop);
-            await store.ExecuteAsync($"INSERT INTO {PaidTable} (steam_id, day, slot, mission_id, credits) SELECT 'start', @today, 0, '', 0 FROM DUAL " +
-                $"WHERE NOT EXISTS (SELECT 1 FROM (SELECT steam_id FROM {PaidTable} WHERE steam_id = 'start') s)", day, stop);
-            await store.ExecuteAsync($"DELETE FROM {PaidTable} WHERE day < @old AND steam_id <> 'start'", day, stop);
-            var (rows, _) = await store.PageAsync($"SELECT MIN(day) AS day FROM {PaidTable} WHERE steam_id = 'start' LIMIT @limit OFFSET @offset", null, new(), 1, 1, (_, value) => value?.ToString(), stop);
-            _since = rows.FirstOrDefault()?["day"] ?? today;
-            _ready = store.ConnectionString;
+            if (_store == store.ConnectionString && _day == today)
+                return;
+            if (_store != store.ConnectionString)
+            {
+                _known.Clear();
+                await store.ExecuteAsync($"CREATE TABLE IF NOT EXISTS {PaidTable} (steam_id VARCHAR(20) NOT NULL, day CHAR(10) NOT NULL, slot TINYINT NOT NULL, mission_id VARCHAR(100) NOT NULL, " +
+                    "credits INT NOT NULL, PRIMARY KEY (steam_id, day, slot, mission_id))", new(), stop);
+            }
+            // Before 2.7.0 there was only a "start" row, the day they were first turned on: taken as on ever since, once. It stays,
+            // marked as done, for a server that still has the older version
+            var (rows, _) = await store.PageAsync($"SELECT MIN(day) AS day FROM {PaidTable} WHERE steam_id = 'start' AND credits = 0 LIMIT @limit OFFSET @offset", null, new(), 1, 1, (_, value) => value?.ToString(), stop);
+            string? start = rows.FirstOrDefault()?["day"];
+            // On since this load, so also the days that couldn't be written down (the database was away, an empty server slept)
+            string since = _store == store.ConnectionString ? _day : _k4.DayOf(_loadedAt);
+            var writes = OnWrites(DaysOn(start != null && string.CompareOrdinal(start, since) < 0 ? start : since, today, credits));
+            if (start != null)
+                writes.Add(($"UPDATE {PaidTable} SET credits = 1 WHERE steam_id = 'start'", new()));
+            if (writes.Count > 0)
+                await store.WriteAsync(writes, stop);
+            await store.ExecuteAsync($"DELETE FROM {PaidTable} WHERE day < @old AND steam_id <> 'start'", new() { ["@old"] = K4SystemData.Before(today, KeptDays) }, stop);
+            (rows, _) = await store.PageAsync($"SELECT day, slot FROM {PaidTable} WHERE steam_id = 'on' LIMIT @limit OFFSET @offset", null, new(), 1, 1000,
+                (_, value) => Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture), stop);
+            _on = rows.Select(r => (r["day"]!, int.Parse(r["slot"]!))).ToHashSet();
+            (_store, _day) = (store.ConnectionString, today);
         }
+
+        // Every day from one to another (30 at most), for each difficulty that gives credits: an amount of 0 is off too
+        internal static List<(string Day, int Slot, int Credits)> DaysOn(string from, string to, int[] credits)
+        {
+            string first = K4SystemData.Before(to, KeptDays);
+            if (string.CompareOrdinal(from, first) < 0)
+                from = first;
+            var days = new List<(string, int, int)>();
+            for (string day = from; string.CompareOrdinal(day, to) <= 0; day = K4SystemData.Before(day, -1))
+                days.AddRange(credits.Select((amount, slot) => (day, slot, amount)).Where(d => d.amount > 0));
+            return days;
+        }
+
+        // One statement, however many days: a slow database gets one round trip
+        internal static List<(string Sql, Dictionary<string, object?> Parameters)> OnWrites(List<(string Day, int Slot, int Credits)> days)
+        {
+            var writes = new List<(string, Dictionary<string, object?>)>();
+            if (days.Count == 0)
+                return writes;
+            var parameters = new Dictionary<string, object?>();
+            for (int i = 0; i < days.Count; i++)
+                (parameters[$"@d{i}"], parameters[$"@s{i}"], parameters[$"@c{i}"]) = days[i];
+            writes.Add(($"INSERT IGNORE INTO {PaidTable} (steam_id, day, slot, mission_id, credits) VALUES " +
+                string.Join(", ", days.Select((_, i) => $"('on', @d{i}, @s{i}, '', @c{i})")), parameters));
+            return writes;
+        }
+
+        // The finished missions to pay: those of a day their difficulty gave credits. K4 keeps a mission's day and not when it was
+        // finished, and for a weekly one only its week (the Monday), so any day of that week will do
+        internal static List<K4SystemData.Finished> Due(IEnumerable<K4SystemData.Finished> finished, HashSet<(string Day, int Slot)> on) =>
+            finished.Where(m => Enumerable.Range(0, m.Slot == K4SystemData.WeeklySlot ? 7 : 1).Any(d => on.Contains((K4SystemData.Before(m.Day, -d), m.Slot)))).ToList();
 
         // Once for each new problem, not every half minute
         private void Warn(string problem)

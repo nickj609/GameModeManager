@@ -153,17 +153,19 @@ namespace GameModeManager.Integrations.WeaponPaints
         }
 
         // Off the game thread. Saves one weapon, knife or pair of gloves, or with "skins" a whole list of them (a loadout) in one
-        // transaction. "replace" (a list only) first puts those teams back to the player's own look. The StatTrak count on the
-        // same rows stays as it is, and the stickers and charm do unless "attachments" says they were sent.
-        public async Task<PanelResult> SaveAsync(PluginDatabase database, string steamId, PanelCommand command, CancellationToken stop)
+        // transaction. "replace" (a list only) first puts those teams back to the player's own look. The stickers and charm on
+        // the same rows stay as they are unless "attachments" says they were sent; the StatTrak count gets the kills since the last one.
+        public async Task<PanelResult> SaveAsync(PluginDatabase database, string steamId, PanelCommand command, CancellationToken stop,
+            Dictionary<(int Team, int Weapon), int>? kills = null)
         {
             List<Item> items = Items();
             var writes = new List<Write>();
+            List<Write> counted = KillWrites(steamId, kills ?? new());
             if (command.Arg("skins").Length == 0)
             {
                 if ((Find(items, command.Arg) is { } item ? Add(writes, steamId, item, command.Arg) : NotOffered) is string problem)
                     return PanelResult.Refused(problem);
-                await database.WriteAsync(writes, stop);
+                await database.WriteAsync(counted.Concat(writes).ToList(), stop);
                 return PanelResult.Done("Saved.");
             }
 
@@ -191,7 +193,7 @@ namespace GameModeManager.Integrations.WeaponPaints
             }
             if (writes.Count == 0)
                 return PanelResult.Refused(NotOffered);
-            await database.WriteAsync(writes, stop);
+            await database.WriteAsync(counted.Concat(writes).ToList(), stop);
             PanelResult done = PanelResult.Done("Saved.");
             done.Output = skipped.ToString(CultureInfo.InvariantCulture);
             return done;

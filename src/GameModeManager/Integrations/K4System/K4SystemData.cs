@@ -48,7 +48,7 @@ namespace GameModeManager.Integrations.K4System
         private const int KeptDays = 14;   // K4 deletes missions older than this
 
         private static readonly string[] Difficulties = { "easy", "medium", "hard", "weekly" };   // By the slot K4 stores
-        private const int WeeklySlot = 3;
+        internal const int WeeklySlot = 3;
 
         private sealed record Rank(string Name, long Points, int Number, bool Open);
         private sealed record Mission(string Type, int Target, string Detail, int Reward, string Icon, string Difficulty);
@@ -112,7 +112,7 @@ namespace GameModeManager.Integrations.K4System
                 return new DataQuery(
                     new() { new("place", "#", "number"), new("name", "Player"), new("steamid", "SteamID", "steamid"), new("rank", "Rank"), new("points", "Points", "number"), new("lastseen", "Last seen", "time") },
                     $"SELECT {Place}, p.name, p.steamid, p.`rank`, p.points, p.lastseen, p.`rank` AS `rank.no` " +
-                    $"FROM {Page($"SELECT r.name, r.steam_id AS steamid, r.`rank`, r.points, r.lastseen FROM {ranks} r WHERE {where} ORDER BY r.points DESC, r.steam_id")} " +
+                    $"FROM {Page($"SELECT r.name, r.steam_id AS steamid, r.`rank`, r.points, {PluginDatabase.Stamp("r.lastseen")} AS lastseen FROM {ranks} r WHERE {where} ORDER BY r.points DESC, r.steam_id")} " +
                     $"LEFT JOIN {Above($"SELECT points AS score FROM {ranks} WHERE points > 0")} ON a.score > p.points " +
                     "GROUP BY p.steamid, p.name, p.`rank`, p.points, p.lastseen ORDER BY p.points DESC, p.steamid",
                     $"SELECT COUNT(*) FROM {ranks} r WHERE {where}",
@@ -269,7 +269,8 @@ namespace GameModeManager.Integrations.K4System
         // Finished missions of these players since a day (yyyy-MM-dd), for the store's mission credits. Off the game thread
         public sealed record Finished(string SteamId, int Slot, string Id, string Day);
 
-        public string Today() => Day(DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, _setup.Zone)));
+        public string Today() => DayOf(DateTime.UtcNow);
+        public string DayOf(DateTime utc) => Day(DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(utc, _setup.Zone)));
         public static string Before(string day, int days) => Day(DateOnly.ParseExact(day, "yyyy-MM-dd", CultureInfo.InvariantCulture).AddDays(-days));
 
         public async Task<List<Finished>> FinishedAsync(PluginDatabase database, List<string> players, string since, CancellationToken stop)

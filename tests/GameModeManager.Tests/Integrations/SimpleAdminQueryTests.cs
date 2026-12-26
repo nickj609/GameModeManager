@@ -91,6 +91,33 @@ public sealed class SimpleAdminQueryTests : IDisposable
     public void AnUnknownTimeZoneIsUtc(string config) =>
         Assert.Equal(TimeZoneInfo.Utc, SimpleAdminData.Zone(System.Text.Json.JsonDocument.Parse(config).RootElement));
 
+    // The IP list is stamped by the database, in its own time zone: read as a moment, and a ban's time is moved from SimpleAdmin's
+    // clock to the database's before the two are compared
+    [Theory]
+    [InlineData("America/New_York")]
+    [InlineData("UTC")]
+    public void ComparesTheIpListWithBansInTheDatabasesTime(string id)
+    {
+        _css.Write("configs/plugins/CS2-SimpleAdmin/CS2-SimpleAdmin.json",
+            $$"""{ "Timezone": "{{id}}", "DatabaseConfig": { "DatabaseType": "MySQL", "DatabaseHost": "db", "DatabaseName": "sa", "DatabaseUser": "u", "DatabasePassword": "p" } }""");
+        var simpleAdmin = new SimpleAdminData();
+        Assert.Null(simpleAdmin.Connect().Problem);
+
+        DataQuery evaders = simpleAdmin.Query("evaders", "", "")!;
+        DateTime local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, TimeZoneInfo.FindSystemTimeZoneById(id));
+        Assert.InRange((DateTime)evaders.Parameters["@now"]!, local.AddMinutes(-1), local.AddMinutes(1));
+        foreach (string sql in new[] { evaders.Select, evaders.Count })
+        {
+            Assert.Contains("o.used_at >= x.created + INTERVAL TIMESTAMPDIFF(SECOND, @now, NOW()) SECOND", sql);
+            Assert.Contains("used_at >= NOW() - INTERVAL 30 DAY", sql);
+        }
+        foreach (DataQuery query in new[] { evaders, simpleAdmin.Query("linked", "", SteamId)! })
+        {
+            Assert.Contains("CAST(UNIX_TIMESTAMP(MAX(o.used_at)) AS SIGNED) AS lastseen", query.Select);
+            Assert.Equal("2026-01-02 03:04", query.Format("lastseen", 1767323040L));
+        }
+    }
+
     // 02:30 on the night New York's clocks go forward never was: no error for a row that says so
     [Fact]
     public void ATimeTheClocksSkippedStillReads() =>

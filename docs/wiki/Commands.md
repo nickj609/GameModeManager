@@ -27,7 +27,7 @@ The commands below can be run by the server, such as within your mode configurat
 | css_gmm_status                                | Shows what GameModeManager found on the server: plugins, map list, Workshop addon and settings. Include it in bug reports. Added in 2.1.0. |
 	
 # Admin Commands
-`!maps`, `!mode` and `!modes` need _@css/changemap_ permissions. The others need _@css/cvar_.
+`!maps`, `!mode` and `!modes` need _@css/changemap_ permissions, and `!vote` needs _@css/generic_. `!matchzy` is for everyone, apart from its Match controls (_@css/config_). The others need _@css/cvar_.
 
 | Command                                   | Description                                                                                                            |
 | :---------------------------------------- | :--------------------------------------------------------------------------------------------------------------------- |
@@ -57,7 +57,7 @@ Player commands are commands that standard players with no administrative rights
 | !currentmode   | Displays the current game mode.                                                              |
 | !changemap     | Displays a menu of the current mode's maps. Picking one starts a yes/no vote to change to it. Off by default (`Votes.Enabled`). |
 | !changemode    | Displays a menu of modes. Picking one starts a yes/no vote to change to it. Off by default (`Votes.Enabled` and `Votes.GameModes`). |
-| !changesetting | Displays a menu of settings, each shown as on or off. Pick one to start a vote on turning it the other way.              |
+| !changesetting | Displays a menu of settings, each shown as on or off. Pick one to start a vote on turning it the other way. Off by default (`Votes.Enabled` and `Votes.GameSettings`). |
 | !ready / !unready | In a warmup with ready-up (`Warmup.Ready`): says you're ready, or not any more. The warmup ends once enough players are. |
 | !actions | Menu of actions: replaying a round, and the cfgs in `cfg/actions/`, like adding a bot. Admins run them; players see only the ones they can run or vote on. |
 

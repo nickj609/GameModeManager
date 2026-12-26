@@ -132,6 +132,25 @@ public sealed class K4SystemTests : IDisposable
         Assert.DoesNotContain(SteamId, query.Select);
     }
 
+    // K4 lets the database stamp these, in the database's own time zone: read as moments, so the panel gets UTC whatever that is
+    [Theory]
+    [InlineData("ranks", "r.lastseen", "lastseen")]
+    [InlineData("statboard", "s.lastseen", "lastseen")]
+    [InlineData("kdboard", "s.lastseen", "lastseen")]
+    [InlineData("hsboard", "s.lastseen", "lastseen")]
+    [InlineData("achievements", "a.unlocked_at", "unlocked")]
+    public void ReadsTheDatabasesTimesAsMoments(string list, string stamped, string column)
+    {
+        _css.Write("plugins/K4-System/achievements.jsonc", """{ "first_blood": { "Type": "OpeningKills", "Goal": 1 } }""");
+        var (k4, _) = Connect(MySql(""));
+        DataQuery query = k4.Query(list, "", list == "achievements" ? SteamId : "")!;
+        Assert.Contains($"CAST(UNIX_TIMESTAMP({stamped}) AS SIGNED)", query.Select);
+        Assert.DoesNotContain(stamped, query.Select.Replace($"UNIX_TIMESTAMP({stamped})", ""));
+        Assert.Equal("time", query.Columns.Single(c => c.Key == column).Kind);
+        Assert.Equal("2026-01-02 03:04", query.Format(column, 1767323040L));
+        Assert.Equal("", query.Format(column, null));
+    }
+
     // Mission and achievement ids come from K4's files, which anyone with FTP access edits: they're parameters too
     [Fact]
     public void PutsIdsFromK4sFilesInParameters()
