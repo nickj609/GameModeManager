@@ -141,8 +141,9 @@ namespace GameModeManager.Settings
             menu.Open(player);
         }
 
-        // Runs a setting's file and remembers it for this map. Ending a warmup runs server.cfg and the mode's cfg again, which
-        // would undo it (bots.cfg sets bot_difficulty, for one), so the changes made on this map are run again after that.
+        // Runs a setting's file and remembers it for this map. Ending a warmup puts the values from before it back
+        // (WarmupSnapshot) and runs the mode's cfg again. Both can undo a setting (bots.cfg sets bot_difficulty, for one), so the
+        // changes made on this map are run again after that.
         private void RunFile(string setting, string file)
         {
             Run(file);

@@ -151,7 +151,6 @@ namespace GameModeManager.Actions
             });
         }
 
-        // Replay this round, Replay last round, and Go back to round (a page of this map's rounds, the newest first)
         // The Rounds page: the round rows, greyed out in warmup or before the first backup
         private void OpenRoundsPage(CCSPlayerController player)
         {
@@ -194,6 +193,7 @@ namespace GameModeManager.Actions
             AddBackupRows(menu);
         }
 
+        // Replay this round, Replay last round, and Go back to round (a page of this map's rounds, the newest first)
         private void AddBackupRows(IMenu menu)
         {
             List<RoundBackups.Backup> backups = Backups();
