@@ -28,6 +28,19 @@ public class StoreLegsTests
         Assert.Empty(changed);
     }
 
+    // The store reloaded in the middle of a map: its new items are hidden too, and every one gets its value back
+    [Fact]
+    public void HidesTheItemsOfAReloadedStoreToo()
+    {
+        Dictionary<string, string> before = new() { ["disable_leg"] = "false" }, after = new() { ["disable_leg"] = "false" };
+        var changed = new List<(Dictionary<string, string> Item, string? Value)>();
+        StoreLegs.Hide(new[] { before }, changed);
+        StoreLegs.Hide(new[] { after }, changed);
+        Assert.Equal("true", after["disable_leg"]);
+        StoreLegs.Show(changed);
+        Assert.Equal(("false", "false"), (before["disable_leg"], after["disable_leg"]));
+    }
+
     // What an unload saves for the next load on the same map, with or without the store
     [Fact]
     public void RemembersWhatTheModeSet()

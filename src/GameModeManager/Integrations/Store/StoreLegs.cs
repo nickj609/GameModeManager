@@ -25,6 +25,7 @@ namespace GameModeManager.Integrations.Store
         private const string AgentType = "playerskin";
         private const string LegsKey = "disable_leg";
         private readonly List<(Dictionary<string, string> Item, string? Value)> _changed = new();   // With the value to put back
+        private readonly WeakReference<object?> _store = new(null);   // The store whose items were changed last
 
         // What this mode's cfg set, for the next load on this map (ReloadState): the cfg doesn't run again
         public bool Hidden { get; private set; }
@@ -33,6 +34,7 @@ namespace GameModeManager.Integrations.Store
         public void OnLoad(Plugin plugin)
         {
             plugin.AddCommand("css_store_hidelegs", "Hides the legs of cs2-store's agents in this mode. Usage: css_store_hidelegs <true|false>", OnHideLegsCommand);
+            plugin.RegisterEventHandler<EventPlayerSpawn>(OnPlayerSpawn, HookMode.Pre);
         }
 
         // Define class methods
@@ -49,8 +51,10 @@ namespace GameModeManager.Integrations.Store
             Hidden = true;
             try
             {
-                if (StoreLink.Api() is { } api)
-                    Hide(StoreLink.ItemsOfType(api, AgentType), _changed);
+                if (StoreLink.Api() is not { } api)
+                    return;
+                _store.SetTarget(api);
+                Hide(StoreLink.ItemsOfType(api, AgentType), _changed);
             }
             catch (Exception error) when (error is not OutOfMemoryException)
             {
@@ -81,6 +85,16 @@ namespace GameModeManager.Integrations.Store
                     agent[LegsKey] = value;
             }
             changed.Clear();
+        }
+
+        // Define event handlers
+        // A store reloaded in the middle of a map has new items, which show the legs, and the mode's cfg doesn't run again
+        // until the next map: they're hidden before the store puts this player's agent on
+        private HookResult OnPlayerSpawn(EventPlayerSpawn @event, GameEventInfo info)
+        {
+            if (Hidden && StoreLink.Api() is { } api && !(_store.TryGetTarget(out object? known) && ReferenceEquals(known, api)))
+                Hide();
+            return HookResult.Continue;
         }
 
         // Define command handlers
