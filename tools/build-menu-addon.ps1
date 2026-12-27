@@ -21,7 +21,8 @@ param(
     [switch]$AnyVersion,
     # For MOTDManager's pages. Beside this repo when left out, and without it the addon is built without them
     [string]$MotdRepo,
-    # Your own banners for MOTDManager's pages, <name>.png, 1624 x 290. The server repo's custom_files\addon\banners when left out
+    # Your own banners for MOTDManager's pages, <name>.png, 1624 x 290. MOTDManager's own addon\banners when left out. Every server
+    # that uses the addon has its players download them, so one for a single server is better in an addon of its own
     [string]$BannerFolder
 )
 
@@ -139,17 +140,24 @@ foreach ($pattern in $zipPatterns) {
 }
 
 # MOTDManager's pages, copied by its own build script, which returns the files it added
-$bannersGiven = [bool]$BannerFolder
-if (-not $bannersGiven) { $BannerFolder = Join-Path $ServerRepo "custom_files\addon\banners" }
 $motdImages = @()
 if ($hasMotd) {
     $motdOptions = @{ CopyTo = $contentDir }
-    # Without the server repo's folder, MOTDManager uses its own addon\banners
-    if ($bannersGiven -or (Test-Path -LiteralPath $BannerFolder)) { $motdOptions.BannerFolder = $BannerFolder }
+    if ($BannerFolder) { $motdOptions.BannerFolder = $BannerFolder }
     $motd = & $motdBuild @motdOptions
     if (-not $motd) { Stop-WithError "MOTDManager's build-addon.ps1 didn't add its pages." }
     $sourceFiles += $motd.SourceFiles
     $motdImages = @($motd.ImageFiles)
+
+    # A banner from an earlier build that isn't in this one, and what it compiled to, so it isn't published again
+    $banners = @($motdImages | ForEach-Object { Split-Path $_ -Leaf })
+    foreach ($old in (Join-Path $contentDir "panorama\images\custom_game\motd\banner_*.png"), (Join-Path $gameDir "panorama\images\custom_game\motd\banner_*_png.vtex_c")) {
+        foreach ($file in Get-ChildItem -Path $old -File -ErrorAction SilentlyContinue) {
+            if ($banners -contains ($file.Name -replace '_png\.vtex_c$', '.png')) { continue }
+            Remove-Item -LiteralPath $file.FullName -Force
+            Write-Host "  Removed an earlier build's banner: $($file.Name)"
+        }
+    }
 }
 else {
     Write-Host "  Building without MOTDManager's pages. To add them, clone https://github.com/nickj609/MOTDManager beside GameModeManager." -ForegroundColor Yellow
@@ -157,7 +165,6 @@ else {
 
 # The pages were GameModeManager's own before: remove what earlier builds left, by exact name, so it isn't published
 $oldPictures = @("warning", "shield", "command", "clock", "star", "info", "chat", "people", "trophy", "flag", "banner")
-$oldPictures += @(Get-ChildItem -LiteralPath $BannerFolder -Filter "*.png" -ErrorAction SilentlyContinue | ForEach-Object { "banner_$($_.BaseName.ToLowerInvariant())" })
 $oldFiles = @("panorama/layout/custom_game/gmm_rules.xml", "panorama/styles/custom_game/gmm_rules.css")
 $oldFiles += @($oldPictures | ForEach-Object { "panorama/images/custom_game/gmm/rules_$_.png" })
 foreach ($file in $oldFiles) {

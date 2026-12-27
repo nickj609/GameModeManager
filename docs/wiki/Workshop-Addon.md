@@ -64,7 +64,7 @@ It makes the addon in CS2's `csgo_addons` folders and compiles it. It uploads no
 | `-AnyVersion` | Takes the newest zips instead of the versions in `plugins.yaml` |
 | `-ServerRepo` | Where cs2-modded-bisect-server is, if not beside GameModeManager |
 | `-MotdRepo` | Where MOTDManager is, if not beside GameModeManager |
-| `-BannerFolder` | Your own banners for MOTDManager's pages: `<name>.png`, 1624 x 290 |
+| `-BannerFolder` | Your own banners for MOTDManager's pages: `<name>.png`, 1624 x 290. MOTDManager's `addon/banners` when left out |
 | `-CS2Path` | CS2's folder, if the script doesn't find it |
 
 If it says that a plugin's file "has changed", that zip is a version the theme wasn't made for. Use the version in `plugins.yaml`.
