@@ -23,26 +23,28 @@ namespace GameModeManager.Modes
         private const string MatchZyStart = "matchzy_autostart_mode";
 
         // Define class methods
-        // Every cfg a map in this mode runs, in the order the server does, so the last value is the one that stays: server.cfg,
-        // the game's own cfg for the mode's game type, the mode's cfg, and its settings cfg (ModeManager runs that at each map
-        // start). Null when the mode's cfg isn't there. Pure: no server calls, and off the game thread is fine.
+        // Every cfg a map in this mode runs, in the order the server does, so the last value is the one that stays. The mode's cfg
+        // comes first: ServerManager runs it before it changes the map. The map load then runs server.cfg and the game's own cfg
+        // for the mode's game type over it. After those come what was left for the map start, and the mode's settings cfg
+        // (ModeManager runs that at each map start). Null when the mode's cfg isn't there. Pure: no server calls, and off the game
+        // thread is fine.
         internal static ModeCfg? Read(string config, Func<string, string?> readFile)
         {
-            // By itself first: the game type it sets says which of the game's cfgs runs before it
-            var alone = new CfgConsole(readFile);
-            if (!alone.Run(config))
+            var console = new CfgConsole(readFile);
+            if (!console.Exec(config))
                 return null;
 
-            var console = new CfgConsole(readFile);
-            console.Run("server.cfg");
-            if (GameCfg(alone) is string gameCfg)
+            console.OfMode = false; // What server.cfg loads isn't this mode's
+            string? gameCfg = GameCfg(console); // Before server.cfg: the map loads with the mode's game type
+            console.Exec("server.cfg");
+            if (gameCfg != null)
             {
-                console.Run(gameCfg);
-                console.Run(gameCfg.Replace(".cfg", "_server.cfg")); // The game runs the owner's own after it, when there is one
+                console.Exec(gameCfg);
+                console.Exec(gameCfg.Replace(".cfg", "_server.cfg")); // The game runs the owner's own after it, when there is one
             }
 
-            console.Plugins.Clear(); // What server.cfg loads isn't this mode's
-            console.Run(config);
+            console.OfMode = true;
+            console.RunLater();
             console.Run(RoundStartHook.SettingsConfig(config));
 
             // MatchZy runs its own cfg over the mode's when its match or practice starts
@@ -94,10 +96,11 @@ namespace GameModeManager.Modes
             private readonly Func<string, string?> _readFile;
             private readonly Dictionary<string, string> _values = new(StringComparer.OrdinalIgnoreCase);
             private readonly HashSet<string> _running = new(StringComparer.OrdinalIgnoreCase); // One inside itself is skipped; again later, it runs again
-            private readonly List<List<string>> _later = new();
-            private List<string>? _roundStart;
+            private readonly List<(List<string> Command, bool OfMode)> _later = new();
+            private (List<string> Command, bool OfMode)? _roundStart;
 
-            public List<string> Plugins { get; } = new(); // By file name, as css_plugins load names them
+            public bool OfMode { get; set; } = true; // The cfg running is the mode's, not one every mode's maps run
+            public List<string> Plugins { get; } = new(); // The mode's, by file name, as css_plugins load names them
 
             // Define class constructor
             public CfgConsole(Func<string, string?> readFile) => _readFile = readFile;
@@ -105,28 +108,38 @@ namespace GameModeManager.Modes
             // Define class methods
             public string? Value(string name) => _values.GetValueOrDefault(name);
 
-            // A cfg, then what it left for later (exec_after_map_start, exec_after_delay). False when it isn't there
-            public bool Run(string cfg)
+            // A cfg, then what it left for later
+            public void Run(string cfg)
             {
-                bool found = Exec(cfg);
+                Exec(cfg);
+                RunLater();
+            }
 
-                // Each once: a cfg can put itself off again
+            // What the cfgs left for later (exec_after_map_start, exec_after_delay). Each once: a cfg can put itself off again
+            public void RunLater()
+            {
+                bool ofMode = OfMode;
                 var ran = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 for (int i = 0; i < _later.Count; i++)
-                    if (ran.Add(string.Join(' ', _later[i])))
-                        Do(_later[i]);
+                {
+                    if (!ran.Add(string.Join(' ', _later[i].Command)))
+                        continue;
+                    OfMode = _later[i].OfMode;
+                    Do(_later[i].Command);
+                }
                 _later.Clear();
-                return found;
+                OfMode = ofMode;
             }
 
             // exec_after_round_start keeps one command, the last given, and runs it at every round start: after everything else
             public void RunRoundStart()
             {
                 if (_roundStart != null)
-                    Do(_roundStart);
+                    Do(_roundStart.Value.Command);
             }
 
-            private bool Exec(string cfg)
+            // A cfg and those it execs, now. False when it isn't there
+            public bool Exec(string cfg)
             {
                 string path = WarmupSnapshot.Normalize(cfg);
                 if (_running.Count >= MaxDepth || !_running.Add(path))
@@ -159,24 +172,30 @@ namespace GameModeManager.Modes
                         Exec(command[1]);
                         break;
                     case "exec_after_map_start":
-                        _later.Add(command.Skip(1).ToList());
+                        _later.Add((command.Skip(1).ToList(), OfMode));
                         break;
                     case "exec_after_delay":
-                        _later.Add(command.Skip(2).ToList());
+                        _later.Add((command.Skip(2).ToList(), OfMode));
                         break;
-                    case RoundStartHook.Command:
-                        _roundStart = command.Skip(1).ToList();
+                    case RoundStartHook.Command when OfMode || _roundStart is not { OfMode: true }: // RoundStartHook puts the mode's own back
+                        _roundStart = (command.Skip(1).ToList(), OfMode);
                         break;
                     case "css_plugins" when command.Count > 2:
-                        string plugin = LoadedPlugins.NameIn(command[2]);
-                        Plugins.RemoveAll(name => name.Equals(plugin, StringComparison.OrdinalIgnoreCase));
-                        if (command[1].ToLowerInvariant() is "load" or "start")
-                            Plugins.Add(plugin);
+                        SetPlugin(command[1].ToLowerInvariant(), LoadedPlugins.NameIn(command[2]));
                         break;
                     case string name when Kept.Contains(name):
                         _values[name] = command[1].Trim().ToLowerInvariant() switch { "true" => "1", "false" => "0", _ => command[1].Trim() };
                         break;
                 }
+            }
+
+            // As CounterStrikeSharp does: reload and restart leave a loaded plugin loaded, and don't load one that isn't
+            private void SetPlugin(string action, string plugin)
+            {
+                if (action is "unload" or "stop")
+                    Plugins.RemoveAll(name => name.Equals(plugin, StringComparison.OrdinalIgnoreCase));
+                else if (action is "load" or "start" && OfMode && !Plugins.Contains(plugin, StringComparer.OrdinalIgnoreCase))
+                    Plugins.Add(plugin);
             }
         }
     }
