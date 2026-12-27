@@ -54,8 +54,13 @@ function Get-TextHash([string[]]$Parts) {
     finally { $sha.Dispose() }
 }
 
+# Text without its line endings, which Git and a downloaded zip write differently
 function Get-FilesHash([string[]]$Files) {
-    return Get-TextHash @($Files | ForEach-Object { if (Test-Path -LiteralPath $_) { (Get-FileHash -LiteralPath $_).Hash } else { "missing" } })
+    return Get-TextHash @($Files | ForEach-Object {
+        if (-not (Test-Path -LiteralPath $_)) { "missing" }
+        elseif ($_ -like "*.png") { (Get-FileHash -LiteralPath $_).Hash }
+        else { Get-TextHash @([IO.File]::ReadAllText($_).Replace("`r", "")) }
+    })
 }
 
 # What the addon is built from. A change to any of these means it needs building and uploading again.
