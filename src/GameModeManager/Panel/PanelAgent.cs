@@ -6,7 +6,6 @@ using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using GameModeManager.Shared.Models;
 using Microsoft.Extensions.Logging;
-using CounterStrikeSharp.API.Modules.Timers;
 using CounterStrikeSharp.API.Modules.Admin;
 using CounterStrikeSharp.API.Modules.Entities;
 
@@ -17,7 +16,8 @@ namespace GameModeManager.Panel
     // The web panel's agent (Panel in GameModeManager.json, off by default). It connects out to the panel, so the game host
     // opens no port and the panel never uses RCON over the internet. Threads: PanelConnection's loop runs on a background task;
     // everything here that touches CounterStrikeSharp (commands, the status, events) runs on the game thread, reached through
-    // Server.NextFrame. The console's RCON call is the one async step, and it uses no CounterStrikeSharp call.
+    // Server.NextWorldUpdate, which an empty, hibernating server still runs (NextFrame and its timers wait for a player). The
+    // console's RCON call is the one async step, and it uses no CounterStrikeSharp call.
     public class PanelAgent : IPluginDependency<Plugin, Config>
     {
         // Define class dependencies
@@ -25,37 +25,59 @@ namespace GameModeManager.Panel
         private PanelCommands _commands;
         private PanelData _data;
         private GameModeEvents _events;
+        private StringLocalizer _localizer;
         private ILogger<PanelAgent> _logger;
         // The panel's requests wait here and the game thread takes a few a frame: a burst (a full server opening their Store
         // at once) spreads over frames instead of lengthening one tick. Each answers a few milliseconds later, unseen
-        private readonly ConcurrentQueue<PanelCommand> _waiting = new();
+        private readonly ConcurrentQueue<(PanelCommand Command, long Arrived)> _waiting = new();
         private int _draining;   // 1 while a Drain is scheduled
         private const int PerFrame = 2;
         private const double FrameBudgetMs = 1.0;
         private const double SlowMs = 2.0;   // A request taking longer on the game thread is logged, to find what to move off it
+        private const double SlowStatusMs = 5.0;   // The same for a status, which reads much more: logged once a map
+        private static readonly TimeSpan TooLate = TimeSpan.FromSeconds(12);   // The panel stops waiting after 15
+        private static readonly TimeSpan AwakeFor = TimeSpan.FromMinutes(3);   // The longest a map change holds players
+        private const string MapChanging = "The map is changing: try again in a few seconds.";
+        private const string CameTooLate = "The server was busy for too long, so nothing was changed.";
+        private const string TooLarge = "The answer is too large to send to the panel.";
         private Config _config = new();
+        private volatile PanelAllow _allow = PanelAllow.Everything;   // Read on the connection's task
+        private List<string> _allowUnknown = new();
 
         // Define class constructor
-        public PanelAgent(PanelReport report, PanelCommands commands, PanelData data, GameModeEvents events, ILogger<PanelAgent> logger)
+        public PanelAgent(PanelReport report, PanelCommands commands, PanelData data, GameModeEvents events, StringLocalizer localizer, ILogger<PanelAgent> logger)
         {
             _report = report;
             _commands = commands;
             _data = data;
             _events = events;
+            _localizer = localizer;
             _logger = logger;
         }
 
         // Define class properties
         private PanelConnection? _connection;
-        private CounterStrikeSharp.API.Modules.Timers.Timer? _statusTimer;
+        private System.Threading.Timer? _statusTimer;   // Not CounterStrikeSharp's: those stop while the server hibernates
+        private volatile bool _stopped;
+        private DateTime? _awakeUntil;
         private CancellationTokenSource _consoleStop = new();
         private bool _statusQueued;
         private BasePlugin? _plugin;
+        private readonly PanelStatusOrder _statusOrder = new();
+        private bool _slowStatusLogged;
+        private bool _failedStatusLogged;
+        private volatile bool _largeStatusLogged;   // Set on a background task, reset on the game thread
+
+        // From a map's end until the next one's game rules are found, a status would read the old map's: none is built then,
+        // and no command that changes the game runs (Handle). Set on the game thread, read on the connection's task too
+        private volatile bool _mapChanging;
+        private int _mapsEnded;
 
         // Load config
         public void OnConfigParsed(Config config)
         {
             _config = config;
+            _allow = PanelAllow.From(config.Panel.Allow, out _allowUnknown);
         }
 
         // Define on load behavior
@@ -78,23 +100,32 @@ namespace GameModeManager.Panel
                 return;
             }
             if (url.Scheme == "ws" && !url.IsLoopback)
-                _logger.LogWarning("[Panel] Panel.Url is ws://, not wss://: the link isn't encrypted on your network.");
+                _logger.LogWarning("[Panel] Panel.Url is ws://, not wss://: the link isn't encrypted, and only a panel in Development mode takes it.");
+            if (_allowUnknown.Count > 0)
+                _logger.LogWarning("[Panel] Panel.Allow has {Names}, which aren't command groups. The groups are all, {Groups}.",
+                    string.Join(", ", _allowUnknown), string.Join(", ", PanelAllow.Groups.Keys));
+            if (!_allow.AllowsEverything)
+                _logger.LogInformation("[Panel] Panel.Allow: the panel may send {Groups}; it may always read the status",
+                    _allow.AllowedGroups.Any() ? string.Join(", ", _allow.AllowedGroups) : "nothing else");
 
-            _data.Changed = () => Server.NextFrame(QueueStatus);
-            string hello = JsonSerializer.Serialize(new
-            {
-                type = "hello",
-                protocol = PanelProtocol.Version,
-                server = _config.Panel.ServerName,
-                gmmVersion = plugin.ModuleVersion,
-                cssVersion = CounterStrikeSharp.API.Api.GetVersionString()
-            }, PanelProtocol.Json);
+            _data.Changed = () => Server.NextWorldUpdate(QueueStatus);
+            // With Panel.Allow, so the panel turns off what this server would refuse
+            string hello = PanelHello.Json(_config.Panel.ServerName, plugin.ModuleVersion, CounterStrikeSharp.API.Api.GetVersionString(), _allow);
 
-            _connection = new PanelConnection(url, secrets, hello, OnCommand, () => Server.NextFrame(SendStatus), _logger);
+            _connection = new PanelConnection(url, secrets, hello, OnCommand, () => Server.NextWorldUpdate(SendStatus), _logger);
             _connection.Start();
-            _statusTimer = plugin.AddTimer(30, SendStatus, TimerFlags.REPEAT);
+            // Runs through map changes too: SendStatus skips them
+            _statusTimer = new System.Threading.Timer(_ => Server.NextWorldUpdate(OnStatusTimer), null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
             Subscribe();
             _plugin = plugin;
+            plugin.RegisterListener<Listeners.OnMapEnd>(OnMapEnd);
+            // The last player leaving is shown now, not when someone joins and the server wakes
+            plugin.RegisterListener<Listeners.OnServerHibernationUpdate>(_ => QueueStatus());
+            plugin.RegisterEventHandler<EventPlayerDisconnect>((_, _) =>
+            {
+                QueueStatus();
+                return HookResult.Continue;
+            });
             plugin.AddCommandListener("say", OnSay, HookMode.Post);
             plugin.AddCommandListener("say_team", OnSayTeam, HookMode.Post);
             _logger.LogInformation("[Panel] Connecting to the panel as {Server}", _config.Panel.ServerName);
@@ -105,14 +136,66 @@ namespace GameModeManager.Panel
         {
             if (_connection == null)
                 return;
+            _stopped = true;   // What already waits for the game thread does nothing on an unloaded plugin
+            _waiting.Clear();
             Unsubscribe();
-            _statusTimer?.Kill();
+            _statusTimer?.Dispose();
+            Hibernation.Release(nameof(PanelAgent));
             _plugin?.RemoveCommandListener("say", OnSay, HookMode.Post);
             _plugin?.RemoveCommandListener("say_team", OnSayTeam, HookMode.Post);
             _plugin = null;
             _consoleStop.Cancel();
             _connection.Stop();
             _connection = null;
+        }
+
+        // Define on map start behavior
+        // GameRules finds the new map's game rules a second after it starts: the status waits for them, then goes out
+        // (not a CounterStrikeSharp timer: a server that empties as the map changes hibernates before it fires, and would refuse
+        // the panel's commands until someone joined)
+        public void OnMapStart(string mapName)
+        {
+            if (_plugin == null)
+                return;
+
+            _slowStatusLogged = false;
+            _failedStatusLogged = false;
+            _largeStatusLogged = false;
+            int ended = _mapsEnded;
+            _ = Task.Delay(TimeSpan.FromSeconds(2)).ContinueWith(_ => Server.NextWorldUpdate(() =>
+            {
+                if (ended != _mapsEnded)
+                    return;   // This map ended already: the next one's start sends it
+                _mapChanging = false;
+                SendStatus();
+            }), TaskScheduler.Default);
+        }
+
+        private void OnStatusTimer()
+        {
+            if (_stopped)
+                return;
+            if (_awakeUntil < DateTime.UtcNow && !_mapChanging)
+            {
+                _awakeUntil = null;
+                Hibernation.Release(nameof(PanelAgent));
+            }
+            QueueStatus();
+        }
+
+        // A command that changes the game on an empty server: a countdown, and the map change after it, need its timers
+        private void KeepAwake()
+        {
+            if (!ServerExtensions.IsServerEmpty())
+                return;
+            _awakeUntil = DateTime.UtcNow + AwakeFor;
+            Hibernation.Hold(nameof(PanelAgent));
+        }
+
+        private void OnMapEnd()
+        {
+            _mapsEnded++;
+            _mapChanging = true;
         }
 
         // Define class methods
@@ -156,28 +239,56 @@ namespace GameModeManager.Panel
             return b[0] == 10 || (b[0] == 172 && b[1] is >= 16 and <= 31) || (b[0] == 192 && b[1] == 168) || (b[0] == 169 && b[1] == 254);
         }
 
-        // From the connection's task: into the queue, and one Drain on the game thread's next frame if none is scheduled
+        // From the connection's task: into the queue, and one Drain on the game thread's next frame if none is scheduled.
+        // While the map changes, a command that changes the game is refused here at once: no frame runs while the next map
+        // loads, so waiting for Handle would answer after the panel stopped waiting
         private void OnCommand(PanelCommand command)
         {
-            _waiting.Enqueue(command);
+            // Panel.Allow, the owner's limit: refused here, so it never reaches the game thread. Logged, as a refused command
+            // can be the first sign that someone broke into the panel
+            if (!_allow.Allows(command.Name))
+            {
+                string group = PanelAllow.GroupOf(command.Name) ?? command.Name;
+                _logger.LogInformation("[Panel] {Admin} ({SteamId}): {Command} refused, Panel.Allow leaves out {Group}", command.AdminName, command.AdminSteamId, command.Name, group);
+                Reply(command, PanelResult.Refused(PanelProtocol.Plain(_localizer.Localize("panel.not-allowed", group), 256)));
+                return;
+            }
+            if (_mapChanging && command.ChangesTheGame())
+            {
+                Reply(command, PanelResult.Refused(MapChanging));
+                return;
+            }
+            _waiting.Enqueue((command, Stopwatch.GetTimestamp()));
             if (Interlocked.Exchange(ref _draining, 1) == 0)
-                Server.NextFrame(Drain);
+                Server.NextWorldUpdate(Drain);
         }
 
         // On the game thread: up to PerFrame requests, or FrameBudgetMs of them, then the rest next frame
         private void Drain()
         {
+            if (_stopped)
+                return;
             long started = Stopwatch.GetTimestamp();
-            for (int done = 0; done < PerFrame && Stopwatch.GetElapsedTime(started).TotalMilliseconds < FrameBudgetMs && _waiting.TryDequeue(out PanelCommand? command); done++)
+            for (int done = 0; done < PerFrame && Stopwatch.GetElapsedTime(started).TotalMilliseconds < FrameBudgetMs && _waiting.TryDequeue(out var waiting); done++)
             {
+                PanelCommand command = waiting.Command;
                 long one = Stopwatch.GetTimestamp();
+                // The panel has told the admin it got no answer: run now, a map change would land in the middle of a match
+                if (IsTooLate(waiting.Arrived, one))
+                {
+                    _logger.LogWarning("[Panel] {Admin} ({SteamId}): {Command} waited too long for the game, so it wasn't run", command.AdminName, command.AdminSteamId, command.Name);
+                    Reply(command, PanelResult.Refused(CameTooLate));
+                    continue;
+                }
                 try
                 {
                     Handle(command);
                 }
                 catch (Exception error)
                 {
+                    // Answered, so the panel says it failed (it may have half run) rather than that it timed out
                     _logger.LogError(error, "Panel: {Command} failed", command.Name);
+                    Reply(command, PanelResult.Failed());
                 }
                 double took = Stopwatch.GetElapsedTime(one).TotalMilliseconds;
                 if (took > SlowMs)
@@ -185,18 +296,28 @@ namespace GameModeManager.Panel
             }
             if (!_waiting.IsEmpty)
             {
-                Server.NextFrame(Drain);
+                Server.NextWorldUpdate(Drain);
                 return;
             }
             Volatile.Write(ref _draining, 0);
             // One may have come in after the queue looked empty: it isn't left waiting
             if (!_waiting.IsEmpty && Interlocked.Exchange(ref _draining, 1) == 0)
-                Server.NextFrame(Drain);
+                Server.NextWorldUpdate(Drain);
         }
+
+        internal static bool IsTooLate(long arrived, long now) => Stopwatch.GetElapsedTime(arrived, now) > TooLate;
 
         // On the game thread
         private void Handle(PanelCommand command)
         {
+            // Not between maps (one queued just before the map ended, or drained in the 2 seconds after the next one starts):
+            // it would act on a map that isn't there yet, as the new mode's cfg undoing a setting or a kick missing someone
+            // who is reconnecting. Refused, so the panel says so and the admin can try again
+            if (_mapChanging && command.ChangesTheGame())
+            {
+                Reply(command, PanelResult.Refused(MapChanging));
+                return;
+            }
             if (command.Name == "console")
             {
                 RunConsole(command);
@@ -227,6 +348,7 @@ namespace GameModeManager.Panel
                 Reply(command, Whois(command.Arg("steamid")));
                 return;
             }
+            KeepAwake();
             PanelResult result = _commands.Run(command);
             Reply(command, result);
             QueueStatus();
@@ -266,7 +388,7 @@ namespace GameModeManager.Panel
             if (_statusQueued)
                 return;
             _statusQueued = true;
-            Server.NextFrame(() =>
+            Server.NextWorldUpdate(() =>
             {
                 _statusQueued = false;
                 SendStatus();
@@ -276,25 +398,71 @@ namespace GameModeManager.Panel
         private void Reply(PanelCommand command, PanelResult result)
         {
             result.Id = command.Id;
-            _connection?.Send(JsonSerializer.Serialize(result, PanelProtocol.Json));
+            _connection?.SendResult(ResultJson(result));
         }
 
-        // On the game thread
+        // A result as the panel takes it: one over its 1 MB limit would end the link, so it's answered with a refusal instead
+        internal static string ResultJson(PanelResult result)
+        {
+            string json = JsonSerializer.Serialize(result, PanelProtocol.Json);
+            return PanelConnection.Fits(json) ? json : JsonSerializer.Serialize(new PanelResult { Id = result.Id, Message = TooLarge }, PanelProtocol.Json);
+        }
+
+        // On the game thread. Not while the map changes: the map's start sends one once the game rules are back.
+        // Only the reading is done here: the status is plain data once built, so it's made into JSON on a background task.
         private void SendStatus()
         {
-            if (_connection?.Connected != true)
+            if (_stopped || _mapChanging || _connection is not { Connected: true } connection)
                 return;
+            PanelStatus status;
+            long started = Stopwatch.GetTimestamp();
             try
             {
-                string? consoleProblem = PanelConsole.Where(_config.Panel.Console).Problem;
-                var message = new { type = "status", status = _report.Build(consoleProblem) };
-                _connection.Send(JsonSerializer.Serialize(message, PanelProtocol.Json));
+                string? consoleProblem = _allow.Allows("console") ? PanelConsole.Where(_config.Panel.Console).Problem : "Panel.Allow in GameModeManager.json leaves out the console.";
+                status = _report.Build(consoleProblem);
             }
             catch (Exception error)
             {
-                // Between maps some of the game's state isn't there yet; the next status will be
-                _logger.LogDebug("[Panel] Status skipped: {Error}", error.Message);
+                // Between maps some of the game's state isn't there yet; the next status will be. One that never can be built
+                // (a game update moved what it reads) leaves the panel without this server, so the log says why
+                StatusFailed(error);
+                return;
             }
+            double took = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+            if (took > SlowStatusMs && !_slowStatusLogged)
+            {
+                _slowStatusLogged = true;
+                _logger.LogWarning("Panel: the status took {Ms:0.0} ms on the game thread (logged once a map)", took);
+            }
+
+            long number = _statusOrder.Next();
+            _ = Task.Run(() =>
+            {
+                try
+                {
+                    string json = JsonSerializer.Serialize(new { type = "status", status }, PanelProtocol.Json);
+                    if (!PanelConnection.Fits(json))
+                    {
+                        // The panel would end the link for it, and every status after would do the same
+                        if (!_largeStatusLogged)
+                            _logger.LogWarning("[Panel] The status is over the panel's 1 MB limit, so the panel isn't getting it (logged once a map). Fewer maps, modes or settings make it smaller.");
+                        _largeStatusLogged = true;
+                        return;
+                    }
+                    _statusOrder.Send(number, () => connection.SendStatus(json));
+                }
+                catch (Exception error) when (error is not OutOfMemoryException)
+                {
+                    StatusFailed(error);
+                }
+            });
+        }
+
+        private void StatusFailed(Exception error)
+        {
+            if (!_failedStatusLogged)
+                _logger.LogWarning("[Panel] This server's status couldn't be sent to the panel (logged once a map): {Error}", error.Message);
+            _failedStatusLogged = true;
         }
 
         // The console: checked and read on the game thread, then RCON off it. The answer is a JSON string, so sending it from
@@ -319,14 +487,17 @@ namespace GameModeManager.Panel
             _ = Task.Run(async () =>
             {
                 PanelResult result;
+                bool sent = false;
                 try
                 {
-                    string output = await PanelConsole.RunAsync(target, line.Trim(), stop);
+                    string output = await PanelConsole.RunAsync(target, line.Trim(), stop, () => sent = true);
                     result = new PanelResult { Ok = true, Message = "Sent.", Output = output };
                 }
                 catch (Exception error) when (error is IOException or System.Net.Sockets.SocketException or OperationCanceledException or InvalidOperationException or InvalidDataException or EndOfStreamException)
                 {
-                    result = PanelResult.Refused(error is OperationCanceledException
+                    // Once the server has the line, only its answer is missing (a slow server, or a line that ends the link)
+                    result = PanelResult.Refused(sent ? "The server didn't answer. The command may have run, so check before trying again."
+                        : error is OperationCanceledException
                         ? "RCON didn't answer in time."
                         : $"Couldn't reach this server's RCON ({error.Message}). Is the server started with -usercon?");
                 }
@@ -370,7 +541,7 @@ namespace GameModeManager.Panel
         private void OnValueSettingChanged(IValueSetting setting, string label) => Event("setting", $"{setting.Name} set to {label}");
         private void OnActionRun(IGameAction action) => Event("action", $"Action {action.Name} run");
         private void OnVoteFinished(string title, bool passed, int yes, int no) =>
-            Event("vote", $"Vote {(passed ? "passed" : "failed")} ({yes} yes, {no} no): {System.Text.RegularExpressions.Regex.Replace(title, @"[\x00-\x1F]+", "")}");
+            Event("vote", $"Vote {(passed ? "passed" : "failed")} ({yes} yes, {no} no): {PanelProtocol.Plain(title, 256)}");
         private void OnRoundRestored(int round) => Event("round", $"Back to the start of round {round}");
         private void OnWarmupStarted(IMode mode) => Event("warmup", $"Warmup started: {mode.Name}");
         private void OnWarmupEnded() => Event("warmup", "Warmup ended");
@@ -383,16 +554,14 @@ namespace GameModeManager.Panel
         {
             if (_connection?.Connected != true || player == null || !player.IsValid || player.IsBot || player.AuthorizedSteamID == null)
                 return HookResult.Continue;
-            string text = info.GetArg(1).Trim();
+            string text = PanelProtocol.Plain(info.GetArg(1), 256);
             if (text.Length == 0)
                 return HookResult.Continue;
-            if (text.Length > 256)
-                text = text[..256];
             _connection.Send(JsonSerializer.Serialize(new
             {
                 type = "chat",
                 steamId = player.AuthorizedSteamID.SteamId64.ToString(),
-                name = player.PlayerName,
+                name = PanelProtocol.Plain(player.PlayerName, 128),
                 team = PanelServerData.TeamName(player.TeamNum),
                 text,
                 teamOnly,
@@ -407,6 +576,32 @@ namespace GameModeManager.Panel
                 return;
             _connection.Send(JsonSerializer.Serialize(new { type = "event", name, text, at = DateTimeOffset.UtcNow }, PanelProtocol.Json));
             QueueStatus();
+        }
+    }
+
+    // Define class
+    // Statuses are made into JSON on background tasks, which can finish out of order. A status is sent whole, so one that
+    // finishes after a newer one was sent is dropped: the panel never goes back to an older state.
+    internal sealed class PanelStatusOrder
+    {
+        private readonly object _lock = new();
+        private long _built;
+        private long _sent;
+
+        // As a status is built: its number, higher than any before
+        public long Next() => Interlocked.Increment(ref _built);
+
+        // Runs send unless a newer status went first. True when it ran.
+        public bool Send(long number, Action send)
+        {
+            lock (_lock)
+            {
+                if (number <= _sent)
+                    return false;
+                _sent = number;
+                send();
+                return true;
+            }
         }
     }
 }

@@ -36,9 +36,9 @@ namespace GameModeManager.Votes
         // Define on load behavior
         public void OnLoad(Plugin plugin)
         {
-            plugin.AddCommandListener("say", OnChat, HookMode.Pre);
-            plugin.AddCommandListener("say_team", OnChat, HookMode.Pre);
-            plugin.AddCommandListener("css_vote", OnCommand, HookMode.Pre);
+            plugin.Listen("say", OnChat);
+            plugin.Listen("say_team", OnChat);
+            plugin.Listen("css_vote", OnCommand);
         }
 
         // Define command handlers

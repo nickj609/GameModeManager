@@ -5,14 +5,15 @@ using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Commands;
 using Microsoft.Extensions.Logging;
-using GameModeManager.Shared.Models;
 
 // Declare namespace
 namespace GameModeManager.Integrations.GG1MapChooser
 {
     // Define class
-    // Everything that reaches inside GG1MapChooser and PMM_GG1MapChooser through reflection, so an update that changes them only
-    // affects this class. New members go in ReflectedMembers too. MapChooserBridge makes the decisions.
+    // Everything that reaches inside GG1MapChooser, so an update that changes it only affects this class. Its public API
+    // comes through GG1Api. Its other members (GG1Members) are looked up once, when GG1's code is first found, and checked:
+    // one that's missing or changed is logged once and turns off only the features that need it. MapChooserBridge makes the
+    // decisions; PmmGG1Internals reaches the vote panel bridge.
     public class GG1Internals : IPluginDependency<Plugin, Config>
     {
         // Define class dependencies
@@ -25,67 +26,103 @@ namespace GameModeManager.Integrations.GG1MapChooser
         }
 
         // Define class properties
-        private const BindingFlags AnyInstance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-        public bool Available => FindMapChooser() != null;
-        public Assembly? Assembly => FindMapChooser()?.GetType().Assembly;
+        // GG1's API object and plugin as last found. The lookup is cheap and made on each use, so a GG1 that loads after
+        // GameModeManager, or is reloaded, is picked up straight away.
+        private object? _api;
+        private BasePlugin? _mapChooser;
+        private bool _apiMissing;           // ggmcAPI.dll can't be loaded: not tried again until the next map
+        private bool _apiMissingLogged;
+        private bool _voteGuardBroken;      // This ggmcAPI has no GGMC_IsVoteInProgress
+        private PluginBinding? _binding;    // GG1's members in its loaded code, kept until a reload brings new code
+
+        // GG1 was found, or its new copy after a reload: what GameModeManager set in it is set again
+        public event Action? Found;
+
+        public bool Available => FindApi() != null;
+
+        // GG1's members as found, for css_gmm_status and the web panel. Null when GG1 isn't loaded.
+        public PluginBinding? Members => FindApi() != null ? _binding : null;
 
         // GG1's plugin folder. Not its assembly's Location: CounterStrikeSharp loads plugins for hot reload, from memory, so
-        // that's empty.
-        public string? ModuleDirectory => (FindMapChooser() as BasePlugin)?.ModuleDirectory;
-
-        // GG1's API and plugin, found once and kept until the next map: finding them searches every loaded assembly. Not kept while it isn't
-        // found, so a GG1 that loads after GameModeManager is still picked up. A GG1 reloaded mid-map is found at the next map.
-        private static object? _api;
-        private static object? _mapChooser;
+        // that's empty. Its usual folder when GG1's plugin can't be read.
+        public string? ModuleDirectory => FindMapChooser()?.ModuleDirectory ?? (Available ? Path.Combine(PluginDatabase.CssRoot, "plugins", "GG1MapChooser") : null);
 
         // Define on map start behavior
         public void OnMapStart(string mapName)
         {
-            _api = null;
-            _mapChooser = null;
+            _apiMissing = false;
         }
 
         // Define class methods
-        // GG1's public API object (capability ggmc:api), found without a compile-time reference
-        private static object? FindApi()
+        // GG1's public API object (capability ggmc:api). Its members are checked the first time each copy of GG1 is found.
+        private object? FindApi()
         {
-            if (_api != null)
-                return _api;
+            if (_apiMissing)
+                return null;
 
+            object? api = null;
             try
             {
-                var assembly = AppDomain.CurrentDomain.GetAssemblies().LastOrDefault(a => a.GetName().Name == "GG1MapChooser");
-                var capability = assembly?.GetType("MapChooser.MapChooser")?
-                    .GetProperty("MCAPICapability", BindingFlags.Public | BindingFlags.Static)?.GetValue(null);
-                _api = capability?.GetType().GetMethod("Get", Type.EmptyTypes)?.Invoke(capability, null);
-                return _api;
+                // It never takes its API back: unloaded, its last copy would still answer, a vote it was in for good
+                api = LoadedPlugins.IsUnloaded(GG1Members.Contract.Plugin) ? null : GG1Api.Find();
             }
-            catch
+            catch (Exception ex) when (GG1Api.MissingApi(ex))
             {
-                return null;
+                _apiMissing = true;
+                if (!_apiMissingLogged)
+                    _logger.LogWarning("GG1MapChooser's API (shared/ggmcAPI/ggmcAPI.dll) can't be loaded: {Message}", ex.Message);
+                _apiMissingLogged = true;
             }
+
+            if (ReferenceEquals(api, _api))
+                return _api;
+
+            _api = api;
+            _mapChooser = null;
+            if (_api != null && _binding?.Assembly != _api.GetType().Assembly)
+            {
+                _binding = PluginBinding.For(GG1Members.Contract, _api.GetType().Assembly);
+                _binding.Log(_logger);
+            }
+            if (_api != null)
+                Found?.Invoke();
+            return _api;
         }
 
         // The GG1MapChooser plugin instance (held by its API object)
-        private static object? FindMapChooser()
+        private BasePlugin? FindMapChooser()
         {
             if (_mapChooser != null)
                 return _mapChooser;
 
-            var api = FindApi();
-            _mapChooser = api?.GetType().GetField("_mapChooser", AnyInstance)?.GetValue(api);
+            object? api = FindApi();
+            if (api != null && _binding?.Has(GG1Members.MapChooser) == true)
+                _mapChooser = _binding.Read(GG1Members.MapChooser, api) as BasePlugin;
             return _mapChooser;
+        }
+
+        // GG1's plugin and its members, when everything this feature needs was found. Null otherwise: the binding said why
+        // when GG1 was found.
+        private (BasePlugin Plugin, PluginBinding Members)? Use(PluginFeature feature)
+        {
+            BasePlugin? plugin = FindMapChooser();
+            return plugin != null && _binding!.On(feature) ? (plugin, _binding) : null;
         }
 
         public bool VoteInProgress()
         {
-            var api = FindApi();
+            object? api = FindApi();
+            if (api == null || _voteGuardBroken)
+                return false;
+
             try
             {
-                return api?.GetType().GetMethod("GGMC_IsVoteInProgress")?.Invoke(api, null) is true;
+                return GG1Api.VoteInProgress(api);
             }
-            catch
+            catch (Exception ex) when (GG1Api.MissingApi(ex))
             {
+                _voteGuardBroken = true;
+                _logger.LogWarning("GG1MapChooser's API has no GGMC_IsVoteInProgress ({Message}), so GameModeManager doesn't wait for its votes. Update GameModeManager, or use the GG1MapChooser version it was made for.", ex.Message);
                 return false;
             }
         }
@@ -96,28 +133,41 @@ namespace GameModeManager.Integrations.GG1MapChooser
             return NextMap() != null;
         }
 
-        // The map or mode entry GG1 changes to next, or null when there's none yet
+        // The map or mode entry GG1 changes to next, or null when there's none yet (or it can't be read)
         public string? NextMap()
         {
-            var mapChooser = FindMapChooser();
-            var field = mapChooser?.GetType().GetField("_roundEndMap", AnyInstance);
-            return field?.GetValue(mapChooser) is string map && map.Length > 0 ? map : null;
+            if (Use(GG1Members.NextMap) is not { } gg1)
+                return null;
+            return gg1.Members.Read(GG1Members.RoundEndMap, gg1.Plugin) is string { Length: > 0 } map ? map : null;
         }
 
-        // GG1's flag for a map change it has started. Null when it can't be read.
+        // GG1's flag for a map change it has started. Null when it can't be read: callers then don't wait for GG1.
         public bool? MapChanging()
         {
-            var mapChooser = FindMapChooser();
-            return mapChooser?.GetType().GetField("MapIsChanging")?.GetValue(mapChooser) as bool?;
+            if (Use(GG1Members.MapChange) is not { } gg1)
+                return null;
+            return gg1.Members.Read(GG1Members.MapIsChanging, gg1.Plugin) as bool?;
         }
 
-        // Makes GG1 read its map file in the same frame, so a new entry can be used straight away
+        // GG1 takes its flag back only at the next map start. After a change that failed (a workshop map that's gone) it would
+        // refuse every other change, next map and vote until then.
+        public void EndMapChange()
+        {
+            if (Use(GG1Members.MapChange) is { } gg1)
+                gg1.Members.Write(GG1Members.MapIsChanging, gg1.Plugin, false);
+        }
+
+        public void ForgetNextMap()
+        {
+            if (Use(GG1Members.NextMap) is { } gg1)
+                gg1.Members.Write(GG1Members.RoundEndMap, gg1.Plugin, null);
+        }
+
+        // Makes GG1 read its map file in the same frame, so a new entry can be used straight away. Else its reloadmaps command.
         public void ReloadNow()
         {
-            var mapChooser = FindMapChooser();
-            var reload = mapChooser?.GetType().GetMethod("ReloadMapcycle", AnyInstance);
-            if (reload != null)
-                reload.Invoke(mapChooser, null);
+            if (Use(GG1Members.Reload) is { } gg1)
+                gg1.Members.Call(GG1Members.ReloadMapcycle, gg1.Plugin);
             else
                 Server.ExecuteCommand("reloadmaps");
         }
@@ -125,57 +175,57 @@ namespace GameModeManager.Integrations.GG1MapChooser
         // GG1's !nominate only shows its message when nominations are closed
         public void ShowWhyNominationsClosed(CCSPlayerController player)
         {
-            var mapChooser = FindMapChooser();
-            var nominate = mapChooser?.GetType().GetMethod("Nominate", AnyInstance, new[] { typeof(CCSPlayerController), typeof(string) });
-            if (nominate == null)
-                _logger.LogWarning("GG1MapChooser has no Nominate (version change?)");
-            else
-                nominate.Invoke(mapChooser, new object[] { player, "nominate" });
+            if (Use(GG1Members.ClosedMessage) is { } gg1)
+                gg1.Members.Call(GG1Members.Nominate, gg1.Plugin, player, "nominate");
         }
 
-        // GG1's own checks for nominating, which its TryNominate leaves to the caller
+        // GG1's own checks for nominating, which its TryNominate leaves to the caller. Without them, only a running vote closes.
         public bool NominationsOpen()
         {
-            var settings = GetSettings("VoteSettings");
-            bool allowed = settings?.GetType().GetProperty("AllowNominate")?.GetValue(settings) is not false;
-            int limit = settings?.GetType().GetProperty("MapsInVote")?.GetValue(settings) as int? ?? 5;
-            return allowed && !VoteInProgress() && !NextMapChosen() && (NominatedMaps()?.Count ?? 0) < limit;
+            if (Use(GG1Members.NominationRules) is not { } gg1)
+                return !VoteInProgress();
+
+            object? settings = VoteSettings(gg1);
+            bool allowed = settings == null || gg1.Members.Read(GG1Members.AllowNominate, settings) is not false;
+            int limit = settings == null ? 5 : gg1.Members.Read(GG1Members.MapsInVote, settings) as int? ?? 5;
+            int nominated = gg1.Members.Read<List<string>>(GG1Members.NominatedMaps, gg1.Plugin)?.Count ?? 0;
+            return allowed && !VoteInProgress() && !NextMapChosen() && nominated < limit;
         }
 
+        // GG1's list of nominations (the same list all map). Null when it can't be read: the limit of one nominated mode is off.
         public List<string>? NominatedMaps()
         {
-            var mapChooser = FindMapChooser();
-            var nominated = mapChooser?.GetType().GetField("nominatedMaps", AnyInstance)?.GetValue(mapChooser) as List<string>;
-            if (nominated == null && mapChooser != null)
-                _logger.LogWarning("GG1MapChooser has no nominatedMaps (version change?): the limit of one nominated mode is off");
-            return nominated;
+            if (Use(GG1Members.ModeLimit) is not { } gg1)
+                return null;
+            return gg1.Members.Read<List<string>>(GG1Members.NominatedMaps, gg1.Plugin);
         }
 
         // The player's own nomination, "" when they have none
         public string Proposal(CCSPlayerController player)
         {
-            var mapChooser = FindMapChooser();
-            var entry = (mapChooser?.GetType().GetField("players", AnyInstance)?.GetValue(mapChooser) as Array)?.GetValue(player.Slot);
-            return entry?.GetType().GetProperty("ProposedMaps", AnyInstance)?.GetValue(entry) as string ?? "";
+            if (Use(GG1Members.ModeLimit) is not { } gg1 || PlayerEntry(gg1, player.Slot) is not { } entry)
+                return "";
+            return gg1.Members.Read<string>(GG1Members.ProposedMaps, entry) ?? "";
         }
 
         // Takes nominations back, returning the players who lost theirs
         public List<int> RemoveNominations(IEnumerable<string> keys)
         {
             var removed = new List<int>();
-            var nominated = NominatedMaps();
-            var mapChooser = FindMapChooser();
-            var players = mapChooser?.GetType().GetField("players", AnyInstance)?.GetValue(mapChooser) as Array;
+            if (Use(GG1Members.ModeLimit) is not { } gg1)
+                return removed;
+
+            List<string>? nominated = gg1.Members.Read<List<string>>(GG1Members.NominatedMaps, gg1.Plugin);
+            Array? players = gg1.Members.Read<Array>(GG1Members.Players, gg1.Plugin);
             foreach (string key in keys)
             {
                 nominated?.Remove(key);
                 for (int slot = 0; players != null && slot < players.Length; slot++)
                 {
-                    var entry = players.GetValue(slot);
-                    var proposed = entry?.GetType().GetProperty("ProposedMaps", AnyInstance);
-                    if (entry != null && proposed?.GetValue(entry) as string == key)
+                    object? entry = players.GetValue(slot);
+                    if (entry != null && gg1.Members.Read<string>(GG1Members.ProposedMaps, entry) == key)
                     {
-                        proposed.SetValue(entry, "");
+                        gg1.Members.Write(GG1Members.ProposedMaps, entry, "");
                         removed.Add(slot);
                     }
                 }
@@ -186,170 +236,133 @@ namespace GameModeManager.Integrations.GG1MapChooser
         // GG1's own nomination, for a map or mode entry of its pool
         public void Nominate(CCSPlayerController player, string key)
         {
-            var mapChooser = FindMapChooser();
-            var nominate = mapChooser?.GetType().GetMethod("TryNominate", AnyInstance);
-            if (nominate == null)
-            {
-                _logger.LogWarning("GG1MapChooser has no TryNominate (version change?)");
-                return;
-            }
-            nominate.Invoke(mapChooser, new object[] { player, key });
+            if (Use(GG1Members.ModeNominations) is { } gg1)
+                gg1.Members.Call(GG1Members.TryNominate, gg1.Plugin, player, key);
         }
 
-        // GG1's rules for one entry: player limits, recently played, nomination cooldown. Null when it isn't in GG1's pool.
+        // GG1's rules for one entry: player limits, recently played, nomination cooldown. Null when it isn't in GG1's pool,
+        // true when the rules can't be read.
         public bool? AllowsNomination(string key)
         {
-            var mapChooser = FindMapChooser();
-            if (mapChooser == null)
-                return true;
-
-            var type = mapChooser.GetType();
-            var pool = type.GetMethod("GetActiveMapPool", AnyInstance)?.Invoke(mapChooser, null) as IDictionary;
-            if (pool == null)
+            if (Use(GG1Members.NominationRules) is not { } gg1 || gg1.Members.Call(GG1Members.ActiveMapPool, gg1.Plugin) is not IDictionary pool)
                 return true;
             if (!pool.Contains(key))
                 return null;
 
-            var info = pool[key];
-            int players = type.GetMethod("GetRealClientCount", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)?.Invoke(null, new object[] { false }) as int? ?? 0;
-            players = Math.Max(players, 1);
-            int min = info?.GetType().GetProperty("MinPlayers")?.GetValue(info) as int? ?? 0;
-            int max = info?.GetType().GetProperty("MaxPlayers")?.GetValue(info) as int? ?? 0;
+            object? info = pool[key];
+            int players = Math.Max(gg1.Members.Call(GG1Members.RealClientCount, null, false) as int? ?? 0, 1);
+            int min = info == null ? 0 : gg1.Members.Read<int>(GG1Members.MinPlayers, info);
+            int max = info == null ? 0 : gg1.Members.Read<int>(GG1Members.MaxPlayers, info);
             if ((min != 0 && players < min) || (max != 0 && players > max))
                 return false;
 
             string lower = key.ToLower();
-            if (type.GetField("_playedMaps", AnyInstance)?.GetValue(mapChooser) is List<string> played && played.Contains(lower))
+            if (gg1.Members.Read<List<string>>(GG1Members.PlayedMaps, gg1.Plugin)?.Contains(lower) == true)
                 return false;
 
-            var settings = GetSettings("VoteSettings");
-            bool cooldown = settings?.GetType().GetProperty("RememberNominatedMaps")?.GetValue(settings) as int? > 0;
-            return !(cooldown && type.GetField("_recentlyNominatedMaps", AnyInstance)?.GetValue(mapChooser) is List<string> recent && recent.Contains(lower));
+            object? settings = VoteSettings(gg1);
+            bool cooldown = settings != null && gg1.Members.Read<int>(GG1Members.RememberNominatedMaps, settings) > 0;
+            return !(cooldown && gg1.Members.Read<List<string>>(GG1Members.RecentlyNominated, gg1.Plugin)?.Contains(lower) == true);
         }
 
         // Starts GG1's vote with a hand-picked list, like an admin's: its own vote start, and the winner changes the map right
         // after the vote. pick gets the vote's size and returns the entries, or null to not start.
         public bool StartVote(CCSPlayerController player, Func<int, List<string>?> pick)
         {
-            var mapChooser = FindMapChooser();
-            var start = mapChooser?.GetType().GetMethod("BeginMapVote", AnyInstance);
-            var menuMode = mapChooser?.GetType().GetMethod("GetVoteMenuMode", AnyInstance)?.Invoke(mapChooser, null);
-            var entry = (mapChooser?.GetType().GetField("players", AnyInstance)?.GetValue(mapChooser) as Array)?.GetValue(player.Slot);
-            var selected = entry?.GetType().GetProperty("selectedMaps", AnyInstance)?.GetValue(entry) as List<string>;
-            if (start == null || menuMode == null || selected == null || start.GetParameters().Length != 5)
+            if (Use(GG1Members.ModeVote) is not { } gg1)
+                return false;
+
+            object? menuMode = gg1.Members.Call(GG1Members.VoteMenuMode, gg1.Plugin);
+            object? changeNow = gg1.Members.EnumValue(GG1Members.ChangeNow);
+            List<string>? selected = PlayerEntry(gg1, player.Slot) is { } entry ? gg1.Members.Read<List<string>>(GG1Members.SelectedMaps, entry) : null;
+            object? settings = VoteSettings(gg1);
+            if (menuMode == null || changeNow == null || selected == null || settings == null)
             {
-                _logger.LogWarning("GG1MapChooser has no BeginMapVote, GetVoteMenuMode or selectedMaps (version change?): no mode vote");
+                _logger.LogWarning("GG1MapChooser's vote settings or this player's entry are empty: no mode vote");
                 return false;
             }
 
-            var settings = GetSettings("VoteSettings");
-            int size = settings?.GetType().GetProperty("MapsInVote")?.GetValue(settings) as int? ?? 5;
-            int duration = settings?.GetType().GetProperty("VotingTime")?.GetValue(settings) as int? ?? 25;
+            int size = gg1.Members.Read(GG1Members.MapsInVote, settings) as int? ?? 5;
+            int duration = gg1.Members.Read(GG1Members.VotingTime, settings) as int? ?? 25;
             List<string>? entries = pick(size);
             if (entries == null)
                 return false;
 
+            // GG1 takes the vote's entries from the list in its call. Emptied after, also when it fails: left there, they would
+            // show in this player's next vote.
             selected.Clear();
             selected.AddRange(entries);
-            var changeNow = Enum.Parse(start.GetParameters()[2].ParameterType, "ChangeMapTime_Now");
-            start.Invoke(mapChooser, new object[] { player, duration, changeNow, menuMode, "GameModeManager mode vote" });
-            selected.Clear();
+            try
+            {
+                gg1.Members.Call(GG1Members.BeginMapVote, gg1.Plugin, player, duration, changeNow, menuMode, "GameModeManager mode vote");
+            }
+            finally
+            {
+                selected.Clear();
+            }
             return true;
         }
 
-        private static object? GetSettings(string section)
+        // GG1's per-mode vote options, set from mode cfgs: GG1 has them only in its config, but reads them while running
+        public void SetExtendInVote(bool enabled)
         {
-            var mapChooser = FindMapChooser();
-            var config = mapChooser?.GetType().GetProperty("Config")?.GetValue(mapChooser);
-            return config?.GetType().GetProperty(section)?.GetValue(config);
+            if (Use(GG1Members.VoteOptions) is { } gg1 && VoteSettings(gg1) is { } settings)
+                gg1.Members.Write(GG1Members.ExtendMapInVote, settings, enabled);
         }
 
-        public bool? GetOption(string section, string name)
+        // Null when it can't be read
+        public bool? ExtendInVote()
         {
-            var settings = GetSettings(section);
-            return settings?.GetType().GetProperty(name)?.GetValue(settings) as bool?;
+            return Use(GG1Members.VoteOptions) is { } gg1 && VoteSettings(gg1) is { } settings ? gg1.Members.Read(GG1Members.ExtendMapInVote, settings) as bool? : null;
         }
 
-        public void SetOption(string section, string name, bool value)
+        // Null when it can't be read
+        public bool? RoundWinVote()
         {
-            var settings = GetSettings(section);
-            var option = settings?.GetType().GetProperty(name);
-            if (option != null)
-                option.SetValue(settings, value);
-            else if (FindMapChooser() != null)
-                _logger.LogWarning("GG1MapChooser has no {Section}.{Name} (version change?)", section, name);
+            if (Use(GG1Members.VoteOptions) is not { } gg1 || WinDrawSettings(gg1) is not { } settings)
+                return null;
+            return gg1.Members.Read(GG1Members.VoteDependsOnRoundWins, settings) as bool?;
+        }
+
+        public void SetRoundWinVote(bool enabled)
+        {
+            if (Use(GG1Members.VoteOptions) is { } gg1 && WinDrawSettings(gg1) is { } settings)
+                gg1.Members.Write(GG1Members.VoteDependsOnRoundWins, settings, enabled);
         }
 
         // !maps is GameModeManager's menu: without this, GG1's css_maps would run too and open its own
         public void ReleaseMapsCommand()
         {
-            var mapChooser = FindMapChooser() as BasePlugin;
-            var command = mapChooser?.GetType().GetMethod("MapMenuCommand", AnyInstance);
-            if (mapChooser == null || command == null)
-            {
-                _logger.LogWarning("GG1MapChooser has no MapMenuCommand (version change?): its !maps menu may open next to this plugin's");
+            if (Use(GG1Members.MapsCommand) is not { } gg1)
                 return;
-            }
-            mapChooser.RemoveCommand("css_maps", command.CreateDelegate<CommandInfo.CommandCallback>(mapChooser));
+
+            MethodInfo command = gg1.Members.Method(GG1Members.MapMenuCommand);
+            gg1.Plugin.RemoveCommand("css_maps", command.CreateDelegate<CommandInfo.CommandCallback>(gg1.Plugin));
         }
 
-        // A player's game keeps showing a panel through a reconnect, but the bridge forgets them when they leave and never hides
-        // it. Skipped when the bridge isn't installed.
-        public void HideVotePanels(CCSPlayerController player)
+        // For css_gmm_status
+        public string Status()
         {
-            var plugin = AppDomain.CurrentDomain.GetAssemblies().LastOrDefault(a => a.GetName().Name == "PMM_GG1MapChooser")?
-                .GetType("PMM_GG1MapChooser.Plugin")?.GetField("Instance", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)?.GetValue(null);
-            if (plugin == null)
-                return;
-
-            var type = plugin.GetType();
-            var forget = type.GetMethod("HudForgetSlot", AnyInstance);
-            var hideVote = type.GetMethod("HideVoteFor", AnyInstance);
-            var setClass = type.GetMethod("PClass", AnyInstance);
-            if (forget == null || hideVote == null || setClass == null)
-            {
-                _logger.LogWarning("PMM_GG1MapChooser has no HudForgetSlot, HideVoteFor or PClass (version change?): a vote panel can stay on screen after a reconnect");
-                return;
-            }
-
-            // The bridge forgot this player when they left, so a player in its vote list has been added since: that panel is real
-            var vote = type.GetField("_vote", AnyInstance)?.GetValue(plugin);
-            var viewers = vote?.GetType().GetField("Viewers", AnyInstance)?.GetValue(vote) ?? vote?.GetType().GetProperty("Viewers", AnyInstance)?.GetValue(vote);
-            if (viewers is IEnumerable<int> slots && slots.Contains(player.Slot))
-                return;
-
-            // Without this, the bridge skips what it believes it has already sent
-            forget.Invoke(plugin, new object[] { player.Slot });
-            hideVote.Invoke(plugin, new object[] { player });
-            foreach (string panel in new[] { "nm-root", "st-root" })
-                setClass.Invoke(plugin, new object[] { player, panel, "mv-hidden", true });
+            if (Members is { } members)
+                return $"found, {members.Status()}{(_voteGuardBroken ? "; its API has no GGMC_IsVoteInProgress" : "")}";
+            return _apiMissing ? "MISSING shared/ggmcAPI/ggmcAPI.dll, no map votes" : "MISSING, no map votes";
         }
 
-        // Gives these modes the MODE badge on the vote panel, in the running PMM_GG1MapChooser. Entries set by hand in its config
-        // (a picture, another title) are kept. Skipped when the bridge isn't installed.
-        public void AddModeBadges(IEnumerable<IMode> modes)
+        private static object? PlayerEntry((BasePlugin Plugin, PluginBinding Members) gg1, int slot)
         {
-            var plugin = AppDomain.CurrentDomain.GetAssemblies().LastOrDefault(a => a.GetName().Name == "PMM_GG1MapChooser")?
-                .GetType("PMM_GG1MapChooser.Plugin")?.GetField("Instance", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)?.GetValue(null);
-            if (plugin == null)
-                return;
+            return gg1.Members.Read(GG1Members.Players, gg1.Plugin) is Array players && slot >= 0 && slot < players.Length ? players.GetValue(slot) : null;
+        }
 
-            var config = plugin.GetType().GetProperty("Config")?.GetValue(plugin);
-            var maps = config?.GetType().GetProperty("Maps")?.GetValue(config) as IDictionary;
-            var entryType = maps?.GetType().GetGenericArguments()[1];
-            if (maps == null || entryType == null)
-            {
-                _logger.LogWarning("PMM_GG1MapChooser has no Config.Maps (version change?): modes won't have a badge in votes");
-                return;
-            }
+        private static object? VoteSettings((BasePlugin Plugin, PluginBinding Members) gg1)
+        {
+            object? config = gg1.Members.Read(GG1Members.PluginConfig, gg1.Plugin);
+            return config == null ? null : gg1.Members.Read(GG1Members.VoteSettings, config);
+        }
 
-            foreach (IMode mode in modes.Where(m => !maps.Contains(m.Name)))
-            {
-                object entry = Activator.CreateInstance(entryType)!;
-                entryType.GetProperty("Title")?.SetValue(entry, mode.Name);
-                entryType.GetProperty("Badge")?.SetValue(entry, "Mode");
-                maps.Add(mode.Name, entry);
-            }
+        private static object? WinDrawSettings((BasePlugin Plugin, PluginBinding Members) gg1)
+        {
+            object? config = gg1.Members.Read(GG1Members.PluginConfig, gg1.Plugin);
+            return config == null ? null : gg1.Members.Read(GG1Members.WinDrawSettings, config);
         }
     }
 }

@@ -151,7 +151,6 @@ namespace GameModeManager.Actions
             });
         }
 
-        // Replay this round, Replay last round, and Go back to round (a page of this map's rounds, the newest first)
         // The Rounds page: the round rows, greyed out in warmup or before the first backup
         private void OpenRoundsPage(CCSPlayerController player)
         {
@@ -194,6 +193,7 @@ namespace GameModeManager.Actions
             AddBackupRows(menu);
         }
 
+        // Replay this round, Replay last round, and Go back to round (a page of this map's rounds, the newest first)
         private void AddBackupRows(IMenu menu)
         {
             List<RoundBackups.Backup> backups = Backups();
@@ -234,18 +234,28 @@ namespace GameModeManager.Actions
 
         public void Restore(CCSPlayerController player, RoundBackups.Backup backup) => Restore(Caller.Of(player), backup);
 
+        // From another plugin, through the API: the same restore, without the messages
+        public bool RestoreFromApi(RoundBackups.Backup backup) => RestoreByMatchZy(backup) || _roundBackups.Restore(backup);
+
+        // During a live MatchZy match, its own restore: it pauses the match after, and its .unpause then works
+        private bool RestoreByMatchZy(RoundBackups.Backup backup)
+        {
+            if (!MatchZyMatch.Live)
+                return false;
+            MatchZyMatch.Restore(backup.Round);
+            _events.RaiseRoundRestored(backup.Round);
+            return true;
+        }
+
         // From a menu, or the web panel (a Caller without a player)
         public void Restore(Caller caller, RoundBackups.Backup backup)
         {
             if (caller.Player != null)
                 MenuFactory.Api?.CloseMenu(caller.Player);
 
-            // During a live MatchZy match, its own restore: it pauses the match after, and its .unpause then works
-            if (MatchZyMatch.Live)
+            if (RestoreByMatchZy(backup))
             {
-                MatchZyMatch.Restore(backup.Round);
-                _events.RaiseRoundRestored(backup.Round);
-                Server.PrintToChatAll(_localizer.LocalizeWithPrefix("restore.message", caller.Name, backup.Round));
+                PlayerFeedback.ChatAll(_localizer, "restore.message", caller.Name, backup.Round);
                 PlayerFeedback.Notify(caller, _localizer, "notify.action", MenuNotice.Success, "admin.done.restore", backup.Round);
                 return;
             }
@@ -256,9 +266,9 @@ namespace GameModeManager.Actions
                 return;
             }
 
-            Server.PrintToChatAll(_localizer.LocalizeWithPrefix("restore.message", caller.Name, backup.Round));
+            PlayerFeedback.ChatAll(_localizer, "restore.message", caller.Name, backup.Round);
             if (_roundBackups.PausesAfterRestore())
-                Server.PrintToChatAll(_localizer.LocalizeWithPrefix("restore.paused"));
+                PlayerFeedback.ChatAll(_localizer, "restore.paused");
             PlayerFeedback.Notify(caller, _localizer, "notify.action", MenuNotice.Success, "admin.done.restore", backup.Round);
         }
 
@@ -281,7 +291,7 @@ namespace GameModeManager.Actions
 
         public void Run(Caller caller, GameAction action)
         {
-            Server.PrintToChatAll(_localizer.LocalizeWithPrefix("action.message", caller.Name, action.Name));
+            PlayerFeedback.ChatAll(_localizer, "action.message", caller.Name, action.Name);
             PlayerFeedback.Notify(caller, _localizer, "notify.action", MenuNotice.Success, "admin.done.action", action.Name);
             Server.ExecuteCommand($"exec {action.File}");
             _events.RaiseActionRun(action);

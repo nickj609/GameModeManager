@@ -2,6 +2,7 @@
 using GameModeManager.Shared;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
+using Microsoft.Extensions.Logging;
 using GameModeManager.Shared.Models;
 
 // Declare namespace
@@ -14,10 +15,10 @@ namespace GameModeManager.Api
         // Define class constructor
         public GameModeApi(PluginState pluginState, ServerManager serverManager, WarmupManager warmupManager, SettingStates settingStates,
             SettingMenus settingMenus, ActionMenus actionMenus, RoundBackups roundBackups, MapChooserBridge mapChooser, VoteService voteService,
-            GameModeEvents events)
+            GameModeEvents events, ILogger<GameModeApi> logger)
         {
             State = new GameState(pluginState, settingStates, mapChooser, voteService);
-            Control = new GameModeController(pluginState, serverManager, settingMenus, actionMenus, roundBackups, mapChooser, voteService);
+            Control = new GameModeController(pluginState, serverManager, settingMenus, actionMenus, roundBackups, mapChooser, voteService, logger);
             Warmup = new WarmupController(warmupManager);
             Events = events;
         }
@@ -50,13 +51,22 @@ namespace GameModeManager.Api
             public IMap CurrentMap => _pluginState.Game.CurrentMap;
             public IMode WarmupMode => _pluginState.Game.WarmupMode;
             public IMode CurrentMode => _pluginState.Game.CurrentMode;
-            public Dictionary<string, IMap> Maps => _pluginState.Game.Maps;
             public bool WarmupScheduled => _pluginState.Game.WarmupScheduled;
+
+            // Views of GameModeManager's own dictionaries: other plugins see every change but can't make one
+            public IReadOnlyDictionary<string, IMap> MapsByName => _pluginState.Game.Maps.AsReadOnly();
+            public IReadOnlyDictionary<string, IMode> ModesByName => _pluginState.Game.Modes.AsReadOnly();
+            public IReadOnlyDictionary<string, ISetting> SettingsByName => _pluginState.Game.Settings.AsReadOnly();
+            public IReadOnlyDictionary<string, IMapGroup> MapGroupsByName => _pluginState.Game.MapGroups.AsReadOnly();
+
+            // The obsolete members: the dictionaries themselves, until 3.0
+            public Dictionary<string, IMap> Maps => _pluginState.Game.Maps;
             public Dictionary<string, IMode> Modes => _pluginState.Game.Modes;
             public Dictionary<string, ISetting> Settings => _pluginState.Game.Settings;
             public Dictionary<string, IMapGroup> MapGroups => _pluginState.Game.MapGroups;
+
             public IReadOnlyList<IValueSetting> ValueSettings => _pluginState.Game.ValueSettings.Values.ToList();
-            public IReadOnlyList<IGameAction> Actions => _pluginState.Game.Actions;
+            public IReadOnlyList<IGameAction> Actions => _pluginState.Game.Actions.AsReadOnly();
             public string? NextMap => _mapChooser.NextMapName();
             public bool VoteInProgress => _voteService.InProgress || _mapChooser.VoteInProgress();
             public bool WarmupRunning => _pluginState.Game.WarmupRunning;
@@ -80,10 +90,11 @@ namespace GameModeManager.Api
             private readonly RoundBackups _roundBackups;
             private readonly MapChooserBridge _mapChooser;
             private readonly VoteService _voteService;
+            private readonly ILogger<GameModeApi> _logger;
 
             // Define class constructor
             public GameModeController(PluginState pluginState, ServerManager serverManager, SettingMenus settingMenus, ActionMenus actionMenus,
-                RoundBackups roundBackups, MapChooserBridge mapChooser, VoteService voteService)
+                RoundBackups roundBackups, MapChooserBridge mapChooser, VoteService voteService, ILogger<GameModeApi> logger)
             {
                 _pluginState = pluginState;
                 _serverManager = serverManager;
@@ -92,6 +103,7 @@ namespace GameModeManager.Api
                 _roundBackups = roundBackups;
                 _mapChooser = mapChooser;
                 _voteService = voteService;
+                _logger = logger;
             }
 
             // define class methods
@@ -115,7 +127,7 @@ namespace GameModeManager.Api
             public bool RestoreRound(int round)
             {
                 RoundBackups.Backup? backup = _actionMenus.Backups().FirstOrDefault(backup => backup.Round == round);
-                return backup != null && _roundBackups.Restore(backup);
+                return backup != null && _actionMenus.RestoreFromApi(backup);
             }
 
             public bool StartVote(CCSPlayerController caller, string question, Action onPassed)
@@ -129,7 +141,7 @@ namespace GameModeManager.Api
                     }
                     catch (Exception error)
                     {
-                        Console.WriteLine($"[GameModeManager] A vote's onPassed from another plugin failed: {error.Message}");
+                        _logger.LogError("A vote's onPassed in {Plugin} failed: {Error}", onPassed.Method.DeclaringType?.Assembly.GetName().Name ?? "another plugin", error.Message);
                     }
                 });
             }

@@ -37,11 +37,11 @@ namespace GameModeManager.Integrations.GG1MapChooser
         // Define on load behavior
         public void OnLoad(Plugin plugin)
         {
-            plugin.AddCommandListener("say", OnChat, HookMode.Pre);
-            plugin.AddCommandListener("say_team", OnChat, HookMode.Pre);
-            plugin.AddCommandListener("nominate", OnCommand, HookMode.Pre);
-            plugin.AddCommandListener("css_nominate", OnCommand, HookMode.Pre);
-            plugin.AddCommandListener("yd", OnCommand, HookMode.Pre); // GG1's other name for nominate
+            plugin.Listen("say", OnChat);
+            plugin.Listen("say_team", OnChat);
+            plugin.Listen("nominate", OnCommand);
+            plugin.Listen("css_nominate", OnCommand);
+            plugin.Listen("yd", OnCommand); // GG1's other name for nominate
             plugin.RegisterListener<Listeners.OnTick>(RemoveExtraModes);
         }
 
@@ -134,7 +134,7 @@ namespace GameModeManager.Integrations.GG1MapChooser
         private IMenu MapList(CCSPlayerController player, IMenu back)
         {
             IMenu menu = MenuFactory.Api!.GetMenu(_localizer.Localize("nominate.maps"), p => back.Open(p));
-            foreach (IMap map in _pluginState.Game.CurrentMode.Maps.OrderBy(m => m.DisplayName, StringComparer.OrdinalIgnoreCase))
+            foreach (IMap map in _pluginState.Game.CurrentMode.MapSet.OrderBy(m => m.DisplayName, StringComparer.OrdinalIgnoreCase))
             {
                 bool current = _pluginState.Game.IsCurrentMap(map);
                 AddRow(menu, player, map.Name, map.DisplayName, current, p =>
@@ -152,27 +152,29 @@ namespace GameModeManager.Integrations.GG1MapChooser
         {
             IMenu menu = MenuFactory.Api!.GetMenu(_localizer.Localize("nominate.modes"), p => back.Open(p));
             foreach (IMode mode in _pluginState.Game.Modes.Values.Where(m => _mapChooser.CanBeNextMode(m) && _mapChooser.InVotes(m)).OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase))
-                // Greyed out, with the players it's for, outside its MinPlayers and MaxPlayers
-                AddRow(menu, player, mode.Name, _mapChooser.FitsPlayers(mode) ? mode.Name : $"{mode.Name} · {_localizer.Localize("mode.players", _mapChooser.PlayerRange(mode))}", !_mapChooser.FitsPlayers(mode), p => NominateMode(p, mode));
+                AddRow(menu, player, mode.Name, mode.Name, false, p => NominateMode(p, mode), _mapChooser.FitsPlayers(mode) ? null : _mapChooser.PlayerRange(mode));
             return menu;
         }
 
-        // Taken and refused rows stay in the list, greyed out, so players can see why they can't pick them
-        private void AddRow(IMenu menu, CCSPlayerController player, string key, string name, bool disabled, Action<CCSPlayerController> pick)
+        // Taken and refused rows stay in the list, greyed out, so players can see why they can't pick them. players: who a mode
+        // is for, when that isn't the number here now (its MinPlayers and MaxPlayers).
+        private void AddRow(IMenu menu, CCSPlayerController player, string key, string name, bool disabled, Action<CCSPlayerController> pick, string? players = null)
         {
             bool nominated = _mapChooser.Nominated().Contains(key);
             bool available = _mapChooser.CanBeNominated(key);
             string label = name;
             if (nominated)
-                label = $"{name} · {_localizer.Localize(_mapChooser.Proposal(player) == key ? "nominate.yours" : "nominate.nominated")}";
+                label = MenuActions.WithNote(name, _localizer.Localize(_mapChooser.Proposal(player) == key ? "nominate.yours" : "nominate.nominated"));
+            else if (players != null)
+                label = MenuActions.WithNote(name, _localizer.Localize("mode.players", players), players);
             else if (!available)
-                label = $"{name} · {_localizer.Localize("nominate.unavailable")}";
+                label = MenuActions.WithNote(name, _localizer.Localize("nominate.unavailable"));
 
             MenuActions.Add(menu, label, (p, option) =>
             {
                 MenuFactory.Api?.CloseMenu(p);
                 pick(p);
-            }, disabled || nominated || !available);
+            }, disabled || nominated || !available || players != null);
         }
 
         private void NominateMode(CCSPlayerController player, IMode mode)

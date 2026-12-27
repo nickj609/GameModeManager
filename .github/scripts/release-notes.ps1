@@ -134,7 +134,7 @@ $important = ""
 $configNow = Get-ConfigVersion (Read-PluginFile $Sha "Config.cs")
 $configBefore = Get-ConfigVersion (Read-PluginFile $PreviousTag "Config.cs")
 if ($configNow -and $configNow -ne $configBefore -and $sections -notmatch '\[!IMPORTANT\]') {
-    $important = "> [!IMPORTANT]`n> - If moving from $PreviousTag or earlier, back up your ``GameModeManager.json`` configuration file and let the plugin generate the new version. This version has minor changes to the configuration file. `n>`n`n"
+    $important = "> [!IMPORTANT]`n> - If moving from $PreviousTag or earlier, you don't have to change ``GameModeManager.json``. The new settings are added to it with their defaults when the plugin loads, your values are kept, and the file as it was is saved beside it. `n>`n`n"
 }
 
 $notes = @"
@@ -145,7 +145,7 @@ $important$sections
 2. Update each game mode configuration file (i.e. comp.cfg) to include ``css_gamemode <mode>``.
 3. After the first run, update the configuration file ``GameModeManager.json``.
 
-For more information on the configuration of these features, please see the updated [Wiki](https://github.com/$Repo/wiki).
+For more information on the configuration of these features, please see the updated [Wiki](https://github.com/$Repo/wiki). Coming from an older version, or using the web panel? See [Upgrading](https://github.com/$Repo/wiki/Upgrading).
 
 **Full Changelog**: https://github.com/$Repo/compare/$PreviousTag...v$version
 "@

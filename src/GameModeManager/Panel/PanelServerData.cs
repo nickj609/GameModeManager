@@ -1,5 +1,5 @@
 // Included libraries
-using System.Reflection;
+using System.Globalization;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Admin;
@@ -91,16 +91,17 @@ namespace GameModeManager.Panel
                 return PanelResult.Refused("That player isn't on the server any more.");
             if (player.UserId is not int userId)
                 return PanelResult.Refused($"That player can't be {(message ? "messaged" : "kicked")} right now.");
+            string name = PanelProtocol.Plain(player.PlayerName, 128);
             if (message)
             {
-                logger.LogInformation("[Panel] {Admin} ({SteamId}) messaged {Player} ({Target}): {Text}", command.AdminName, command.AdminSteamId, player.PlayerName, steamId, text);
+                logger.LogInformation("[Panel] {Admin} ({SteamId}) messaged {Player} ({Target}): {Text}", command.AdminName, command.AdminSteamId, name, steamId, text);
                 // Not in quotes: css_psay shows everything after the player as it was typed
                 Server.ExecuteCommand($"css_psay #{userId} {text}");
-                return PanelResult.Done($"Message sent to {player.PlayerName}.");
+                return PanelResult.Done($"Message sent to {name}.");
             }
-            logger.LogInformation("[Panel] {Admin} ({SteamId}) kicked {Player} ({Target})", command.AdminName, command.AdminSteamId, player.PlayerName, steamId);
+            logger.LogInformation("[Panel] {Admin} ({SteamId}) kicked {Player} ({Target})", command.AdminName, command.AdminSteamId, name, steamId);
             Server.ExecuteCommand($"kickid {userId} \"Kicked by an admin\"");
-            return PanelResult.Done($"Kicked {player.PlayerName}.");
+            return PanelResult.Done($"Kicked {name}.");
         }
 
         private static (List<PanelDataColumn>, List<Dictionary<string, string?>>?) Players()
@@ -115,24 +116,24 @@ namespace GameModeManager.Panel
                 .OrderBy(p => p.TeamNum).ThenByDescending(p => p.Score)
                 .Select(p => new Dictionary<string, string?>
                 {
-                    ["name"] = p.PlayerName,
+                    ["name"] = PanelProtocol.Plain(p.PlayerName, 128),
                     ["steamid"] = p.AuthorizedSteamID!.SteamId64.ToString(),
                     ["team"] = TeamName(p.TeamNum),
-                    ["score"] = p.Score.ToString(),
-                    ["kills"] = (p.ActionTrackingServices?.MatchStats.Kills ?? 0).ToString(),
-                    ["deaths"] = (p.ActionTrackingServices?.MatchStats.Deaths ?? 0).ToString(),
+                    ["score"] = p.Score.ToString(CultureInfo.InvariantCulture),
+                    ["kills"] = (p.ActionTrackingServices?.MatchStats.Kills ?? 0).ToString(CultureInfo.InvariantCulture),
+                    ["deaths"] = (p.ActionTrackingServices?.MatchStats.Deaths ?? 0).ToString(CultureInfo.InvariantCulture),
                     ["ping"] = p.Ping.ToString()
                 }).ToList();
             return (columns, rows);
         }
 
-        // AdminManager keeps its lists private; css_admins_list prints them. Read the same dictionaries, and say so when a
-        // CounterStrikeSharp update renames them (the list is then empty, nothing else breaks).
+        // AdminManager keeps its lists private; css_admins_list prints them. Read the same dictionaries (CssInternals). When a
+        // CounterStrikeSharp update changed them, the admins who are online come from its public API instead.
         private static (List<PanelDataColumn>, List<Dictionary<string, string?>>?) Admins()
         {
             var columns = new List<PanelDataColumn> { new("name", "Admin"), new("steamid", "SteamID", "steamid"), new("groups", "Groups"), new("flags", "Flags"), new("immunity", "Immunity", "number") };
             var rows = new List<Dictionary<string, string?>>();
-            if (Field("Admins") is System.Collections.IDictionary admins)
+            if (CssInternals.Admins() is { } admins)
             {
                 foreach (System.Collections.DictionaryEntry entry in admins)
                 {
@@ -142,8 +143,24 @@ namespace GameModeManager.Panel
                     rows.Add(new()
                     {
                         // admins.json names an admin by its key, which AdminData doesn't keep: the panel fills in names it has seen
-                        ["name"] = Utilities.GetPlayers().FirstOrDefault(p => p.IsValid && p.AuthorizedSteamID?.SteamId64 == id.SteamId64)?.PlayerName ?? "",
+                        ["name"] = PanelProtocol.Plain(Utilities.GetPlayers().FirstOrDefault(p => p.IsValid && p.AuthorizedSteamID?.SteamId64 == id.SteamId64)?.PlayerName, 128),
                         ["steamid"] = steamId,
+                        ["groups"] = string.Join(' ', data.Groups.OrderBy(g => g)),
+                        ["flags"] = string.Join(' ', data.GetAllFlags().OrderBy(f => f)),
+                        ["immunity"] = data.Immunity.ToString()
+                    });
+                }
+            }
+            else
+            {
+                foreach (CCSPlayerController player in Utilities.GetPlayers().Where(p => p.IsValid && !p.IsBot && p.AuthorizedSteamID != null))
+                {
+                    if (AdminManager.GetPlayerAdminData(player) is not { } data)
+                        continue;
+                    rows.Add(new()
+                    {
+                        ["name"] = PanelProtocol.Plain(player.PlayerName, 128),
+                        ["steamid"] = player.AuthorizedSteamID!.SteamId64.ToString(),
                         ["groups"] = string.Join(' ', data.Groups.OrderBy(g => g)),
                         ["flags"] = string.Join(' ', data.GetAllFlags().OrderBy(f => f)),
                         ["immunity"] = data.Immunity.ToString()
@@ -157,7 +174,7 @@ namespace GameModeManager.Panel
         {
             var columns = new List<PanelDataColumn> { new("group", "Group"), new("immunity", "Immunity", "number"), new("flags", "Flags") };
             var rows = new List<Dictionary<string, string?>>();
-            if (Field("Groups") is System.Collections.IDictionary groups)
+            if (CssInternals.Groups() is { } groups)
             {
                 foreach (System.Collections.DictionaryEntry entry in groups)
                 {
@@ -173,8 +190,5 @@ namespace GameModeManager.Panel
             }
             return (columns, rows.OrderByDescending(r => int.TryParse(r["immunity"], out int i) ? i : 0).ToList());
         }
-
-        private static object? Field(string name) =>
-            typeof(AdminManager).GetField(name, BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null);
     }
 }

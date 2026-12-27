@@ -1,5 +1,4 @@
 // Included libraries
-using System.Reflection;
 using System.Text.Json.Nodes;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
@@ -24,7 +23,7 @@ namespace GameModeManager.Integrations.GG1MapChooser
         // The modes a rotation can change to: not the current one, not one without maps, and not one set to InRotation: false
         public List<IMode> RotationModes()
         {
-            return _pluginState.Game.Modes.Values.Where(mode => !mode.Equals(_pluginState.Game.CurrentMode) && mode.Maps.Count > 0
+            return _pluginState.Game.Modes.Values.Where(mode => !mode.Equals(_pluginState.Game.CurrentMode) && mode.MapSet.Count > 0
                 && _config.GameModes.InRotation(mode.Name)).ToList();
         }
 
@@ -84,10 +83,10 @@ namespace GameModeManager.Integrations.GG1MapChooser
             return candidates.Count > 0 ? candidates[Random.Shared.Next(candidates.Count)] : null;
         }
 
-        // Sets a mode as GG1's next map, the same result as a mode winning a vote
+        // Sets a mode as GG1's next map, the same result as a mode winning a vote. Refused when SetNextMap is.
         public bool SetNextMode(IMode mode)
         {
-            if (VoteInProgress() || !CanBeNextMode(mode))
+            if (Blocked() != null || _activePool == null || !CanBeNextMode(mode))
                 return false;
 
             Server.ExecuteCommand($"setnextmap {EnsureModeEntry(mode)}");
@@ -113,12 +112,12 @@ namespace GameModeManager.Integrations.GG1MapChooser
         // Starts GG1's vote on random other modes. The winner changes the mode right after the vote.
         public bool StartModeVote(CCSPlayerController player)
         {
-            return _gg1.StartVote(player, size =>
+            return Blocked() == null && _gg1.StartVote(player, size =>
             {
                 // Modes for this many players, the ones not played recently first
                 var fitting = _modeEntries.Values.Where(mode => CanBeNextMode(mode) && InVotes(mode) && FitsPlayers(mode)).OrderBy(_ => Random.Shared.Next()).ToList();
                 var modes = fitting.OrderBy(mode => RecentlyPlayed(mode) ? 1 : 0).Take(size).ToList();
-                if (modes.Count < 2 || VoteInProgress() || NextMapChosen())
+                if (modes.Count < 2 || NextMapChosen())
                     return null;
 
                 return modes.Select(EnsureModeEntry).ToList();

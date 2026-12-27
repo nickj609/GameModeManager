@@ -23,8 +23,9 @@ namespace GameModeManager.Api
 
         // Define class properties
         private const float SameNextMapSeconds = 3; // An admin's next map and GG1's message about it are one change
+        private const float NotYet = -100;
         private string _lastNextMap = "";
-        private float _lastNextMapTime = -100;
+        private float _lastNextMapTime = NotYet;
 
         public event Action<IMode, IMode>? ModeChanged;
         public event Action<string>? MapChanging;
@@ -36,6 +37,13 @@ namespace GameModeManager.Api
         public event Action<int>? RoundRestored;
         public event Action<IMode>? WarmupStarted;
         public event Action? WarmupEnded;
+
+        // Define on map start behavior
+        // The game's clock starts again with each map: the last map's time would count as just now
+        public void OnMapStart(string map)
+        {
+            _lastNextMapTime = NotYet;
+        }
 
         // Define class methods
         public void RaiseModeChanged(IMode old, IMode current) => Raise(nameof(ModeChanged), ModeChanged, handler => handler(old, current));

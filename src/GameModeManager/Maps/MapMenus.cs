@@ -67,7 +67,7 @@ namespace GameModeManager.Maps
         {
             IMenu? listMenu = MenuFactory.Api?.GetMenu(_localizer.Localize("admin.change-map"), player => MainMenu.Open(player));
 
-            foreach (IMap _map in _pluginState.Game.CurrentMode.Maps)
+            foreach (IMap _map in _pluginState.Game.CurrentMode.MapSet)
             {
                 MenuActions.Add(listMenu, _map.DisplayName, (player, option) =>
                 {
@@ -78,7 +78,7 @@ namespace GameModeManager.Maps
 
             // GG1's next map: it changes at the end of the match
             IMenu? nextMenu = MenuFactory.Api?.GetMenu(_localizer.Localize("commands.menu-nextmap"), player => MainMenu.Open(player));
-            foreach (IMap _map in _pluginState.Game.CurrentMode.Maps)
+            foreach (IMap _map in _pluginState.Game.CurrentMode.MapSet)
             {
                 MenuActions.Add(nextMenu, _map.DisplayName, (player, option) =>
                 {
@@ -99,7 +99,7 @@ namespace GameModeManager.Maps
         // A yes/no vote on one map, with a random vote on top for admins
         private IMenu? CreateVoteMenu(Action<CCSPlayerController>? back, Action<CCSPlayerController>? randomVote)
         {
-            IMenu? menu = MenuFactory.Api?.GetMenu(back != null ? _localizer.Localize("admin.start-vote") : _localizer.Localize("admin.start-vote"), back);
+            IMenu? menu = MenuFactory.Api?.GetMenu(_localizer.Localize("admin.start-vote"), back);
             if (randomVote != null)
             {
                 MenuActions.Add(menu, _localizer.Localize("admin.random-vote"), (player, option) =>
@@ -108,7 +108,7 @@ namespace GameModeManager.Maps
                     randomVote(player);
                 });
             }
-            foreach (IMap _map in _pluginState.Game.CurrentMode.Maps)
+            foreach (IMap _map in _pluginState.Game.CurrentMode.MapSet)
             {
                 MenuActions.Add(menu, _map.DisplayName, (player, option) =>
                 {
@@ -126,7 +126,13 @@ namespace GameModeManager.Maps
 
         public void ChangeMap(Caller caller, IMap map)
         {
-            Server.PrintToChatAll(_localizer.LocalizeWithPrefix("changemap.message", caller.Name, map.DisplayName));
+            // Refused while the map already changes, before anyone is told it changes
+            if (_serverManager.MapChanging)
+            {
+                PlayerFeedback.Send(caller, _localizer, "notify.map", MenuNotice.Warning, "general.validation.map-changing");
+                return;
+            }
+            PlayerFeedback.ChatAll(_localizer, "changemap.message", caller.Name, map.DisplayName);
             PlayerFeedback.Notify(caller, _localizer, "notify.map", MenuNotice.Success, "admin.done.changemap", map.DisplayName);
             _serverManager.ChangeMapInPool(map);
         }
@@ -153,7 +159,7 @@ namespace GameModeManager.Maps
             if (_pluginState.Game.IsCurrentMap(map))
                 PlayerFeedback.Send(caller, _localizer, "notify.map", MenuNotice.Warning, "general.validation.current");
             else if (!_mapChooser.SetNextMap(map))
-                PlayerFeedback.Send(caller, _localizer, "notify.map", MenuNotice.Warning, "admin.vote-unavailable");
+                PlayerFeedback.Send(caller, _localizer, "notify.map", MenuNotice.Warning, _mapChooser.WhyNotNext, map.DisplayName);
             else
                 if (!_nextMapAnnouncer.Announces())   // The announcement to everyone tells the admin too
                     PlayerFeedback.Send(caller, _localizer, "notify.map", MenuNotice.Success, "admin.done.nextmap", map.DisplayName);
@@ -161,7 +167,7 @@ namespace GameModeManager.Maps
 
         private bool OnlyOneMap(Caller caller)
         {
-            if (_pluginState.Game.CurrentMode.Maps.Count >= 2)
+            if (_pluginState.Game.CurrentMode.MapSet.Count >= 2)
                 return false;
 
             PlayerFeedback.Send(caller, _localizer, "notify.map", MenuNotice.Warning, "admin.one-map");
@@ -187,7 +193,7 @@ namespace GameModeManager.Maps
                 return;
 
             if (!_mapChooser.StartMapVote())
-                PlayerFeedback.Send(caller, _localizer, "notify.map", MenuNotice.Warning, "admin.vote-unavailable");
+                PlayerFeedback.Send(caller, _localizer, "notify.map", MenuNotice.Warning, _mapChooser.WhyNoVote);
         }
     }
 }

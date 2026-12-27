@@ -26,6 +26,7 @@ namespace GameModeManager.Votes
         private GameRules _gameRules;
         private NativeVote _nativeVote;
         private MapChooserBridge _mapChooser;
+        private ServerManager _serverManager;
         private GameModeEvents _events;
         private PluginState _pluginState;
         private StringLocalizer _localizer;
@@ -33,12 +34,13 @@ namespace GameModeManager.Votes
         private Config _config = new Config();
 
         // Define class constructor
-        public VoteService(PluginState pluginState, IStringLocalizer iLocalizer, ILogger<VoteService> logger, GameRules gameRules, NativeVote nativeVote, MapChooserBridge mapChooser, GameModeEvents events)
+        public VoteService(PluginState pluginState, IStringLocalizer iLocalizer, ILogger<VoteService> logger, GameRules gameRules, NativeVote nativeVote, MapChooserBridge mapChooser, ServerManager serverManager, GameModeEvents events)
         {
             _logger = logger;
             _gameRules = gameRules;
             _nativeVote = nativeVote;
             _mapChooser = mapChooser;
+            _serverManager = serverManager;
             _events = events;
             _pluginState = pluginState;
             _localizer = new StringLocalizer(iLocalizer, "vote.prefix");
@@ -57,6 +59,7 @@ namespace GameModeManager.Votes
             public string NativeSubject = "";
             public int Needed;
             public Timer? Timer;
+            public Timer? Watch;   // For a map vote starting meanwhile
             public HashSet<int> Eligible = new();
             public Dictionary<int, bool> Ballots = new();
             public List<string> Answers = new();
@@ -84,6 +87,8 @@ namespace GameModeManager.Votes
                 {
                     _vote.Ballots.Remove(player.Slot);
                     _vote.Picks.Remove(player.Slot);
+                    // The share of the players still here: with the first number, those who left would count as No
+                    _vote.Needed = Math.Min(_vote.Needed, NeededOf(_vote.Eligible.Count, _config.Votes.Percentage));
                     Server.NextFrame(Evaluate);
                 }
                 return HookResult.Continue;
@@ -110,7 +115,7 @@ namespace GameModeManager.Votes
             return StartYesNo(caller, () => title, onPassed, nativeSubject, allowNative);
         }
 
-        // The same, with a title localized for each voter's menu. Chat and the native panel use the server's language.
+        // The same, with a title localized for each voter's menu and chat line. The native panel has one title for everyone.
         // allowNative false keeps the vote on the menu whatever the style.
         public bool StartYesNo(CCSPlayerController caller, Func<string> localizedTitle, Action onPassed, string? nativeSubject = null, bool allowNative = true)
         {
@@ -135,13 +140,13 @@ namespace GameModeManager.Votes
                 Native = (nativeSubject != null || titleToken != null) && _config.Votes.Style.Equals("native", StringComparison.OrdinalIgnoreCase),
                 NativeSubject = titleToken != null ? PlainText(title) : nativeSubject ?? "",
                 Eligible = voters.Select(p => p.Slot).ToHashSet(),
-                Needed = Math.Max(1, (int)Math.Ceiling(voters.Count * _config.Votes.Percentage / 100.0)),
+                Needed = NeededOf(voters.Count, _config.Votes.Percentage),
             };
             _vote = vote;
             _lastStarted[caller.SteamId] = DateTime.UtcNow;
 
-            Server.PrintToChatAll(_localizer.LocalizeWithPrefix("vote.started", caller.Name, title));
-            Server.PrintToChatAll(_localizer.LocalizeWithPrefix("general.votes-needed", 0, vote.Needed));
+            PlayerFeedback.ChatAll(_localizer, "vote.started", caller.Name, localizedTitle);
+            PlayerFeedback.ChatAll(_localizer, "general.votes-needed", 0, vote.Needed);
 
             if (vote.Native)
             {
@@ -161,6 +166,7 @@ namespace GameModeManager.Votes
             }
 
             vote.Timer = _plugin?.AddTimer(_config.Votes.Duration, () => Finish(timeUp: true), TimerFlags.STOP_ON_MAPCHANGE);
+            vote.Watch = _plugin?.AddTimer(1.0f, GiveWayToMapVote, TimerFlags.REPEAT | TimerFlags.STOP_ON_MAPCHANGE);
             return true;
         }
 
@@ -180,14 +186,48 @@ namespace GameModeManager.Votes
             _vote = vote;
             _lastStarted[caller.SteamID] = DateTime.UtcNow;
 
-            Server.PrintToChatAll(_localizer.LocalizeWithPrefix("vote.started", caller.PlayerName, question));
+            PlayerFeedback.ChatAll(_localizer, "vote.started", caller.PlayerName, question);
 
             foreach (var player in voters)
                 OpenChoiceMenu(player, vote);
 
             vote.Timer = _plugin?.AddTimer(_config.Votes.Duration, () => Finish(timeUp: true), TimerFlags.STOP_ON_MAPCHANGE);
+            vote.Watch = _plugin?.AddTimer(1.0f, GiveWayToMapVote, TimerFlags.REPEAT | TimerFlags.STOP_ON_MAPCHANGE);
             return true;
         }
+
+        // Yes votes a vote of so many players needs
+        internal static int NeededOf(int players, int percentage) => Math.Max(1, (int)Math.Ceiling(players * percentage / 100.0));
+
+        // GG1MapChooser starts its vote at the end of a map, or on RTV, and can't know of this one. Two at once share the screen
+        // and the players' menus, and the map is the one that can't wait.
+        private void GiveWayToMapVote()
+        {
+            if (_vote == null || !_mapChooser.VoteInProgress())
+                return;
+            _logger.LogInformation("Vote \"{Title}\" cancelled: a map vote started.", PlainText(_vote.Title));
+            Cancel();
+            PlayerFeedback.ChatAll(_localizer, "vote.map-vote-started");
+        }
+
+        // Why no vote can start now, whoever asks: the text for the caller, or null when one can. The web panel's Vote buttons go
+        // by it too (PanelReport). The caller's own cooldown and the players here are looked at when a vote is asked for (CanStart).
+        public string? Blocked() => Blocked(
+            enabled: _config.Votes.Enabled,
+            running: _vote != null || _nativeVote.Active,
+            mapVote: _mapChooser.VoteInProgress(),
+            series: MatchZyMatch.Series,
+            changing: _serverManager.MapChanging,
+            warmup: !_config.Votes.AllowInWarmup && (_gameRules.WarmupRunning || _pluginState.Game.WarmupRunning));
+
+        internal static string? Blocked(bool enabled, bool running, bool mapVote, bool series, bool changing, bool warmup) =>
+            !enabled ? "general.validation.disabled"
+            : running ? "vote.in-progress"
+            : mapVote ? "vote.map-vote-in-progress"
+            : series ? "vote.series" // MatchZy runs the match: its maps, and what changes in it, are the match's
+            : changing ? "general.validation.map-changing" // A change the vote passed would be refused and its result lost
+            : warmup ? "general.validation.warmup"
+            : null;
 
         // Tells the caller why when a vote can't start. A web panel caller has no player, so the "can you vote" check is skipped.
         private bool CanStart(Caller caller, out List<CCSPlayerController> voters)
@@ -196,24 +236,9 @@ namespace GameModeManager.Votes
             if (caller.Player != null && !caller.Player.ReallyValid())
                 return false;
 
-            if (!_config.Votes.Enabled)
+            if (Blocked() is string why)
             {
-                PlayerFeedback.Send(caller, _localizer, "notify.vote", MenuNotice.Warning, "general.validation.disabled");
-                return false;
-            }
-            if (_vote != null || _nativeVote.Active)
-            {
-                PlayerFeedback.Send(caller, _localizer, "notify.vote", MenuNotice.Warning, "vote.in-progress");
-                return false;
-            }
-            if (_mapChooser.VoteInProgress())
-            {
-                PlayerFeedback.Send(caller, _localizer, "notify.vote", MenuNotice.Warning, "vote.map-vote-in-progress");
-                return false;
-            }
-            if (!_config.Votes.AllowInWarmup && (_gameRules.WarmupRunning || _pluginState.Game.WarmupRunning))
-            {
-                PlayerFeedback.Send(caller, _localizer, "notify.vote", MenuNotice.Warning, "general.validation.warmup");
+                PlayerFeedback.Send(caller, _localizer, "notify.vote", MenuNotice.Warning, why);
                 return false;
             }
             if (_lastStarted.TryGetValue(caller.SteamId, out var last))
@@ -249,8 +274,22 @@ namespace GameModeManager.Votes
             var vote = _vote;
             _vote = null;
             vote.Timer?.Kill();
+            vote.Watch?.Kill();
             if (vote.Native)
                 _nativeVote.End(false, "");
+            else
+                CloseBallots(vote);
+        }
+
+        // The ballot menu of players who haven't answered. Answering closes it.
+        private static void CloseBallots(ActiveVote vote)
+        {
+            foreach (int slot in vote.Eligible.Where(slot => !vote.HasVoted(slot)))
+            {
+                CCSPlayerController? player = Utilities.GetPlayerFromSlot(slot);
+                if (player != null && player.IsValid && MenuFactory.Api?.HasOpenedMenu(player) == true)
+                    MenuFactory.Api.CloseMenu(player);
+            }
         }
 
         private void OpenBallotMenu(CCSPlayerController player, string title)
@@ -351,20 +390,13 @@ namespace GameModeManager.Votes
 
             _vote = null;
             vote.Timer?.Kill();
+            vote.Watch?.Kill();
             bool passed = vote.Yes >= vote.Needed;
 
             if (vote.Native)
                 _nativeVote.End(passed, vote.NativeSubject);
             else
-            {
-                // Close the ballot menu of players who never answered
-                foreach (int slot in vote.Eligible.Where(s => !vote.HasVoted(s)))
-                {
-                    var player = Utilities.GetPlayerFromSlot(slot);
-                    if (player != null && player.IsValid && MenuFactory.Api?.HasOpenedMenu(player) == true)
-                        MenuFactory.Api.CloseMenu(player);
-                }
-            }
+                CloseBallots(vote);
 
             if (vote.Answers.Count > 0)
             {
@@ -372,7 +404,7 @@ namespace GameModeManager.Votes
                 return;
             }
 
-            Server.PrintToChatAll(_localizer.LocalizeWithPrefix(passed ? "vote.passed" : "vote.failed", vote.Yes, vote.No, vote.Needed));
+            PlayerFeedback.ChatAll(_localizer, passed ? "vote.passed" : "vote.failed", vote.Yes, vote.No, vote.Needed);
             _events.RaiseVoteFinished(PlainText(vote.Title), passed, vote.Yes, vote.No);
             _logger.LogInformation("Vote \"{Title}\" {Result}: {Yes} yes, {No} no, {Needed} needed{TimeUp}",
                 PlainText(vote.Title), passed ? "passed" : "failed", vote.Yes, vote.No, vote.Needed, timeUp ? " (time up)" : "");
@@ -386,16 +418,16 @@ namespace GameModeManager.Votes
             var counts = vote.Answers.Select((answer, i) => (Answer: answer, Votes: vote.Picks.Count(p => p.Value == i))).ToList();
             int most = counts.Max(c => c.Votes);
 
-            Server.PrintToChatAll(_localizer.LocalizeWithPrefix("vote.choice-results", vote.Title));
+            PlayerFeedback.ChatAll(_localizer, "vote.choice-results", vote.Title);
             foreach (var (answer, votes) in counts)
-                Server.PrintToChatAll(_localizer.LocalizeWithPrefix("vote.choice-result", answer, votes));
+                PlayerFeedback.ChatAll(_localizer, "vote.choice-result", answer, votes);
 
             if (most == 0)
-                Server.PrintToChatAll(_localizer.LocalizeWithPrefix("vote.choice-none"));
+                PlayerFeedback.ChatAll(_localizer, "vote.choice-none");
             else if (counts.Count(c => c.Votes == most) > 1)
-                Server.PrintToChatAll(_localizer.LocalizeWithPrefix("vote.choice-tie"));
+                PlayerFeedback.ChatAll(_localizer, "vote.choice-tie");
             else
-                Server.PrintToChatAll(_localizer.LocalizeWithPrefix("vote.choice-winner", counts.First(c => c.Votes == most).Answer, most, vote.Picks.Count));
+                PlayerFeedback.ChatAll(_localizer, "vote.choice-winner", counts.First(c => c.Votes == most).Answer, most, vote.Picks.Count);
 
             _logger.LogInformation("Vote \"{Title}\" ended: {Result}", PlainText(vote.Title), string.Join(", ", counts.Select(c => $"{c.Answer} {c.Votes}")));
         }

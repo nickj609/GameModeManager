@@ -27,7 +27,7 @@ namespace GameModeManager.Integrations.K4System
                 if (setup.Missions != null)
                     lists.AddRange(new[] { MissionList, CompletedList, TopList, PoolList });
                 if (setup.Stats)
-                    lists.AddRange(new[] { StatsList, StatBoard });
+                    lists.AddRange(new[] { StatsList, StatBoard, KdBoard, HsBoard });
                 if (setup.Achievements != null)
                     lists.AddRange(new[] { AchievementList, AchievementPool });
                 return lists;
@@ -48,7 +48,7 @@ namespace GameModeManager.Integrations.K4System
         private const int KeptDays = 14;   // K4 deletes missions older than this
 
         private static readonly string[] Difficulties = { "easy", "medium", "hard", "weekly" };   // By the slot K4 stores
-        private const int WeeklySlot = 3;
+        internal const int WeeklySlot = 3;
 
         private sealed record Rank(string Name, long Points, int Number, bool Open);
         private sealed record Mission(string Type, int Target, string Detail, int Reward, string Icon, string Difficulty);
@@ -87,7 +87,12 @@ namespace GameModeManager.Integrations.K4System
             return PluginDatabase.FromConfig(storage, Name, file);
         }
 
-        public override DataQuery? Query(string list, string filter, string search)
+        public override DataQuery? Query(string list, string filter, string search) => Query(list, filter, search, Sample);
+
+        // The K/D and HS% boards take "min", the kills a player needs before they're ranked (the panel's Site settings)
+        public override DataQuery? Query(string list, string filter, string search, PanelCommand command) => Query(list, filter, search, Minimum(command.Arg("min")));
+
+        private DataQuery? Query(string list, string filter, string search, int min)
         {
             Setup setup = _setup;
             string ranks = $"`{setup.Prefix}k4ranks`";
@@ -106,8 +111,10 @@ namespace GameModeManager.Integrations.K4System
                 }
                 return new DataQuery(
                     new() { new("place", "#", "number"), new("name", "Player"), new("steamid", "SteamID", "steamid"), new("rank", "Rank"), new("points", "Points", "number"), new("lastseen", "Last seen", "time") },
-                    $"SELECT (SELECT COUNT(*) FROM {ranks} b WHERE b.points > r.points) + 1 AS place, r.name, r.steam_id AS steamid, r.`rank`, r.points, r.lastseen, r.`rank` AS `rank.no` " +
-                    $"FROM {ranks} r WHERE {where} ORDER BY r.points DESC, r.steam_id LIMIT @limit OFFSET @offset",
+                    $"SELECT {Place}, p.name, p.steamid, p.`rank`, p.points, p.lastseen, p.`rank` AS `rank.no` " +
+                    $"FROM {Page($"SELECT r.name, r.steam_id AS steamid, r.`rank`, r.points, {PluginDatabase.Stamp("r.lastseen")} AS lastseen FROM {ranks} r WHERE {where} ORDER BY r.points DESC, r.steam_id")} " +
+                    $"LEFT JOIN {Above($"SELECT points AS score FROM {ranks} WHERE points > 0")} ON a.score > p.points " +
+                    "GROUP BY p.steamid, p.name, p.`rank`, p.points, p.lastseen ORDER BY p.points DESC, p.steamid",
                     $"SELECT COUNT(*) FROM {ranks} r WHERE {where}",
                     parameters,
                     (column, value) => column switch
@@ -138,9 +145,11 @@ namespace GameModeManager.Integrations.K4System
                 }
                 return new DataQuery(
                     new() { new("place", "#", "number"), new("name", "Player"), new("steamid", "SteamID", "steamid"), new("completed", "Completed", "number"), new("streak", "Streak", "number") },
-                    $"SELECT (SELECT COUNT(*) FROM {totals} b WHERE b.done > p.done) + 1 AS place, p.name, p.steam_id AS steamid, p.done AS completed, " +
+                    $"SELECT {Place}, p.name, p.steam_id AS steamid, p.done AS completed, " +
                     $"COALESCE((SELECT s.streak FROM `{setup.Prefix}k4missionstate` s WHERE s.steam_id = p.steam_id AND s.last_completed_day IN (@today, @yesterday)), 0) AS streak " +
-                    $"FROM (SELECT t.steam_id, t.done, r.name FROM {from} ORDER BY t.done DESC, t.steam_id LIMIT @limit OFFSET @offset) p ORDER BY p.done DESC, p.steam_id",
+                    $"FROM {Page($"SELECT t.steam_id, t.done, r.name FROM {from} ORDER BY t.done DESC, t.steam_id")} " +
+                    $"LEFT JOIN {Above($"SELECT done AS score FROM {totals} b")} ON a.score > p.done " +
+                    "GROUP BY p.steam_id, p.done, p.name ORDER BY p.done DESC, p.steam_id",
                     $"SELECT COUNT(*) FROM {from}",
                     parameters,
                     (column, value) => column is "place" or "completed" or "streak" ? Number(value) : value?.ToString());
@@ -190,7 +199,7 @@ namespace GameModeManager.Integrations.K4System
             }
 
             // Stats and achievements (K4SystemData.Stats.cs): the boards, and one player's
-            if (StatsQuery(setup, list, filter, search) is { } stats)
+            if (StatsQuery(setup, list, filter, search, min) is { } stats)
                 return stats;
 
             // The rest are one player's, by their exact SteamID64
@@ -260,7 +269,8 @@ namespace GameModeManager.Integrations.K4System
         // Finished missions of these players since a day (yyyy-MM-dd), for the store's mission credits. Off the game thread
         public sealed record Finished(string SteamId, int Slot, string Id, string Day);
 
-        public string Today() => Day(DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, _setup.Zone)));
+        public string Today() => DayOf(DateTime.UtcNow);
+        public string DayOf(DateTime utc) => Day(DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(utc, _setup.Zone)));
         public static string Before(string day, int days) => Day(DateOnly.ParseExact(day, "yyyy-MM-dd", CultureInfo.InvariantCulture).AddDays(-days));
 
         public async Task<List<Finished>> FinishedAsync(PluginDatabase database, List<string> players, string since, CancellationToken stop)
@@ -277,7 +287,7 @@ namespace GameModeManager.Integrations.K4System
                 parameters[$"@p{i}"] = players[i];
             string from = $"FROM `{setup.Prefix}k4missions` WHERE completed <> 0 AND day >= IF(slot = {WeeklySlot}, @monday, @since) AND steam_id IN ({string.Join(", ", players.Select((_, i) => $"@p{i}"))})";
             var (rows, _) = await database.PageAsync($"SELECT steam_id AS steamid, slot, mission_id AS mission, DATE_FORMAT(day, '%Y-%m-%d') AS day {from} ORDER BY day LIMIT @limit OFFSET @offset",
-                $"SELECT COUNT(*) {from}", parameters, 1, 5000, (_, value) => Convert.ToString(value, CultureInfo.InvariantCulture), stop);
+                null, parameters, 1, 5000, (_, value) => Convert.ToString(value, CultureInfo.InvariantCulture), stop);
             return rows.Where(r => r["steamid"] != null && r["mission"] != null && r["day"] != null && int.TryParse(r["slot"], out _))
                 .Select(r => new Finished(r["steamid"]!, int.Parse(r["slot"]!), r["mission"]!, r["day"]!)).ToList();
         }
@@ -416,6 +426,13 @@ namespace GameModeManager.Integrations.K4System
 
         private static string Day(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         private static string Number(object? value) => Convert.ToInt64(value).ToString("N0", CultureInfo.InvariantCulture);
+
+        // A board's places, on every MySQL and MariaDB (window functions like RANK() need MySQL 8 or MariaDB 10.2): the page
+        // is cut first (p), and the players with each higher score are counted in one pass (a), not once per row. A place is
+        // one more than everyone above, so ties share it, as RANK() gives
+        private const string Place = "CAST(1 + COALESCE(SUM(a.players), 0) AS SIGNED) AS place";
+        private static string Page(string select) => $"({select} LIMIT @limit OFFSET @offset) p";
+        private static string Above(string scores) => $"(SELECT score, COUNT(*) AS players FROM ({scores}) s GROUP BY score) a";
 
         // K4 reads its settings' names in any case
         private static JsonElement? Value(JsonElement block, string name)

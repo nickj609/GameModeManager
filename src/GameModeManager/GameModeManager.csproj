@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <!-- CounterStrikeSharp moved to .NET 10 in v1.0.369; this build needs a server with CSS >= 1.0.369 (with-runtime). -->
+    <!-- CounterStrikeSharp moved to .NET 10 in v1.0.369; the plugin asks for the version below as it loads (MinimumApiVersion in Plugin.cs). -->
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>GameModeManager</RootNamespace>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -20,7 +20,7 @@
       <ExcludeAssets>runtime</ExcludeAssets>
     </PackageReference>
     <!-- The web panel's Moderation page reads other plugins' MySQL databases with their own settings (Common/PluginDatabase.cs).
-         CounterStrikeSharp loads each plugin in its own load context, so SimpleAdmin's own copy shouldn't clash (to confirm on the test server). -->
+         CounterStrikeSharp loads each plugin in its own load context, so SimpleAdmin's own copy doesn't clash. -->
     <PackageReference Include="MySqlConnector" Version="2.6.2" GeneratePathProperty="true">
       <ExcludeAssets>runtime</ExcludeAssets>
     </PackageReference>
@@ -42,6 +42,12 @@
     <ProjectReference Include="..\GameModeManager.Shared\GameModeManager.Shared.csproj">
       <Private>false</Private>
     </ProjectReference>
+    <!-- GG1MapChooser's API (capability ggmc:api), the copy the release zip bundles. Not copied: at runtime it comes from
+         shared/ggmcAPI/ (installed with GG1MapChooser). Only Integrations/GG1MapChooser/GG1Api.cs names its types. -->
+    <Reference Include="ggmcAPI">
+      <HintPath>$(BundleDir)csgo\addons\counterstrikesharp\shared\ggmcAPI\ggmcAPI.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
   </ItemGroup>
   <!-- Release layout: bin\<Configuration>\net10.0\Public\ mirrors game/csgo -->
   <Target Name="PublicBuild" AfterTargets="AfterBuild">
@@ -50,10 +56,20 @@
     </PropertyGroup>
     <MakeDir Directories="$(PublicDir)addons\counterstrikesharp\plugins\GameModeManager\lang" />
     <Exec Condition="'$(IsWindows)' == 'true'" Command="xcopy /Y /R &quot;$(OutDir)*.*&quot; &quot;$(PublicDir)addons\counterstrikesharp\plugins\GameModeManager\&quot;" />
-    <Exec Condition="'$(IsWindows)' != 'true'" Command="cp -r $(OutDir)* $(PublicDir)addons/counterstrikesharp/plugins/GameModeManager/" />
     <Exec Condition="'$(IsWindows)' == 'true'" Command="xcopy /Y /E /R &quot;$(BundleDir)csgo\&quot; &quot;$(PublicDir)&quot;" />
-    <Exec Condition="'$(IsWindows)' != 'true'" Command="cp -r $(BundleDir)csgo/* $(PublicDir)" />
     <Exec Condition="'$(IsWindows)' == 'true'" Command="xcopy /Y /R &quot;$(ProjectDir)lang\*.*&quot; &quot;$(PublicDir)addons\counterstrikesharp\plugins\GameModeManager\lang\&quot;" />
-    <Exec Condition="'$(IsWindows)' != 'true'" Command="cp -r $(ProjectDir)lang/* $(PublicDir)addons/counterstrikesharp/plugins/GameModeManager/lang/" />
+    <!-- Elsewhere (Linux, macOS) MSBuild's own Copy, with the same files as xcopy: a shell would read the backslashes in these
+         paths as escapes -->
+    <ItemGroup Condition="'$(IsWindows)' != 'true'">
+      <_PublicPluginFile Include="$(OutDir)*" />
+      <_PublicBundleFile Include="$(BundleDir)csgo\**\*" />
+      <_PublicLangFile Include="$(ProjectDir)lang\*" />
+    </ItemGroup>
+    <Copy Condition="'$(IsWindows)' != 'true'" SourceFiles="@(_PublicPluginFile)" DestinationFolder="$(PublicDir)addons\counterstrikesharp\plugins\GameModeManager\" />
+    <Copy Condition="'$(IsWindows)' != 'true'" SourceFiles="@(_PublicBundleFile)" DestinationFiles="@(_PublicBundleFile->'$(PublicDir)%(RecursiveDir)%(Filename)%(Extension)')" />
+    <Copy Condition="'$(IsWindows)' != 'true'" SourceFiles="@(_PublicLangFile)" DestinationFolder="$(PublicDir)addons\counterstrikesharp\plugins\GameModeManager\lang\" />
   </Target>
+  <ItemGroup>
+    <InternalsVisibleTo Include="GameModeManager.Tests" />
+  </ItemGroup>
 </Project>

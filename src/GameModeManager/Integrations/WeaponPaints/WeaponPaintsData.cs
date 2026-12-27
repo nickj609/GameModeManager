@@ -76,21 +76,24 @@ namespace GameModeManager.Integrations.WeaponPaints
             }
 
             var parameters = new Dictionary<string, object?> { ["@steamid"] = steamId };
-            async Task<List<Dictionary<string, string?>>> Rows(string table, string columns) =>
-                (await database.PageAsync($"SELECT weapon_team AS team, {columns} FROM {table} WHERE steamid = @steamid ORDER BY weapon_team LIMIT @limit OFFSET @offset",
-                    $"SELECT COUNT(*) FROM {table} WHERE steamid = @steamid", parameters, 1, 500, (_, value) => Text(value), stop)).Rows;
-            var skins = await Rows("wp_player_skins", "weapon_defindex AS weapon, weapon_paint_id AS paint, weapon_wear AS wear, weapon_seed AS seed, weapon_nametag AS nametag, weapon_stattrak AS stattrak, " +
-                string.Join(", ", Enumerable.Range(0, StickerSlots).Select(s => $"weapon_sticker_{s} AS sticker{s}")) + ", weapon_keychain AS charm");
-            var knives = await Rows("wp_player_knife", "knife");
-            var gloves = await Rows("wp_player_gloves", "weapon_defindex AS weapon");
-
             Options options = _options;
             var none = new List<Dictionary<string, string?>>();
-            var music = options.Music ? await Rows("wp_player_music", "music_id AS id") : none;
-            var pins = options.Pins ? await Rows("wp_player_pins", "id") : none;
-            // One row for both teams, not one each as the others
-            var agents = !options.Agents ? none : (await database.PageAsync("SELECT agent_t AS t, agent_ct AS ct FROM wp_player_agents WHERE steamid = @steamid LIMIT @limit OFFSET @offset",
-                "SELECT COUNT(*) FROM wp_player_agents WHERE steamid = @steamid", parameters, 1, 1, (_, value) => Text(value), stop)).Rows;
+            // The reads share one budget: the panel waits for one answer
+            var (skins, knives, gloves, music, pins, agents) = await PluginDatabase.WithinBudgetAsync(async within =>
+            {
+                async Task<List<Dictionary<string, string?>>> Rows(string table, string columns) =>
+                    (await database.PageAsync($"SELECT weapon_team AS team, {columns} FROM {table} WHERE steamid = @steamid ORDER BY weapon_team LIMIT @limit OFFSET @offset",
+                        null, parameters, 1, 500, (_, value) => Text(value), within)).Rows;
+                return (await Rows("wp_player_skins", "weapon_defindex AS weapon, weapon_paint_id AS paint, weapon_wear AS wear, weapon_seed AS seed, weapon_nametag AS nametag, weapon_stattrak AS stattrak, " +
+                        string.Join(", ", Enumerable.Range(0, StickerSlots).Select(s => $"weapon_sticker_{s} AS sticker{s}")) + ", weapon_keychain AS charm"),
+                    await Rows("wp_player_knife", "knife"),
+                    await Rows("wp_player_gloves", "weapon_defindex AS weapon"),
+                    options.Music ? await Rows("wp_player_music", "music_id AS id") : none,
+                    options.Pins ? await Rows("wp_player_pins", "id") : none,
+                    // One row for both teams, not one each as the others
+                    !options.Agents ? none : (await database.PageAsync("SELECT agent_t AS t, agent_ct AS ct FROM wp_player_agents WHERE steamid = @steamid LIMIT @limit OFFSET @offset",
+                        null, parameters, 1, 1, (_, value) => Text(value), within)).Rows);
+            }, stop);
 
             // WeaponPaints reads team 0 as both teams, then lets a team's own row replace it
             static Dictionary<string, string?>? For(IEnumerable<Dictionary<string, string?>> rows, string team) =>
@@ -150,17 +153,19 @@ namespace GameModeManager.Integrations.WeaponPaints
         }
 
         // Off the game thread. Saves one weapon, knife or pair of gloves, or with "skins" a whole list of them (a loadout) in one
-        // transaction. "replace" (a list only) first puts those teams back to the player's own look. The StatTrak count on the
-        // same rows stays as it is, and the stickers and charm do unless "attachments" says they were sent.
-        public async Task<PanelResult> SaveAsync(PluginDatabase database, string steamId, PanelCommand command, CancellationToken stop)
+        // transaction. "replace" (a list only) first puts those teams back to the player's own look. The stickers and charm on
+        // the same rows stay as they are unless "attachments" says they were sent; the StatTrak count gets the kills since the last one.
+        public async Task<PanelResult> SaveAsync(PluginDatabase database, string steamId, PanelCommand command, CancellationToken stop,
+            Dictionary<(int Team, int Weapon), int>? kills = null)
         {
             List<Item> items = Items();
             var writes = new List<Write>();
+            List<Write> counted = KillWrites(steamId, kills ?? new());
             if (command.Arg("skins").Length == 0)
             {
                 if ((Find(items, command.Arg) is { } item ? Add(writes, steamId, item, command.Arg) : NotOffered) is string problem)
                     return PanelResult.Refused(problem);
-                await database.WriteAsync(writes, stop);
+                await database.WriteAsync(counted.Concat(writes).ToList(), stop);
                 return PanelResult.Done("Saved.");
             }
 
@@ -188,7 +193,7 @@ namespace GameModeManager.Integrations.WeaponPaints
             }
             if (writes.Count == 0)
                 return PanelResult.Refused(NotOffered);
-            await database.WriteAsync(writes, stop);
+            await database.WriteAsync(counted.Concat(writes).ToList(), stop);
             PanelResult done = PanelResult.Done("Saved.");
             done.Output = skipped.ToString(CultureInfo.InvariantCulture);
             return done;

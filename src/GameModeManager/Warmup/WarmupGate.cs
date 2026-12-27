@@ -33,6 +33,19 @@ namespace GameModeManager.Warmup
             _localizer = localizer;
             _pluginState = pluginState;
             _warmupManager = warmupManager;
+
+            // A warmup starts with its timer running (WarmupManager unpauses it), and its end, however it ends, lets go of a
+            // pause held here: left on, the next warmup's countdown would stand still
+            _warmupManager.Started += () =>
+            {
+                _ready.Clear();
+                _paused = false;
+            };
+            _warmupManager.Ended += () =>
+            {
+                _ready.Clear();
+                SetPaused(false);
+            };
         }
 
         // Define class properties
@@ -67,15 +80,24 @@ namespace GameModeManager.Warmup
         }
 
         // Define on map start behavior
+        // The timer pause outlives the map: one held here when the map changed is let go, so the next warmup doesn't freeze.
+        // Only GameModeManager's own: MatchZy's warmup pauses it too.
         public void OnMapStart(string mapName)
         {
             _ready.Clear();
-            _paused = false;
+            SetPaused(false);
         }
 
         // Define class methods
         private void Check()
         {
+            // No warmup and nothing held (most of the time): nothing to do, and no need to ask which plugins are loaded
+            if (!_pluginState.Game.WarmupRunning && !_paused)
+            {
+                _ready.Clear();
+                return;
+            }
+
             // MatchZy runs its own warmup, ready-up and warmup timer: hands off, and the timer isn't touched
             if (LoadedPlugins.IsLoaded(LoadedPlugins.MatchZy))
             {
@@ -100,7 +122,7 @@ namespace GameModeManager.Warmup
 
             if (readyUp && !waiting && allReady)
             {
-                Server.PrintToChatAll(_localizer.LocalizeWithPrefix("warmup.all-ready"));
+                PlayerFeedback.ChatAll(_localizer, "warmup.all-ready");
                 SetPaused(false);
                 _warmupManager.EndWarmup();
                 return;
@@ -114,9 +136,9 @@ namespace GameModeManager.Warmup
                 return;
             _secondsToReminder = ReminderSeconds;
             if (waiting)
-                Server.PrintToChatAll(_localizer.LocalizeWithPrefix("warmup.waiting-players", players.Count, minPlayers));
+                PlayerFeedback.ChatAll(_localizer, "warmup.waiting-players", players.Count, minPlayers);
             else
-                Server.PrintToChatAll(_localizer.LocalizeWithPrefix("warmup.ready-status", ready, players.Count));
+                PlayerFeedback.ChatAll(_localizer, "warmup.ready-status", ready, players.Count);
         }
 
         // The game's warmup countdown stops while paused, and carries on from there
@@ -166,7 +188,7 @@ namespace GameModeManager.Warmup
                 return;
 
             List<CCSPlayerController> players = PlayersOnTeams();
-            Server.PrintToChatAll(_localizer.LocalizeWithPrefix("warmup.ready-player", player.PlayerName, players.Count(p => _ready.Contains(p.Slot)), players.Count));
+            PlayerFeedback.ChatAll(_localizer, "warmup.ready-player", player.PlayerName, players.Count(p => _ready.Contains(p.Slot)), players.Count);
         }
 
         [CommandHelper(whoCanExecute: CommandUsage.CLIENT_ONLY)]
@@ -178,7 +200,7 @@ namespace GameModeManager.Warmup
                 return;
 
             List<CCSPlayerController> players = PlayersOnTeams();
-            Server.PrintToChatAll(_localizer.LocalizeWithPrefix("warmup.unready-player", player.PlayerName, players.Count(p => _ready.Contains(p.Slot)), players.Count));
+            PlayerFeedback.ChatAll(_localizer, "warmup.unready-player", player.PlayerName, players.Count(p => _ready.Contains(p.Slot)), players.Count);
         }
 
         // Only in GameModeManager's warmup with ready-up on. Otherwise silent: another plugin (MatchZy) may use !ready too.

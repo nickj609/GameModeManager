@@ -5,6 +5,8 @@ using GameModeManager.Shared.Models;
 namespace GameModeManager.Maps
 {
     // Define class
+    // Equal maps have the same name (any case) and workshop ID. The display name isn't compared: a map can have a different one
+    // in each map group.
     public class Map : IMap
     {
         // Define class properties
@@ -54,7 +56,10 @@ namespace GameModeManager.Maps
             if (other == null) return false;
             return Name.Equals(other.Name, StringComparison.OrdinalIgnoreCase) && WorkshopId.Equals(other.WorkshopId);
         }
-        
+
+        // Every comparison as an object (IMap.Equals, HashSet, Dictionary, LINQ) uses the same rule
+        public override bool Equals(object? obj) => obj is IMap map && Equals(map);
+
         public override int GetHashCode()
         {
             return HashCode.Combine(Name.GetHashCode(StringComparison.OrdinalIgnoreCase), WorkshopId.GetHashCode());

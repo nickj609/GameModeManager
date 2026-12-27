@@ -2,7 +2,7 @@
 <summary>How do I add custom settings?</summary>
 <br>
 
-To add custom settings, create two configuration files with the `enable_` and `disable_ prefix` (i.e. **enable_autobhop.cfg**, **disable_autobhop.cfg**). Then, put those files in the `/csgo/cfg/settings/` folder. This is the default settings folder. You can change this folder in the configuration settings.
+To add custom settings, create two configuration files whose names start with `enable_` and `disable_`, like **enable_autobhop.cfg** and **disable_autobhop.cfg**. Then, put those files in the `/csgo/cfg/settings/` folder. This is the default settings folder. You can change this folder in the configuration settings.
 
 The menus show each setting as on or off. GameModeManager works that out from what the two files set, compared with the server right now:
 
@@ -23,12 +23,16 @@ sv_autobunnyhopping 1
 ```
 
 - `name`: the name in menus, instead of one made from the file name.
-- `permission`: the flag needed to change it (default `@css/cvar`, like `!settings`).
-- `vote: false`: players can't vote on it. Admins can still change it.
+- `permission`: the flag needed to change it (default `@css/cvar`, like `!settings`). A setting with one is for those admins, so players can't vote on it unless it also has `vote: true`, like an action.
+- `vote: false`: players can't vote on it. Admins can still change it. `vote: true` lets them vote on a setting that has a `permission`.
 - `group: Match`: puts it on a page of its own in the settings menus, with the other settings of that group. Settings without a group are on the first page.
-- `conflicts: MatchZy`: hidden from the menus while that plugin is loaded (several, separated by commas), for a setting or action the plugin does its own way. Works in action cfgs too. The bundled cfgs use it for MatchZy: Swap teams and Scramble teams (MatchZy keeps track of which team is on which side); Add bot CT, Add bot T, Bots, Bot count and Bot difficulty (MatchZy kicks bots it didn't place, and they can't ready up; practice has its own Add bot here); and Team balance, Halftime side swap, Overtime, Free for all and Respawn (match rules MatchZy's live.cfg sets when the match goes live). Kick bots stays. The server also has it on Damage report (MatchZy prints its own) and One round.
+- `conflicts: MatchZy`: hidden from the menus, `!setting`, the web panel and other plugins while that plugin is loaded, for a setting or action the plugin does its own way. Separate several plugins with commas. Works in action cfgs too. The cfgs that come with GameModeManager use it for MatchZy:
+  - Swap teams and Scramble teams: MatchZy keeps track of which team is on which side.
+  - Add bot CT, Add bot T, Bots, Bot count, Bot difficulty, Bots stand still, Bots don't shoot and Bots ignore players: MatchZy kicks bots it didn't place, and they can't ready up. In practice, use its own Add bot here.
+  - Team balance, Halftime side swap, Overtime, Free for all and Respawn: MatchZy sets these match rules when the match goes live.
+  - Bullet impacts: MatchZy's practice tools have their own.
 - `requires: CS2-SimpleAdmin_FunCommands`: the opposite, hidden unless that plugin (its name or its file name) is loaded; several are separated by commas.
-- **Changes last through a warmup.** Ending a GameModeManager warmup runs `server.cfg` and the mode's cfg again, so the settings changed on this map are run again after them (Kus's `bots.cfg` would otherwise put `bot_difficulty` back, for one). A new map starts from the mode's cfgs.
+- **Changes last through a warmup.** Ending a GameModeManager warmup puts back what its cfg changed and runs the mode's cfg again, so the settings changed on this map are run again after them (Kus's `bots.cfg` would otherwise put `bot_difficulty` back, for one). A new map starts from the mode's cfgs.
 - `applies: next round`, `applies: restart` or `applies: map change`: for a setting the game only reads at that point. Chat says so when it changes, and "Now in effect: ..." when it does. Once the admin closes the menu, so several settings can be changed first, they're asked whether to apply the changes now, unless they already took effect in the meantime. For `restart`: "Changes need a match restart", with Restart now or Restart later. For `next round`: "Changes apply next round", with Replay round (when this round has a backup and the admin may use round backups; it puts money, kills and the timer back to the round's start), End round (ends it as a draw: nobody scores, players keep what they have, and it counts as a round played; not offered in warmup, on the last round, or in one-round modes like surf where it would end the map), Restart match, and Next round. With both kinds changed, only the restart question is asked: a restart covers both. A player vote on it asks "... and restart the match?" and restarts when it passes.
 
 **Settings that leave sv_cheats on.** A setting whose enable cfg ends with `sv_cheats 1` (for a practice or fun setting) gets a confirmation before an admin turns it on, because every player can then use cheat commands like noclip and god mode, and it's kept out of player votes. GameModeManager finds these by reading the cfg; no header is needed. A cfg doesn't need `sv_cheats 1` ... `sv_cheats 0` around ConVars that aren't cheats (most aren't), and a cheat ConVar set that way doesn't stay on: CS2 resets it when `sv_cheats` goes back off.
@@ -45,7 +49,7 @@ Files that share a `setting:` name are one row with a dropdown of their values, 
 
 Files in the settings folder without a prefix or a `setting:` header are helpers that other cfgs run, and aren't shown. So is a `disable_` file with no `enable_` file next to it (like Kus's `disable_map_voting.cfg`): there would be nothing to turn back on.
 
-**Settings that come with GameModeManager.** The release has these in `cfg/settings/`, each with a header. A server keeps its own files, so updating only adds the ones it doesn't have:
+**Settings that come with GameModeManager.** The release has these in `cfg/settings/`, each with a header. Updating replaces them, so [back up the ones you changed](Upgrading#updating-a-server) first. Your own files with other names stay:
 
 - **Match:** Friendly fire, Overtime, Halftime side swap, Team balance, Respawn, Kick idle players, and the values Round time, Max rounds and Freeze time
 - **Economy:** Free armor, Buy anywhere, Buying, and the values Buy time, Start money and Max money
@@ -98,7 +102,7 @@ Turn the page off with `Actions.Rounds: false`.
 
 **With SharpTimer.** Kus's surf, bhop, kz and course modes load SharpTimer, which has a `!mode` of its own for its movement modes. While it's loaded, an admin's `!mode` with one of GameModeManager's modes (like `!mode competitive`) changes the mode and never reaches SharpTimer; any other word goes to SharpTimer, and GameModeManager says nothing. The map change countdown also turns SharpTimer's HUD off (its `sharptimer_enable_*_hud` ConVars), so the two don't overlap; SharpTimer runs its config again on the next map.
 
-**With MatchZy.** Kus's competitive and practice modes load MatchZy, which has its own pauses (both teams unpause), timeouts, ready-up and warmup. While it's loaded, GameModeManager leaves ready-up and warmup to it: `!ready` and `!unready` are MatchZy's, the scheduled warmup doesn't start, the warmup timer isn't touched, and `mp_warmup_end` isn't held back. Admins' `!warmup`, `!startwarmup` and `!endwarmup` say MatchZy runs warmup in this mode and point to `!matchzy` (its Match controls start the match), and the admin panel's Warmup entry is hidden until MatchZy is unloaded. While a MatchZy match is live, the Rounds page uses MatchZy's own commands, which it takes from the server console as an admin's: **Pause match** and **Unpause match** run `css_forcepause` and `css_forceunpause`, the replay rows run `css_restore` (MatchZy then pauses the match, and `.unpause` works), and the timeout rows become one greyed-out "Timeouts with .tac" row, since MatchZy's timeouts belong to a player's team. Outside a live match (practice, or waiting for ready-up) the Rounds page works as without MatchZy.
+**With MatchZy.** Kus's competitive and practice modes load MatchZy, which has its own pauses (both teams unpause), timeouts, ready-up and warmup. While it's loaded, GameModeManager leaves ready-up and warmup to it: `!ready` and `!unready` are MatchZy's, the scheduled warmup doesn't start, the warmup timer isn't touched, and `mp_warmup_end` isn't held back. Admins' `!warmup`, `!startwarmup` and `!endwarmup` say MatchZy runs warmup in this mode and point to `!matchzy` (its Match controls start the match), and the admin panel's Warmup entry is hidden until MatchZy is unloaded. While a MatchZy match is live, the Rounds page uses MatchZy's own commands, which it takes from the server console as an admin's: **Pause match** and **Unpause match** run `css_forcepause` and `css_forceunpause`, the replay rows run `css_restore` (MatchZy then pauses the match, and `.unpause` works), and the timeout rows become one greyed-out "Timeouts with .tac" row, since MatchZy's timeouts belong to a player's team. Outside a live match (practice, or waiting for ready-up) the Rounds page works as without MatchZy. During a series (a match MatchZy loaded, best of 1 to 5), MatchZy picks the maps: `!rtv`, `!nominate` and votes on maps and modes say they aren't available, and rotation, schedules and the end-of-map vote wait until the series is over.
 
 While MatchZy is loaded, `!matchzy` opens a MatchZy page for everyone (for admins with `@css/config`, MatchZy's own flag, the admin panel's Manage game > MatchZy when `AdminPanel.CommandMenus` is "admin"; that entry comes and goes as modes load and unload MatchZy). It has three sections. **Match**, the player's own commands (greyed out in practice): Ready (ON/OFF, during ready-up), Pause or Unpause, Tech pause and Tactical timeout (once the match is live), Coach T, Coach CT and Stop coaching; ready, pauses and timeouts belong to a team, so they're greyed out for a spectator. **Practice tools**, MatchZy's practice commands for everyone (greyed out outside practice): Add bot here, Add crouched bot, Clear smokes, Break glass, Fast forward, Show and Hide spawns, Bullet impacts, No flash and Dry run (not God mode: CS2-SimpleAdmin also answers `css_god`, so it's left to SimpleAdmin's Fun Commands, or `.god` in chat); they run as the player, so a bot goes where they stand. And for admins, **Match controls**: Practice mode (or Exit practice), Start match, Restart match, End match, Skip veto (during a veto), Knife round, Play all rounds and Whitelist (ON/OFF, as MatchZy has them) and Players to ready, which work from spectator too. Left out: commands that belong on a key (rethrow, throwindex, timer, last, back), ones that need typed input (nades, spawn numbers, team names), ones GameModeManager already has as a setting or action (team collision, grenade trajectory, kicking bots), and `.map`, which would change the map without GameModeManager knowing. MatchZy's `!settings` lists its match settings in chat; GameModeManager's opens the settings menu for admins and says nothing to other players while MatchZy is loaded.
 
@@ -109,227 +113,34 @@ A setting whose files set no ConVar and load no plugin has no on/off state, so G
 <summary>How do I add game modes?</summary>
 <br>
 
-To add game modes, update the JSON key pairs in the configuration file (`csgo/addons/counterstrikesharp/configs/plugins/GameModeManager/GameModeManager.json`).
+Add each mode to `GameModes.List` in `csgo/addons/counterstrikesharp/configs/plugins/GameModeManager/GameModeManager.json`, then restart the server or run `css_plugins reload GameModeManager`. The mode's cfg has to run `css_gamemode <mode>` with the same name. The whole default list is in [Configuration](https://github.com/nickj609/GameModeManager/wiki/Configuration).
 
 ```json
-"GameModes":
 {
-  "Style": "center",
-  "Default": {
-    "Name": "Casual",
-    "Config": "casual.cfg",
-    "DefaultMap": null,
-    "MapGroups": [
-      "mg_active",
-      "mg_comp"
-    ]
-  },
-  "MapGroupFile": "gamemodes_server.txt",
-  "List": [
-    {
+  "GameModes": {
+    "Default": {
       "Name": "Casual",
       "Config": "casual.cfg",
       "DefaultMap": "de_dust2",
-      "MapGroups": [
-        "mg_active",
-        "mg_comp"
-      ]
+      "MapGroups": [ "mg_active", "mg_comp" ]
     },
-    {
-      "Name": "Deathmatch",
-      "Config": "dm.cfg",
-      "DefaultMap": "de_assembly",
-      "MapGroups": [
-        "mg_dm"
-      ]
-    },
-    {
-      "Name": "ArmsRace",
-      "Config": "ar.cfg",
-      "DefaultMap": "ar_pool_day",
-      "MapGroups": [
-        "mg_gg"
-      ]
-    },
-    {
-      "Name": "Competitive",
-      "Config": "comp.cfg",
-      "DefaultMap": "de_dust2",
-      "MapGroups": [
-        "mg_active",
-        "mg_comp"
-      ]
-    },
-    {
-      "Name": "Wingman",
-      "Config": "wingman.cfg",
-      "DefaultMap": "de_memento",
-      "MapGroups": [
-        "mg_active",
-        "mg_comp"
-      ]
-    },
-    {
-      "Name": "Practice",
-      "Config": "prac.cfg",
-      "DefaultMap": "de_dust2",
-      "MapGroups": [
-        "mg_comp"
-      ]
-    },
-    {
-      "Name": "Prefire",
-      "Config": "prefire.cfg",
-      "DefaultMap": "de_inferno",
-      "MapGroups": [
-        "mg_comp"
-      ]
-    },
-    {
-      "Name": "Retakes",
-      "Config": "retake.cfg",
-      "DefaultMap": "de_dust2",
-      "MapGroups": [
-        "mg_comp"
-      ]
-    },
-    {
-      "Name": "Executes",
-      "Config": "executes.cfg",
-      "DefaultMap": "de_mirage",
-      "MapGroups": [
-        "mg_comp"
-      ]
-    },
-    {
-      "Name": "Casual 1.6",
-      "Config": "Casual-1.6.cfg",
-      "DefaultMap": "3212419403",
-      "MapGroups": [
-        "mg_Casual-1.6"
-      ]
-    },
-    {
-      "Name": "Deathmatch Multicfg",
-      "Config": "dm-multicfg.cfg",
-      "DefaultMap": "de_mirage",
-      "MapGroups": [
-        "mg_dm"
-      ]
-    },
-    {
-      "Name": "GG",
-      "Config": "gg.cfg",
-      "DefaultMap": "ar_pool_day",
-      "MapGroups": [
-        "mg_gg"
-      ]
-    },
-    {
-      "Name": "45",
-      "Config": "45.cfg",
-      "DefaultMap": "3276886893",
-      "MapGroups": [
-        "mg_45"
-      ]
-    },
-    {
-      "Name": "Awp",
-      "Config": "awp.cfg",
-      "DefaultMap": "3142070597",
-      "MapGroups": [
-        "mg_awp"
-      ]
-    },
-    {
-      "Name": "1v1",
-      "Config": "1v1.cfg",
-      "DefaultMap": "3070253400",
-      "MapGroups": [
-        "mg_1v1"
-      ]
-    },
-    {
-      "Name": "Aim",
-      "Config": "aim.cfg",
-      "DefaultMap": "3084291314",
-      "MapGroups": [
-        "mg_aim"
-      ]
-    },
-    {
-      "Name": "Bhop",
-      "Config": "bhop.cfg",
-      "DefaultMap": "3088973190",
-      "MapGroups": [
-        "mg_bhop"
-      ]
-    },
-    {
-      "Name": "Surf",
-      "Config": "surf.cfg",
-      "DefaultMap": "3082548297",
-      "MapGroups": [
-        "mg_surf"
-      ]
-    },
-    {
-      "Name": "KreedZ",
-      "Config": "kz.cfg",
-      "DefaultMap": "3086304337",
-      "MapGroups": [
-        "mg_kz"
-      ]
-    },
-    {
-      "Name": "Hide N Seek",
-      "Config": "hns.cfg",
-      "DefaultMap": "3097563690",
-      "MapGroups": [
-        "mg_hns"
-      ]
-    },
-    {
-      "Name": "Soccer",
-      "Config": "soccer.cfg",
-      "DefaultMap": "3070198374",
-      "MapGroups": [
-        "mg_soccer"
-      ]
-    },
-    {
-      "Name": "Course",
-      "Config": "course.cfg",
-      "DefaultMap": "3070455802",
-      "MapGroups": [
-        "mg_course"
-      ]
-    },
-    {
-      "Name": "Deathrun",
-      "Config": "deathrun.cfg",
-      "DefaultMap": "3164611860",
-      "MapGroups": [
-        "mg_deathrun"
-      ]
-    },
-    {
-      "Name": "Minigames",
-      "Config": "minigames.cfg",
-      "DefaultMap": "3082120895",
-      "MapGroups": [
-        "mg_minigames"
-      ]
-    },
-    {
-      "Name": "ScoutzKnivez",
-      "Config": "scoutzknivez.cfg",
-      "DefaultMap": "3073929825",
-      "MapGroups": [
-        "mg_scoutzknivez"
-      ]
-    }
-  ]
+    "MapGroupFile": "gamemodes_server.txt",
+    "List": [
+      {
+        "Name": "Casual",
+        "Config": "casual.cfg",
+        "DefaultMap": "de_dust2",
+        "MapGroups": [ "mg_active", "mg_comp" ]
+      },
+      {
+        "Name": "Surf",
+        "Config": "surf.cfg",
+        "DefaultMap": "3082548297",
+        "MapGroups": [ "mg_surf" ],
+        "InRotation": false
+      }
+    ]
+  }
 }
 ```
 
@@ -339,7 +150,7 @@ To add game modes, update the JSON key pairs in the configuration file (`csgo/ad
 <summary>Something isn't working. What should I check first?</summary>
 <br>
 
-Run `css_gmm_status` in the server console (2.1.0 and later). It shows the plugins GameModeManager found, the current map list, the Workshop addon and the main settings. Anything in capitals, or a line saying a plugin no longer has something, is the place to start. Please include the output in bug reports.
+Run `css_gmm_status` in the server console (2.1.0 and later). It shows the plugins GameModeManager found, the current map list, the Workshop addon and the main settings. Anything in capitals, or a line saying something of a plugin's is missing and what's off, is the place to start. Please include the output in bug reports.
 
 </details>
 
@@ -347,7 +158,9 @@ Run `css_gmm_status` in the server console (2.1.0 and later). It shows the plugi
 <summary>Why are game mode and map rotations not working?</summary>
 <br>
 
-Check that `Rotation.Enabled` is on, because GameModeManager leaves the map alone at the end of a match when it's off. Mode rotation also needs `Rotation.ModeRotation`. Admins can check and change both on the **Rotation** page of CS2-SimpleAdmin's menu, if it's installed.
+Check that `Rotation.Enabled` is on, because GameModeManager leaves the map alone at the end of a match when it's off. Mode rotation also needs `Rotation.ModeRotation`. Admins can check and change both on the **Rotation** page of CS2-SimpleAdmin's menu, if it's installed. Rotation also waits while a MatchZy series is on.
+
+`Rotation.WhenServerEmpty` counts `CustomTimeLimit` from when the last player leaves. An empty CS2 server goes to sleep and nothing runs on it, so GameModeManager keeps it awake (`sv_hibernate_when_empty 0`) while that's on, and puts the setting back when it's off.
 
 </details>
 
@@ -360,10 +173,10 @@ Friendly names for settings are generated by removing the extension and undersco
 </details>
 
 <details>
-<summary>How are vote commands created?</summary>
+<summary>How do players start a vote?</summary>
 <br>
 
-`!changemap`, `!changemode` and `!changesetting` open a menu to pick from. Add a name to vote on it straight away, like `!changemode Gun Game`.
+`!changemap`, `!changemode` and `!changesetting` open a menu to pick from. Add a name to vote on it straight away, like `!changemode Gun Game`. They're off by default: turn on `Votes.Enabled`, with `Votes.GameModes` for modes and `Votes.GameSettings` for settings.
 
 </details>
 

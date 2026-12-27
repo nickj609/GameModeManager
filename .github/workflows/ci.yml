@@ -1,0 +1,84 @@
+name: Tests
+
+# Builds on Windows and Linux (most servers run Linux, and the csproj copies the release layout with cp there), runs
+# tests/GameModeManager.Tests and checks the members GameModeManager binds to in other plugins (tools/IntegrationCheck),
+# then checks the translations against English, and the docs' tables and links. Releases are built by release.yml.
+
+permissions: {}
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# A newer push to the same branch or pull request replaces a run still going
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Build and test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: GameModeManager
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: GameModeManager
+          persist-credentials: false
+
+      # GameModeManager.csproj references MenuManagerApi from this sibling folder. Same version as release.yml.
+      - name: Checkout PanoramaMenuManager
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: RRimmer/PanoramaMenuManagerCS2
+          ref: 279d2bbfac084ed3f2b8e286932a5d9b707b1fb0 # MenuManagerCS2-1.3.01
+          path: PanoramaMenuManagerCS2
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          dotnet-version: '10.0.x'
+
+      # The solution, not a project: the plugin's PublicBuild target needs SolutionDir
+      - name: Build
+        run: dotnet build GameModeManager.sln -c Release
+
+      - name: Test
+        run: dotnet test GameModeManager.sln -c Release --no-build
+
+      # Every member GameModeManager binds to in the bundled plugins and in CounterStrikeSharp, looked up in their DLLs
+      # (tools/IntegrationCheck): an update that renames or changes one fails here instead of on a server
+      - name: Check integrations
+        run: .github/scripts/check-integrations.ps1
+
+  translations:
+    name: Translations and docs
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Check translations
+        shell: pwsh
+        run: .github/scripts/check-translations.ps1
+
+      - name: Check docs
+        shell: pwsh
+        run: .github/scripts/check-docs.ps1

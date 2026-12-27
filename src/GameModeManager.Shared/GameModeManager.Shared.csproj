@@ -12,6 +12,8 @@
         <Description>Shared API for GameModeManager, a Counter-Strike 2 server plugin that manages game modes, maps and settings.</Description>
         <PackageLicenseExpression>MIT</PackageLicenseExpression>
         <PackageProjectUrl>https://github.com/nickj609/GameModeManager</PackageProjectUrl>
+        <!-- The /// docs, for IntelliSense in plugins that use the NuGet package. Only when packing: the server doesn't need them -->
+        <GenerateDocumentationFile Condition="'$(IsPacking)' == 'true'">true</GenerateDocumentationFile>
         <!-- Same release folder as the plugin when built from the solution, else this project's own bin -->
         <PublicDir Condition="'$(SolutionDir)' != '' And '$(SolutionDir)' != '*Undefined*'">$(SolutionDir)bin\$(Configuration)\$(TargetFramework)\Public\</PublicDir>
         <PublicDir Condition="'$(PublicDir)' == ''">$(MSBuildProjectDirectory)\bin\$(Configuration)\$(TargetFramework)\Public\</PublicDir>
@@ -27,6 +29,10 @@
         </PropertyGroup>
         <MakeDir Directories="$(PublicDir)addons\counterstrikesharp\shared\GameModeManager.Shared"/>
         <Exec Condition="'$(IsWindows)' == 'true'" Command="xcopy /Y /R &quot;$(OutDir)*.*&quot; &quot;$(PublicDir)addons\counterstrikesharp\shared\GameModeManager.Shared\&quot;" />
-        <Exec Condition="'$(IsWindows)' != 'true'" Command="cp -r $(OutDir)* $(PublicDir)addons/counterstrikesharp/shared/GameModeManager.Shared/" />
+        <!-- Elsewhere (Linux, macOS) MSBuild's own Copy: a shell would read the backslashes in these paths as escapes -->
+        <ItemGroup Condition="'$(IsWindows)' != 'true'">
+            <_PublicSharedFile Include="$(OutDir)*" />
+        </ItemGroup>
+        <Copy Condition="'$(IsWindows)' != 'true'" SourceFiles="@(_PublicSharedFile)" DestinationFolder="$(PublicDir)addons\counterstrikesharp\shared\GameModeManager.Shared\" />
     </Target>
 </Project>

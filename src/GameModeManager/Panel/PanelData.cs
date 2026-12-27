@@ -1,4 +1,6 @@
 // Included libraries
+using CounterStrikeSharp.API.Core;
+using CounterStrikeSharp.API.Modules.Timers;
 using CounterStrikeSharp.API;
 using Microsoft.Extensions.Logging;
 
@@ -21,6 +23,9 @@ namespace GameModeManager.Panel
         // A list's fixed query for this filter and search, or null for an unknown list
         public abstract DataQuery? Query(string list, string filter, string search);
 
+        // The same with the command's other arguments, for the lists that take more (K4-System's K/D and HS% boards: "min")
+        public virtual DataQuery? Query(string list, string filter, string search, PanelCommand command) => Query(list, filter, search);
+
         // The console line for a write, from checked arguments (SteamID64, minutes, reason ...), or null when not offered
         public virtual string? Command(string list, string action, PanelCommand command) => null;
 
@@ -31,6 +36,10 @@ namespace GameModeManager.Panel
         // what tells two servers' data apart, from the database it's in
         public virtual string? ProbeTable => null;
         public virtual string Identity(string database) => database;
+
+        // This server as the plugin's database names it, where its rows say which server they came from (CS2-SimpleAdmin's
+        // bans): the panel matches the two. Null when the plugin has no such name or doesn't know it yet.
+        public virtual string? ServerKey => null;
 
         public sealed record Health(string Connection, string? Database, string? Problem);
         private volatile Health? _health;
@@ -102,6 +111,8 @@ namespace GameModeManager.Panel
         private DateTime _checkedAt = DateTime.MinValue;
         private volatile bool _recheck;
         private string _loaded = "";
+        private bool _betweenRounds;   // Game thread only, with the next
+        private readonly HashSet<string> _refreshLater = new();
 
         // Called off the game thread when the status should be sent again (a database check found something new)
         public Action? Changed { get; set; }
@@ -116,7 +127,60 @@ namespace GameModeManager.Panel
             _sources.OfType<Integrations.K4System.K4SystemData>().First().Use(config.Store.MissionCredits);
         }
 
+        // Define on load behavior
+        // WeaponPaints takes no refresh between a round's end and the next one's start, so skins saved then are asked for again
+        public void OnLoad(Plugin plugin)
+        {
+            if (!_config.Panel.Enabled || !_config.Panel.SkinPicker)
+                return;
+            plugin.RegisterEventHandler<EventRoundEnd>((_, _) =>
+            {
+                _betweenRounds = true;
+                return HookResult.Continue;
+            });
+            plugin.RegisterEventHandler<EventRoundStart>((_, _) =>
+            {
+                _betweenRounds = false;
+                if (_refreshLater.Count > 0)
+                    plugin.AddTimer(1.0f, RefreshWaiting, TimerFlags.STOP_ON_MAPCHANGE);   // After WeaponPaints' own handler
+                return HookResult.Continue;
+            });
+            // StatTrak kills, for the saves
+            WeaponPaintsData skins = _sources.OfType<WeaponPaintsData>().First();
+            plugin.RegisterEventHandler<EventPlayerDeath>((@event, _) =>
+            {
+                skins.OnDeath(@event);
+                return HookResult.Continue;
+            });
+            plugin.RegisterEventHandler<EventPlayerDisconnect>((@event, _) =>
+            {
+                skins.OnDisconnect(@event);
+                return HookResult.Continue;
+            });
+        }
+
+        // The new map's players load their skins as they join
+        public void OnMapStart(string mapName)
+        {
+            _betweenRounds = false;
+            _refreshLater.Clear();
+        }
+
         // Define class methods
+        private void RefreshSkins(string steamId)
+        {
+            if (_betweenRounds)
+                _refreshLater.Add(steamId);
+            WeaponPaintsData.Refresh(steamId);
+        }
+
+        private void RefreshWaiting()
+        {
+            foreach (string steamId in _refreshLater)
+                WeaponPaintsData.Refresh(steamId);
+            _refreshLater.Clear();
+        }
+
         // On the game thread, with every status. Config files are read again at most once a minute.
         public List<PanelDataSource> Describe() => new List<PanelDataSource> { PanelServerData.Describe() }.Concat(DescribePlugins()).ToList();
 
@@ -164,6 +228,7 @@ namespace GameModeManager.Panel
                     item.Available = database != null;
                     item.Reason = problem;
                     item.Lists = database != null ? source.Lists : new();
+                    item.ServerKey = database != null ? source.ServerKey : null;
                     if (source.ProbeTable != null && database != null)
                     {
                         PluginDataSource.Health? health = source.Check(database, error => _logger.LogWarning("[Panel] {Plugin}'s database: {Error}", source.Name, error),
@@ -211,7 +276,7 @@ namespace GameModeManager.Panel
                 reply(PanelResult.Refused("Search by a name or SteamID64, up to 64 characters."));
                 return;
             }
-            DataQuery? query = source.Query(command.Arg("list"), command.Arg("filter"), search);
+            DataQuery? query = source.Query(command.Arg("list"), command.Arg("filter"), search, command);
             if (query == null)
             {
                 reply(PanelResult.Refused("That list isn't offered."));
@@ -268,13 +333,14 @@ namespace GameModeManager.Panel
                 reply(PanelResult.Refused(wait));
                 return;
             }
+            var kills = source.KillsOf(steamId);
 
             _ = Task.Run(async () =>
             {
                 PanelResult result;
                 try
                 {
-                    result = save ? await source.SaveAsync(database, steamId, command, stop) : await source.ReadAsync(database, steamId, command, stop);
+                    result = save ? await source.SaveAsync(database, steamId, command, stop, kills) : await source.ReadAsync(database, steamId, command, stop);
                 }
                 catch (Exception error) when (error is not OutOfMemoryException)
                 {
@@ -288,7 +354,11 @@ namespace GameModeManager.Panel
                         _logger.LogInformation("[Panel] {SteamId} {Plugin}: a list of skins", steamId, source.Name);
                     else
                         _logger.LogInformation("[Panel] {SteamId} {Plugin}: weapon {Weapon}, paint {Paint}", steamId, source.Name, command.Arg("weapon"), command.Arg("paint"));
-                    Server.NextFrame(() => WeaponPaintsData.Refresh(steamId));
+                    Server.NextWorldUpdate(() =>
+                    {
+                        source.KillsSaved(steamId, kills);
+                        RefreshSkins(steamId);
+                    });
                 }
                 reply(result);
             });
@@ -370,13 +440,13 @@ namespace GameModeManager.Panel
                 string? problem = field switch
                 {
                     "steamid" => IsSteamId(value) ? null : "Enter a SteamID64 (17 digits, starting 7656119).",
-                    "minutes" => int.TryParse(value, out int minutes) && minutes is >= 0 and <= 5256000 ? null : "Enter the length in minutes (0 is permanent).",
+                    "minutes" => IsWholeNumber(value, false, out int minutes) && minutes is >= 0 and <= 5256000 ? null : "Enter the length in minutes (0 is permanent).",
                     "reason" => CleanText(value, 128, true) ? null : "The reason can't have quotes, semicolons, backslashes or line breaks (128 characters at most).",
                     "group" => CleanText(value, 32, false) ? null : "Enter a group name without quotes or semicolons.",
-                    "amount" => int.TryParse(value, out int amount) && amount is > -1000000 and < 1000000 && amount != 0 ? null : "Enter an amount other than 0.",
+                    "amount" => IsWholeNumber(value, true, out int amount) && amount is > -1000000 and < 1000000 && amount != 0 ? null : "Enter an amount other than 0.",
                     "name" => CleanText(value, 64, false) ? null : "Enter a name without quotes or semicolons (64 characters at most).",
                     "flags" => IsFlags(value) ? null : "Flags look like @css/ban @css/kick, or a #group; letters, digits, @ # / _ and spaces only.",
-                    "immunity" => int.TryParse(value, out int immunity) && immunity is >= 0 and <= 100000 ? null : "Enter an immunity from 0 to 100000.",
+                    "immunity" => IsWholeNumber(value, false, out int immunity) && immunity is >= 0 and <= 100000 ? null : "Enter an immunity from 0 to 100000.",
                     _ => "That field isn't known."
                 };
                 if (problem != null)
@@ -391,6 +461,12 @@ namespace GameModeManager.Panel
         // SimpleAdmin flags and groups: "@css/ban,@css/kick" or "#moderator"
         public static bool IsFlags(string value) =>
             value.Trim().Length is > 0 and <= 256 && value.All(c => char.IsAsciiLetterOrDigit(c) || c is '@' or '#' or '/' or '_' or ',' or ' ' or '-');
+
+        // Digits only (and a leading sign when allowed): the field goes into the console line as it came, so white space or a
+        // line break around the number would end the command and start another
+        public static bool IsWholeNumber(string value, bool signed, out int number) =>
+            int.TryParse(value, signed ? System.Globalization.NumberStyles.AllowLeadingSign : System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out number);
 
         public static bool CleanText(string value, int max, bool allowEmpty) =>
             (allowEmpty || value.Trim().Length > 0) && value.Length <= max && !value.Any(c => c is '"' or ';' or '\\' || char.IsControl(c));

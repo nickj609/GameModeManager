@@ -19,7 +19,7 @@ namespace GameModeManager.Integrations.SimpleAdmin
         private volatile bool _alts = true;
 
         // Define class methods
-        private static DataQuery? AltQuery(string list, string search)
+        private DataQuery? AltQuery(string list, string search)
         {
             var parameters = new Dictionary<string, object?>();
             // A SteamID is BIGINT in sa_players_ips and text in sa_bans: compared as numbers, so the IPs' key is used
@@ -34,7 +34,7 @@ namespace GameModeManager.Integrations.SimpleAdmin
                 const string from = "FROM sa_players_ips me JOIN sa_players_ips o ON o.address = me.address AND o.steamid <> me.steamid WHERE me.steamid = @steamid";
                 return new DataQuery(
                     new() { new("name", "Player"), new("steamid", "SteamID", "steamid"), new("shared", "Shared IPs", "number"), new("lastseen", "Last seen", "time"), new("status", "Status", "status") },
-                    $"SELECT CAST(o.steamid AS CHAR) AS steamid, MAX(o.name) AS name, COUNT(*) AS shared, MAX(o.used_at) AS lastseen, " +
+                    $"SELECT CAST(o.steamid AS CHAR) AS steamid, MAX(o.name) AS name, COUNT(*) AS shared, {PluginDatabase.Stamp("MAX(o.used_at)")} AS lastseen, " +
                     $"CASE WHEN {banned} THEN 'BANNED' ELSE '' END AS status {from} GROUP BY o.steamid ORDER BY status DESC, lastseen DESC LIMIT @limit OFFSET @offset",
                     $"SELECT COUNT(DISTINCT o.steamid) {from}",
                     parameters,
@@ -42,7 +42,9 @@ namespace GameModeManager.Integrations.SimpleAdmin
             }
 
             // Everyone with no ban who used a banned IP since its ban: each active ban's account's IPs, and an IP ban's own IP
-            parameters["@since"] = DateTime.UtcNow.AddDays(-EvasionDays);
+            // The database stamps used_at in its own time zone, and SimpleAdmin writes created in its config's: created is moved by
+            // what is between the two clocks before they're compared
+            parameters["@now"] = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, _zone);
             string bans = "(SELECT i.steamid AS sid, b.player_name AS bname, b.created, i.address FROM sa_bans b JOIN sa_players_ips i ON i.steamid = CAST(b.player_steamid AS UNSIGNED) WHERE b.status = 'ACTIVE' " +
                 "UNION ALL SELECT NULL, b.player_name, b.created, INET_ATON(b.player_ip) FROM sa_bans b WHERE b.status = 'ACTIVE' AND INET_ATON(b.player_ip) IS NOT NULL) x";
             string where = $"NOT {banned}";
@@ -53,11 +55,11 @@ namespace GameModeManager.Integrations.SimpleAdmin
                 parameters["@like"] = like;
                 parameters["@steamid"] = steamId;
             }
-            string matches = $"FROM (SELECT steamid, name, address, used_at FROM sa_players_ips WHERE used_at >= @since) o " +
-                $"JOIN {bans} ON x.address = o.address AND (x.sid IS NULL OR x.sid <> o.steamid) AND o.used_at >= x.created WHERE {where} GROUP BY o.steamid";
+            string matches = $"FROM (SELECT steamid, name, address, used_at FROM sa_players_ips WHERE used_at >= NOW() - INTERVAL {EvasionDays} DAY) o " +
+                $"JOIN {bans} ON x.address = o.address AND (x.sid IS NULL OR x.sid <> o.steamid) AND o.used_at >= x.created + INTERVAL TIMESTAMPDIFF(SECOND, @now, NOW()) SECOND WHERE {where} GROUP BY o.steamid";
             return new DataQuery(
                 new() { new("name", "Player"), new("steamid", "SteamID", "steamid"), new("banned", "Banned account"), new("shared", "Shared IPs", "number"), new("lastseen", "Last seen", "time") },
-                $"SELECT CAST(o.steamid AS CHAR) AS steamid, MAX(o.name) AS name, MIN(x.bname) AS banned, COUNT(DISTINCT o.address) AS shared, MAX(o.used_at) AS lastseen " +
+                $"SELECT CAST(o.steamid AS CHAR) AS steamid, MAX(o.name) AS name, MIN(x.bname) AS banned, COUNT(DISTINCT o.address) AS shared, {PluginDatabase.Stamp("MAX(o.used_at)")} AS lastseen " +
                 $"{matches} ORDER BY lastseen DESC LIMIT @limit OFFSET @offset",
                 $"SELECT COUNT(*) FROM (SELECT o.steamid {matches}) c",
                 parameters,

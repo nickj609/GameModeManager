@@ -19,7 +19,7 @@ _A clear and concise description of what you expected to happen._
 _If applicable, add screenshots to help explain your problem._
 
 ### Logging
-_Please provide a copy of the log from `/csgo/counterstrikesharp/logs/`_
+_Please provide a copy of the log from `/csgo/addons/counterstrikesharp/logs/`, and what `css_gmm_status` prints in the server console_
 
 _Example_
 ```

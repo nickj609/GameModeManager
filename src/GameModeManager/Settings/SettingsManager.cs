@@ -67,6 +67,8 @@ namespace GameModeManager.Settings
                 return;
             }
 
+            Dictionary<string, bool> valueVotes = new(StringComparer.OrdinalIgnoreCase); // A value setting's "vote:", from any of its files
+
             foreach (string file in files.OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
             {
                 string fileName = Path.GetFileName(file);
@@ -76,8 +78,10 @@ namespace GameModeManager.Settings
                 if (prefix.Success)
                     AddOnOff(fileName, Path.GetFileNameWithoutExtension(file)[prefix.Length..], prefix.Value.StartsWith("enable", StringComparison.OrdinalIgnoreCase));
                 else if (ConfigMetadata.Read(file) is { Setting: string settingName } header)
-                    AddValue(fileName, settingName, header);
+                    AddValue(fileName, settingName, header, valueVotes);
             }
+            foreach (ValueSetting setting in _pluginState.Game.ValueSettings.Values)
+                setting.InVotes = InVotes(setting.Permission, valueVotes.TryGetValue(setting.Name, out bool vote) ? vote : null);
 
             // Only a disable_ file is a helper other cfgs run (warmups run disable_drop_weapons.cfg; Kus's
             // disable_map_voting.cfg keeps CS2's own map vote off for GG1MapChooser), not a setting: nothing to turn back on
@@ -91,7 +95,7 @@ namespace GameModeManager.Settings
                 if (header.Name != null)
                     setting.DisplayName = header.Name;
                 setting.Permission = header.Permission ?? "";
-                setting.InVotes = header.Vote ?? true;
+                setting.InVotes = InVotes(header.Permission, header.Vote);
                 setting.Group = header.Group ?? "";
                 setting.Applies = SettingAppliesText.Parse(header.Applies);
                 setting.Conflicts = header.Conflicts ?? "";
@@ -106,9 +110,17 @@ namespace GameModeManager.Settings
         }
 
         // Define class methods
+        // Players can vote on a setting unless its header says "vote: false". One with a permission is meant for those admins
+        // only, so like an action it's out of votes unless it also says "vote: true".
+        internal static bool InVotes(string? permission, bool? vote)
+        {
+            return vote ?? string.IsNullOrEmpty(permission);
+        }
+
         private void AddOnOff(string fileName, string name, bool enable)
         {
-            if (!_pluginState.Game.Settings.TryGetValue(name, out ISetting? setting))
+            // The class, not ISetting: other plugins can't change a setting's files, but GameModeManager fills them in here
+            if (_pluginState.Game.Settings.GetValueOrDefault(name) is not Setting setting)
             {
                 setting = new Setting(name);
                 _pluginState.Game.Settings.Add(name, setting);
@@ -120,7 +132,7 @@ namespace GameModeManager.Settings
                 setting.Disable = fileName;
         }
 
-        private void AddValue(string fileName, string settingName, ConfigMetadata header)
+        private void AddValue(string fileName, string settingName, ConfigMetadata header, Dictionary<string, bool> votes)
         {
             if (!_pluginState.Game.ValueSettings.TryGetValue(settingName, out ValueSetting? setting))
             {
@@ -128,11 +140,11 @@ namespace GameModeManager.Settings
                 _pluginState.Game.ValueSettings.Add(settingName, setting);
             }
 
-            // Any of its files can set the permission, or keep it out of votes
+            // Any of its files can set the permission, or keep it out of votes ("vote: false" in one wins)
             if (header.Permission != null)
                 setting.Permission = header.Permission;
-            if (header.Vote == false)
-                setting.InVotes = false;
+            if (header.Vote is bool vote)
+                votes[settingName] = votes.GetValueOrDefault(settingName, true) && vote;
             if (header.Group != null)
                 setting.Group = header.Group;
             if (header.Applies != null)

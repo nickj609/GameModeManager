@@ -15,6 +15,11 @@ namespace GameModeManager.Integrations.K4System
         // Define class properties
         private static readonly PanelDataList StatsList = new() { Id = "stats", Label = "Stats", Search = true };
         private static readonly PanelDataList StatBoard = new() { Id = "statboard", Label = "Stats", Search = true };
+        // The same players best K/D first, or best headshot share, once they have the kills the panel asks for ("min"), so a
+        // player with 3 kills and no deaths doesn't top them
+        private static readonly PanelDataList KdBoard = new() { Id = "kdboard", Label = "K/D", Search = true };
+        private static readonly PanelDataList HsBoard = new() { Id = "hsboard", Label = "HS%", Search = true };
+        private const int Sample = 100;   // Kills, when the panel sends no "min"
         private static readonly PanelDataList AchievementList = new() { Id = "achievements", Label = "Achievements", Search = true, Filters = Languages };
         private static readonly PanelDataList AchievementPool = new() { Id = "allachievements", Label = "All achievements", Filters = Languages };
 
@@ -35,11 +40,42 @@ namespace GameModeManager.Integrations.K4System
             { "kills", "deaths", "assists", "headshots", "mvp", "firstblood", "round_win", "round_lose", "game_win", "game_lose", "rounds_overall", "shoots", "hits_given" };
 
         // Define class methods
+        // The kills the K/D and HS% boards need: the panel's "min", digits only, from 1 to 100,000; else 100
+        public static int Minimum(string min) =>
+            int.TryParse(min, NumberStyles.None, CultureInfo.InvariantCulture, out int kills) && kills is >= 1 and <= 100000 ? kills : Sample;
+
         // Null for a list that isn't one of these (the caller tries the others)
-        private DataQuery? StatsQuery(Setup setup, string list, string filter, string search)
+        private DataQuery? StatsQuery(Setup setup, string list, string filter, string search, int min)
         {
             var parameters = new Dictionary<string, object?>();
             string stats = $"`{setup.Prefix}k4stats`", times = $"`{setup.Prefix}k4times`", unlocked = $"`{setup.Prefix}k4achievements`";
+
+            // K/D (kills over deaths, a death-free player's over 1) or headshots over kills, best first, of everyone with min
+            // kills or more; ties by kills. The rate is worked out in the database (an exact decimal), so the places and the
+            // order agree with it. The columns are the kills board's: the panel works the rates out again to show them
+            if (list is "kdboard" or "hsboard" && setup.Stats)
+            {
+                string Rate(string table) => list == KdBoard.Id ? $"{table}kills / GREATEST({table}deaths, 1)" : $"{table}headshots / {table}kills";
+                string where = "s.kills >= @min";
+                parameters["@min"] = min;
+                if (search.Length > 0)
+                {
+                    var (like, steamId) = PluginDatabase.Search(search);
+                    where += " AND (s.name LIKE @like OR s.steam_id = @steamid)";
+                    parameters["@like"] = like;
+                    parameters["@steamid"] = steamId;
+                }
+                return new DataQuery(
+                    new() { new("place", "#", "number"), new("name", "Player"), new("steamid", "SteamID", "steamid"), new("kills", "Kills", "number"), new("deaths", "Deaths", "number"),
+                        new("assists", "Assists", "number"), new("headshots", "Headshots", "number"), new("mvp", "MVPs", "number"), new("lastseen", "Last seen", "time") },
+                    $"SELECT {Place}, p.name, p.steamid, p.kills, p.deaths, p.assists, p.headshots, p.mvp, p.lastseen " +
+                    $"FROM {Page($"SELECT s.name, s.steam_id AS steamid, s.kills, s.deaths, s.assists, s.headshots, s.mvp, {PluginDatabase.Stamp("s.lastseen")} AS lastseen, {Rate("s.")} AS rate FROM {stats} s WHERE {where} ORDER BY rate DESC, s.kills DESC, s.steam_id")} " +
+                    $"LEFT JOIN {Above($"SELECT {Rate("")} AS score FROM {stats} WHERE kills >= @min")} ON a.score > p.rate " +
+                    "GROUP BY p.steamid, p.name, p.kills, p.deaths, p.assists, p.headshots, p.mvp, p.lastseen, p.rate ORDER BY p.rate DESC, p.kills DESC, p.steamid",
+                    $"SELECT COUNT(*) FROM {stats} s WHERE {where}",
+                    parameters,
+                    (column, value) => column switch { "lastseen" => PluginDatabase.Time(value), "name" or "steamid" => value?.ToString(), _ => Plain(value) });
+            }
 
             // The board: everyone with a kill, most first
             if (list == StatBoard.Id && setup.Stats)
@@ -55,8 +91,10 @@ namespace GameModeManager.Integrations.K4System
                 return new DataQuery(
                     new() { new("place", "#", "number"), new("name", "Player"), new("steamid", "SteamID", "steamid"), new("kills", "Kills", "number"), new("deaths", "Deaths", "number"),
                         new("assists", "Assists", "number"), new("headshots", "Headshots", "number"), new("mvp", "MVPs", "number"), new("lastseen", "Last seen", "time") },
-                    $"SELECT (SELECT COUNT(*) FROM {stats} b WHERE b.kills > s.kills) + 1 AS place, s.name, s.steam_id AS steamid, s.kills, s.deaths, s.assists, s.headshots, s.mvp, s.lastseen " +
-                    $"FROM {stats} s WHERE {where} ORDER BY s.kills DESC, s.steam_id LIMIT @limit OFFSET @offset",
+                    $"SELECT {Place}, p.name, p.steamid, p.kills, p.deaths, p.assists, p.headshots, p.mvp, p.lastseen " +
+                    $"FROM {Page($"SELECT s.name, s.steam_id AS steamid, s.kills, s.deaths, s.assists, s.headshots, s.mvp, {PluginDatabase.Stamp("s.lastseen")} AS lastseen FROM {stats} s WHERE {where} ORDER BY s.kills DESC, s.steam_id")} " +
+                    $"LEFT JOIN {Above($"SELECT kills AS score FROM {stats} WHERE kills > 0")} ON a.score > p.kills " +
+                    "GROUP BY p.steamid, p.name, p.kills, p.deaths, p.assists, p.headshots, p.mvp, p.lastseen ORDER BY p.kills DESC, p.steamid",
                     $"SELECT COUNT(*) FROM {stats} s WHERE {where}",
                     parameters,
                     (column, value) => column switch { "lastseen" => PluginDatabase.Time(value), "name" or "steamid" => value?.ToString(), _ => Plain(value) });
@@ -104,7 +142,7 @@ namespace GameModeManager.Integrations.K4System
                     "MissionStreak" => setup.Missions != null ? $"(SELECT ms.streak FROM `{setup.Prefix}k4missionstate` ms WHERE ms.steam_id = @steamid)" : "NULL",
                     var type => setup.Stats && StatOf.TryGetValue(type, out string? column) ? $"(SELECT s.`{column}` FROM {stats} s WHERE s.steam_id = @steamid)" : "NULL"
                 };
-                string rows = Rows(all, parameters, i => $"{Progress(all[i])} AS progress, (SELECT a.unlocked_at FROM {unlocked} a WHERE a.steam_id = @steamid AND a.achievement_id = @a{i}) AS unlocked");
+                string rows = Rows(all, parameters, i => $"{Progress(all[i])} AS progress, (SELECT {PluginDatabase.Stamp("a.unlocked_at")} FROM {unlocked} a WHERE a.steam_id = @steamid AND a.achievement_id = @a{i}) AS unlocked");
                 return new DataQuery(
                     new() { new("steamid", "SteamID", "steamid"), new("name", "Achievement"), new("goal", "Goal"), new("progress", "Progress", "number"), new("target", "Target", "number"),
                         new("points", "Points", "number"), new("unlocked", "Unlocked", "time") },

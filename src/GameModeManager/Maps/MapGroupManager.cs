@@ -1,7 +1,5 @@
 // Included libraries
 using System.Text;
-using Gameloop.Vdf;      
-using Gameloop.Vdf.Linq;
 using Microsoft.Extensions.Logging;
 using GameModeManager.Shared.Models;
 
@@ -60,86 +58,62 @@ namespace GameModeManager.Maps
                 return; 
             }
 
-            // Parse VDF content
-            VProperty vdfObject = VdfConvert.Deserialize(fileContent);
-        
-            if (vdfObject == null || vdfObject.Value == null) 
-            {
-                _logger.LogError("VDF is empty or incomplete.");
-                return; 
-            }
-        
-            var _mapGroupsNode = vdfObject.Value.OfType<VProperty>()
-                                                .Where(p => p.Key.Equals("mapgroups", StringComparison.OrdinalIgnoreCase))
-                                                .Select(p => p.Value)
-                                                .FirstOrDefault();
-            
-            if (_mapGroupsNode != null)
-            {
-                foreach (VProperty _mapGroupProperty in _mapGroupsNode.OfType<VProperty>()) 
-                {   
-                    IMapGroup _group = new MapGroup(_mapGroupProperty.Key);
-                    var _mapsNode = _mapGroupProperty.Value.OfType<VProperty>()
-                                                            .Where(p => p.Key.Equals("maps", StringComparison.OrdinalIgnoreCase))
-                                                            .Select(p => p.Value)
-                                                            .FirstOrDefault();
+            // OnConfigParsed read it too: a file it can't parse stops the load there
+            List<MapGroupFile.Group>? groups = MapGroupFile.Parse(fileContent);
+            if (groups == null)
+                _logger.LogWarning($"'mapgroups' property not found in VDF file: {_config.GameModes.MapGroupFile}. No map groups loaded.");
 
-                    if (_mapsNode != null)
+            foreach (MapGroupFile.Group entry in groups ?? new())
+            {
+                if (entry.Maps == null)
+                {
+                    _logger.LogError($"Mapgroup '{entry.Name}' found, but the 'maps' property is missing or incomplete.");
+                    continue;
+                }
+
+                MapGroup _group = new MapGroup(entry.Name);
+                foreach ((string _mapName, string _mapDisplayName) in entry.Maps)
+                {
+                    IMap? currentMap = null;
+
+                    // Check if map is a workshop map
+                    if (_mapName.StartsWith("workshop/"))
                     {
-                        foreach (VProperty _mapProperty in _mapsNode)
+                        string[] parts = _mapName.Split('/');
+                        if (parts.Length >= 2 && long.TryParse(parts[1], out long _mapWorkshopId))
                         {
-                            string _mapName = _mapProperty.Key;
-                            string _mapDisplayName = _mapProperty.Value.ToString();
-                            IMap? currentMap = null;
+                            string _mapNameFormatted = parts[parts.Length - 1];
 
-                            // Check if map is a workshop map
-                            if (_mapName.StartsWith("workshop/"))
-                            {
-                                string[] parts = _mapName.Split('/');
-                                if (parts.Length >= 2 && long.TryParse(parts[1], out long _mapWorkshopId))
-                                {
-                                    string _mapNameFormatted = parts[parts.Length - 1];
-
-                                    if (!string.IsNullOrEmpty(_mapDisplayName))
-                                        currentMap = new Map(_mapNameFormatted, _mapWorkshopId, _mapDisplayName);
-                                    else
-                                        currentMap = new Map(_mapNameFormatted, _mapWorkshopId);
-                                }
-                                else
-                                {
-                                    _logger.LogWarning($"Invalid workshop map format or ID: {_mapName}");
-                                }
-                            }
-                            else // Regular map
-                            {
-                                if (!string.IsNullOrEmpty(_mapDisplayName))
-                                    currentMap = new Map(_mapName, _mapDisplayName);
-                                else
-                                    currentMap = new Map(_mapName);
-                            }
-
-                            // If a map object was successfully created
-                            if (currentMap != null)
-                            {
-                                _group.Maps.Add(currentMap);
-                                _pluginState.Game.Maps.TryAdd(currentMap.Name, currentMap);
-
-                                if (currentMap.WorkshopId > 0)
-                                    _pluginState.Game.MapsByWorkshopId.TryAdd(currentMap.WorkshopId, currentMap);
-                            }
+                            if (!string.IsNullOrEmpty(_mapDisplayName))
+                                currentMap = new Map(_mapNameFormatted, _mapWorkshopId, _mapDisplayName);
+                            else
+                                currentMap = new Map(_mapNameFormatted, _mapWorkshopId);
                         }
-                        // Add map group to map group list
-                        _pluginState.Game.MapGroups.TryAdd(_group.Name, _group);
+                        else
+                        {
+                            _logger.LogWarning($"Invalid workshop map format or ID: {_mapName}");
+                        }
                     }
-                    else
+                    else // Regular map
                     {
-                        _logger.LogError($"Mapgroup '{_mapGroupProperty.Key}' found, but the 'maps' property is missing or incomplete.");
+                        if (!string.IsNullOrEmpty(_mapDisplayName))
+                            currentMap = new Map(_mapName, _mapDisplayName);
+                        else
+                            currentMap = new Map(_mapName);
+                    }
+
+                    // If a map object was successfully created
+                    if (currentMap != null)
+                    {
+                        _group.Maps.Add(currentMap);
+                        _pluginState.Game.Maps.TryAdd(currentMap.Name, currentMap);
+
+                        if (currentMap.WorkshopId > 0)
+                            _pluginState.Game.MapsByWorkshopId.TryAdd(currentMap.WorkshopId, currentMap);
                     }
                 }
-            }
-            else
-            {
-                _logger.LogWarning($"'mapgroups' property not found in VDF file: {_config.GameModes.MapGroupFile}. No map groups loaded.");
+                // Add map group to map group list
+                _pluginState.Game.MapGroups.TryAdd(_group.Name, _group);
             }
 
             // Set current map

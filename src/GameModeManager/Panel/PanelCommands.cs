@@ -20,7 +20,7 @@ namespace GameModeManager.Panel
         private ActionMenus _actionMenus;
         private WarmupManager _warmupManager;
         private GameRules _gameRules;
-        private PlayerMenu _playerMenu;
+        private RotationManager _rotationManager;
         private PanelReport _report;
         private PanelData _data;
         private StringLocalizer _localizer;
@@ -29,7 +29,7 @@ namespace GameModeManager.Panel
 
         // Define class constructor
         public PanelCommands(PluginState pluginState, MapMenus mapMenus, ModeMenus modeMenus, SettingMenus settingMenus,
-            ActionMenus actionMenus, WarmupManager warmupManager, GameRules gameRules, PlayerMenu playerMenu, PanelReport report, PanelData data,
+            ActionMenus actionMenus, WarmupManager warmupManager, GameRules gameRules, RotationManager rotationManager, PanelReport report, PanelData data,
             StringLocalizer localizer, ILogger<PanelCommands> logger)
         {
             _pluginState = pluginState;
@@ -39,7 +39,7 @@ namespace GameModeManager.Panel
             _actionMenus = actionMenus;
             _warmupManager = warmupManager;
             _gameRules = gameRules;
-            _playerMenu = playerMenu;
+            _rotationManager = rotationManager;
             _report = report;
             _data = data;
             _localizer = localizer;
@@ -75,8 +75,9 @@ namespace GameModeManager.Panel
             ulong.TryParse(command.AdminSteamId, out ulong steamId);
             string name = string.IsNullOrWhiteSpace(command.AdminName) ? "Admin" : command.AdminName;
             Caller caller = Caller.Panel(name, steamId);
+            // Plain in the log, so a line break in an argument (refused below) can't fake another log line
             _logger.LogInformation("[Panel] {Admin} ({SteamId}): {Command} {Args}", name, command.AdminSteamId, command.Name,
-                string.Join(" ", command.Args.Where(arg => arg.Key != "confirm").Select(arg => $"{arg.Key}={arg.Value}")));
+                string.Join(" ", command.Args.Where(arg => arg.Key != "confirm").Select(arg => PanelProtocol.Plain($"{arg.Key}={arg.Value}", 512))));
 
             try
             {
@@ -120,7 +121,7 @@ namespace GameModeManager.Panel
             catch (Exception error)
             {
                 _logger.LogError(error, "[Panel] {Command} failed", command.Name);
-                return PanelResult.Refused("GameModeManager couldn't do that. The server's log says why.");
+                return PanelResult.Failed();
             }
         }
 
@@ -161,7 +162,7 @@ namespace GameModeManager.Panel
         // The admin menu's Random map: one of the current mode's other maps
         private PanelResult RandomMap(Caller caller)
         {
-            var maps = _pluginState.Game.CurrentMode.Maps.Where(m => !_pluginState.Game.IsCurrentMap(m)).ToList();
+            var maps = _pluginState.Game.CurrentMode.MapSet.Where(m => !_pluginState.Game.IsCurrentMap(m)).ToList();
             if (maps.Count == 0)
                 return PanelResult.Refused(Plain("admin.one-map"));
             _mapMenus.ChangeMap(caller, maps[Random.Shared.Next(maps.Count)]);
@@ -273,8 +274,9 @@ namespace GameModeManager.Panel
                 return PanelResult.Refused(why);
             if (!_pluginState.Game.WarmupModes.TryGetValue(command.Arg("mode"), out IMode? mode))
                 return PanelResult.Refused(Plain("warmup.mode-not-found", command.Arg("mode")));
-            _warmupManager.RunWarmup(mode);
-            return PanelResult.Done(Plain("admin.done.warmup-started", mode.Name));
+            return _warmupManager.RunWarmup(mode)
+                ? PanelResult.Done(Plain("admin.done.warmup-started", mode.Name))
+                : PanelResult.Refused(Plain("general.validation.map-changing"));
         }
 
         private PanelResult ScheduleWarmup(PanelCommand command)
@@ -383,15 +385,13 @@ namespace GameModeManager.Panel
                 case "modes": rotation.ModeRotation = on; break;
                 case "countSkipped": rotation.CountSkippedMaps = on; break;
                 case "whenEmpty": rotation.WhenServerEmpty = on; break;
-                case "rtv":
-                    _config.MapChooser.Rtv = on;
-                    _playerMenu.Load();   // !game has an RTV row only while it's on
-                    break;
+                case "rtv": _config.MapChooser.Rtv = on; break;
                 case "interval" when number is >= 1 and <= 10: rotation.ModeInterval = number; break;
                 case "emptyMinutes" when number is >= 1 and <= 120: rotation.CustomTimeLimit = number * 60; break;
                 case "modeVote" when value is "random" or "vote": rotation.ModeVote = value; break;
                 default: return PanelResult.Refused("That isn't a rotation setting or value.");
             }
+            _rotationManager.OnSettingsChanged();
             // The change as the panel's Rotation page words it: "RTV / Nominate is off", "Change mode every 3 maps"
             string said = Said(command.Arg("key"), value, on, number);
             if (command.Arg("save") != "true")

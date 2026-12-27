@@ -9,8 +9,9 @@ namespace GameModeManager.Common
     // Another plugin's database, for the web panel's Moderation page. GameModeManager never has database settings of its
     // own: it reads the connection from that plugin's own config (or its API), so only plugins that are installed light up,
     // and the panel never sees a password. Every query is a fixed, parameterized SELECT from the plugin's integration file,
-    // run inside a READ ONLY transaction with short timeouts. Writes go through the plugins' own console commands, so their
-    // in-memory caches stay right. The one exception is WriteAsync, for WeaponPaints' skins, which have no such command.
+    // run inside a READ ONLY transaction with short timeouts, and a request's reads share one budget (Budget). Writes go
+    // through the plugins' own console commands, so their in-memory caches stay right. The exceptions are WriteAsync, for
+    // WeaponPaints' skins, which have no such command, and ExecuteAsync, for GameModeManager's own table of paid missions.
     public sealed class PluginDatabase
     {
         // Define class properties
@@ -23,6 +24,8 @@ namespace GameModeManager.Common
         {
             ConnectionString = connectionString;
         }
+
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime Written, JsonElement Root)> Configs = new();
 
         // Define class methods
         // The counterstrikesharp folder (plugins/, configs/ ...)
@@ -38,10 +41,18 @@ namespace GameModeManager.Common
                     continue;
                 try
                 {
+                    // Asked for every minute, on the game thread: read again only when it was written. One written just now isn't
+                    // kept, as a second save in the same moment would look the same
+                    DateTime written = File.GetLastWriteTimeUtc(path);
+                    if (Configs.TryGetValue(path, out var kept) && kept.Written == written)
+                        return kept.Root;
                     using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path), new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
-                    return document.RootElement.Clone();
+                    JsonElement root = document.RootElement.Clone();
+                    if (DateTime.UtcNow - written > TimeSpan.FromSeconds(2))
+                        Configs[path] = (written, root);
+                    return root;
                 }
-                catch (Exception error) when (error is JsonException or IOException)
+                catch (Exception error) when (error is JsonException or IOException or UnauthorizedAccessException)
                 {
                     return null;
                 }
@@ -113,9 +124,38 @@ namespace GameModeManager.Common
             }
         }
 
+        // The most a request waits for the database, connecting and every page included: the panel stops waiting for an answer
+        // after 15 s, and the pool has only 3 connections, so a slow read mustn't hold one for longer
+        public static readonly TimeSpan Budget = TimeSpan.FromSeconds(12);
+
+        // Off the game thread. The reads of one request, all within the budget: past it they're cancelled and a TimeoutException
+        // says so. A page read on its own has the same budget
+        public static async Task<T> WithinBudgetAsync<T>(Func<CancellationToken, Task<T>> read, CancellationToken stop) =>
+            await WithinAsync(read, Budget, stop);
+
+        internal static async Task<T> WithinAsync<T>(Func<CancellationToken, Task<T>> read, TimeSpan budget, CancellationToken stop)
+        {
+            using CancellationTokenSource within = CancellationTokenSource.CreateLinkedTokenSource(stop);
+            within.CancelAfter(budget);
+            try
+            {
+                return await read(within.Token);
+            }
+            // MySqlConnector stops a query it cancels on the server, which answers with an error
+            catch (Exception error) when (within.IsCancellationRequested && !stop.IsCancellationRequested && error is OperationCanceledException or MySqlException)
+            {
+                throw new TimeoutException($"The database didn't answer within {budget.TotalSeconds:0} seconds.", error);
+            }
+        }
+
         // Off the game thread. One page and the total, from a SELECT for the rows (ending in "LIMIT @limit OFFSET @offset")
-        // and a SELECT COUNT(*) with the same filters.
-        public async Task<(List<Dictionary<string, string?>> Rows, int Total)> PageAsync(string select, string count,
+        // and a SELECT COUNT(*) with the same filters. Without a count (null, where nothing shows the total) it isn't read,
+        // and the total is -1.
+        public Task<(List<Dictionary<string, string?>> Rows, int Total)> PageAsync(string select, string? count,
+            Dictionary<string, object?> parameters, int page, int pageSize, Func<string, object?, string?> format, CancellationToken stop) =>
+            WithinBudgetAsync(within => ReadPageAsync(select, count, parameters, page, pageSize, format, within), stop);
+
+        private async Task<(List<Dictionary<string, string?>> Rows, int Total)> ReadPageAsync(string select, string? count,
             Dictionary<string, object?> parameters, int page, int pageSize, Func<string, object?, string?> format, CancellationToken stop)
         {
             await using var connection = new MySqlConnection(ConnectionString);
@@ -124,9 +164,10 @@ namespace GameModeManager.Common
             await using (var start = new MySqlCommand("START TRANSACTION READ ONLY", connection))
                 await start.ExecuteNonQueryAsync(stop);
 
-            int total;
-            await using (var command = new MySqlCommand(count, connection))
+            int total = -1;
+            if (count != null)
             {
+                await using var command = new MySqlCommand(count, connection);
                 Add(command, parameters);
                 total = Convert.ToInt32(await command.ExecuteScalarAsync(stop) ?? 0);
             }
@@ -164,8 +205,16 @@ namespace GameModeManager.Common
             return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(name)))[..12];
         }
 
-        // Off the game thread. Fixed, parameterized statements, all or nothing
-        public async Task WriteAsync(List<(string Sql, Dictionary<string, object?> Parameters)> statements, CancellationToken stop)
+        // Off the game thread. Fixed, parameterized statements, all or nothing, within the budget: a long list on a slow database
+        // is taken back rather than saved after the panel said it failed
+        public Task WriteAsync(List<(string Sql, Dictionary<string, object?> Parameters)> statements, CancellationToken stop) =>
+            WithinBudgetAsync(async within =>
+            {
+                await WriteAllAsync(statements, within);
+                return true;
+            }, stop);
+
+        private async Task WriteAllAsync(List<(string Sql, Dictionary<string, object?> Parameters)> statements, CancellationToken stop)
         {
             await using var connection = new MySqlConnection(ConnectionString);
             await connection.OpenAsync(stop);
@@ -176,7 +225,9 @@ namespace GameModeManager.Common
                 Add(command, parameters);
                 await command.ExecuteNonQueryAsync(stop);
             }
-            await transaction.CommitAsync(stop);   // Disposed without it (an error): rolled back
+            // Disposed without it (an error): rolled back. Not cancelled half-way: whether it was saved would be unknown
+            stop.ThrowIfCancellationRequested();
+            await transaction.CommitAsync(CancellationToken.None);
         }
 
         // Off the game thread. One fixed, parameterized statement; how many rows it changed
@@ -218,11 +269,23 @@ namespace GameModeManager.Common
         public static string Time(object? value) => value switch
         {
             null => "",
-            DateTime time => time.ToString("yyyy-MM-dd HH:mm"),
-            long or int or uint or ulong when Convert.ToInt64(value) > 0 => DateTimeOffset.FromUnixTimeSeconds(Convert.ToInt64(value)).UtcDateTime.ToString("yyyy-MM-dd HH:mm"),
+            // The invariant culture: the server's own (core.json's ServerLanguage) could use another calendar, a Thai one 543 years ahead
+            DateTime time => time.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture),
+            long or int or uint or ulong when Convert.ToInt64(value) > 0 => DateTimeOffset.FromUnixTimeSeconds(Convert.ToInt64(value)).UtcDateTime.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture),
             long or int or uint or ulong => "Never",
             _ => value.ToString() ?? ""
         };
+
+        // A column the database stamped itself (CURRENT_TIMESTAMP), as Unix seconds: it's in the database's own time zone, which
+        // needn't be UTC, and only the database knows which that is. Time writes it in UTC
+        public static string Stamp(string column) => $"CAST(UNIX_TIMESTAMP({column}) AS SIGNED)";
+
+        // A plugin's local time in UTC, which the panel's times are. A time the clocks skipped in spring counts as before that.
+        public static DateTime ToUtc(DateTime time, TimeZoneInfo zone)
+        {
+            time = DateTime.SpecifyKind(time, DateTimeKind.Unspecified);
+            return zone.IsInvalidTime(time) ? DateTime.SpecifyKind(time - zone.BaseUtcOffset, DateTimeKind.Utc) : TimeZoneInfo.ConvertTimeToUtc(time, zone);
+        }
 
         public static string Minutes(object? value) => value switch
         {

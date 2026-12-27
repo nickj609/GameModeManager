@@ -1,6 +1,5 @@
 // Included libraries
 using MenuManager;
-using System.Reflection;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using Microsoft.Extensions.Logging;
@@ -40,8 +39,8 @@ namespace GameModeManager.Integrations.SimpleAdmin
                         return;
                     }
                     _actionMenus.Run(p, action);
-                    Call("LogCommand", c => c.Length == 2 && c[1].ParameterType == typeof(string), p, $"exec {action.File}");
-                    Call("OpenMenu", c => c.Length == 2, InLanguage(c => ActionsMenu(c, group))(p), p);
+                    LogCommand(p, $"exec {action.File}");
+                    OpenMenu(InLanguage(c => ActionsMenu(c, group))(p), p);
                 }, !run && !vote);
             }
             return menu;
@@ -59,8 +58,8 @@ namespace GameModeManager.Integrations.SimpleAdmin
             AddOption(menu, $"({(frozen ? "ON" : "OFF")}) [{_localizer.Localize("action.freeze")}]", p =>
             {
                 _actionMenus.PlayerFreeze.Toggle(p);
-                Call("LogCommand", c => c.Length == 2 && c[1].ParameterType == typeof(string), p, frozen ? "unfreeze players" : "freeze players");
-                Call("OpenMenu", c => c.Length == 2, InLanguage(RoundsMenu)(p), p);
+                LogCommand(p, frozen ? "unfreeze players" : "freeze players");
+                OpenMenu(InLanguage(RoundsMenu)(p), p);
             });
 
             List<RoundBackups.Backup> backups = _actionMenus.Backups();
@@ -82,8 +81,8 @@ namespace GameModeManager.Integrations.SimpleAdmin
             AddOption(menu, pause.PauseLabel(), p =>
             {
                 pause.Toggle(p);
-                Call("LogCommand", c => c.Length == 2 && c[1].ParameterType == typeof(string), p, "pause toggle");
-                Call("OpenMenu", c => c.Length == 2, InLanguage(RoundsMenu)(p), p);
+                LogCommand(p, "pause toggle");
+                OpenMenu(InLanguage(RoundsMenu)(p), p);
             }, _actionMenus.PauseUnavailable);
 
             // During a live MatchZy match, timeouts are its .tac: one greyed-out row says so
@@ -97,8 +96,8 @@ namespace GameModeManager.Integrations.SimpleAdmin
                 AddOption(menu, _localizer.Localize(counterTerrorists ? "action.timeout-ct" : "action.timeout-t"), p =>
                 {
                     pause.Timeout(p, counterTerrorists);
-                    Call("LogCommand", c => c.Length == 2 && c[1].ParameterType == typeof(string), p, counterTerrorists ? "timeout_ct_start" : "timeout_terrorist_start");
-                    Call("OpenMenu", c => c.Length == 2, InLanguage(RoundsMenu)(p), p);
+                    LogCommand(p, counterTerrorists ? "timeout_ct_start" : "timeout_terrorist_start");
+                    OpenMenu(InLanguage(RoundsMenu)(p), p);
                 }, !pause.CanCallTimeout);
             }
         }

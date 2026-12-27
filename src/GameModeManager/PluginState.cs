@@ -12,6 +12,13 @@ namespace GameModeManager
         public GameController Game;
         public TimeLimitController TimeLimit;
 
+        // True while GameModeManager, loaded with a map already running, does that map's start (Plugin.Load). What only a real
+        // map start needs, such as the mode's settings cfg and a restart, has been done and is skipped.
+        public bool ResumingMap;
+
+        // When this map started (RoundBackups). A reload keeps it (ReloadState).
+        public DateTime MapStartedUtc = DateTime.UtcNow;
+
         // Define class constructor
         public PluginState()
         {
@@ -59,6 +66,7 @@ namespace GameModeManager
             public bool RtvEnabled(Config config) => config.MapChooser.Rtv && RtvInMode;
             public bool WarmupScheduled = false;
             public bool CountdownRunning = false;
+            public bool MapHeld = false; // Players are held for a map or mode change (ServerManager.HoldPlayers)
             public IMode CurrentMode = DefaultMode;
             public List<string> RecentModes = new(); // Modes played before the current one, the latest first
             public IMode WarmupMode = DefaultWarmup;

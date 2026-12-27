@@ -46,7 +46,7 @@ namespace GameModeManager.Players
         {
             plugin.AddCommand("css_game", "Displays list of player commands", OnGameCommand);
             plugin.AddCommand("css_currentmap", "Displays current map.", OnCurrentMapCommand);
-            plugin.AddCommand("css_currentmode", "Displays current map.", OnCurrentModeCommand);
+            plugin.AddCommand("css_currentmode", "Displays current mode.", OnCurrentModeCommand);
 
             // Player votes (VoteService); the entries also appear in the !game menu
             if(_config.Votes.Enabled)
@@ -86,7 +86,7 @@ namespace GameModeManager.Players
                 return;
             }
 
-            IMap? map = _pluginState.Game.CurrentMode.Maps.FirstOrDefault(m => m.Name.Equals(name, StringComparison.OrdinalIgnoreCase) || m.DisplayName.Equals(name, StringComparison.OrdinalIgnoreCase));
+            IMap? map = _pluginState.Game.CurrentMode.MapSet.FirstOrDefault(m => m.Name.Equals(name, StringComparison.OrdinalIgnoreCase) || m.DisplayName.Equals(name, StringComparison.OrdinalIgnoreCase));
             if (map != null)
                 _mapMenus.StartVote(player, map);
             else
@@ -138,7 +138,7 @@ namespace GameModeManager.Players
         public void OnGameCommand(CCSPlayerController? player, CommandInfo command)
         {
             if (player != null)
-                _playerMenu.MainMenu?.Open(player);
+                _playerMenu.Open(player);
         }
 
         [CommandHelper(whoCanExecute: CommandUsage.CLIENT_ONLY)]

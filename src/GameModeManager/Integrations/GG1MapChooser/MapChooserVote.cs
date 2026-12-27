@@ -19,17 +19,19 @@ namespace GameModeManager.Integrations.GG1MapChooser
         private Plugin? _plugin;
         private GameRules _gameRules;
         private Config _config = new();
+        private PluginState _pluginState;
         private MapChooserBridge _mapChooser;
         private ServerManager _serverManager;
         private TimeLimitManager _timeLimitManager;
         private StringLocalizer _localizer;
 
         // Define class constructor
-        public MapChooserVote(GameRules gameRules, MapChooserBridge mapChooser, TimeLimitManager timeLimitManager, ServerManager serverManager, StringLocalizer localizer)
+        public MapChooserVote(GameRules gameRules, PluginState pluginState, MapChooserBridge mapChooser, TimeLimitManager timeLimitManager, ServerManager serverManager, StringLocalizer localizer)
         {
             _localizer = localizer;
             _gameRules = gameRules;
             _mapChooser = mapChooser;
+            _pluginState = pluginState;
             _serverManager = serverManager;
             _timeLimitManager = timeLimitManager;
         }
@@ -37,7 +39,7 @@ namespace GameModeManager.Integrations.GG1MapChooser
         // Define class properties
         private Timer? _timer;
         private bool _started;
-        private bool _autoVote = true;
+
         private ConVar? _gameType;
         private ConVar? _gameMode;
         private bool ArmsRace => _gameMode?.GetPrimitiveValue<int>() == 0 && _gameType?.GetPrimitiveValue<int>() == 1;
@@ -60,7 +62,7 @@ namespace GameModeManager.Integrations.GG1MapChooser
             plugin.AddCommand("css_rtv_extend", "Same as css_mapvote_extend.", OnExtendCommand);
             plugin.AddCommand("css_rtv_start_vote", "Starts the end-of-map vote.", OnStartVoteCommand);
 
-            plugin.AddCommandListener("host_workshop_map", OnWorkshopMapCommand, HookMode.Pre);
+            plugin.Listen("host_workshop_map", OnWorkshopMapCommand);
             plugin.RegisterEventHandler<EventRoundStart>(OnRoundStart);
             plugin.RegisterEventHandler<EventPlayerConnectFull>(OnPlayerConnectFull);
             plugin.RegisterEventHandler<EventPlayerDeath>(OnPlayerDeath);
@@ -70,20 +72,50 @@ namespace GameModeManager.Integrations.GG1MapChooser
         // Define on map start behavior
         public void OnMapStart(string map)
         {
-            _timer?.Kill();
+            // It stopped with the last map (STOP_ON_MAPCHANGE), and CounterStrikeSharp may have given its handle to a new timer
             _timer = null;
             _started = false;
             _gameMode = ConVar.Find("game_mode");
             _gameType = ConVar.Find("game_type");
+
+            // Loaded in the middle of a map: a mode played as one long round (surf, deathmatch) has no other round start on it
+            if (_pluginState.ResumingMap)
+                WatchTimeLimit();
         }
 
         // Define class methods
+        // One check per second while the map has a time limit
+        private void WatchTimeLimit()
+        {
+            if (_timer != null || _config.MapChooser.TriggerSecondsBeforeEnd <= 0)
+                return;
+
+            _timer = _plugin?.AddTimer(1.0f, () =>
+            {
+                if (!_mapChooser.AutoVote || _gameRules.WarmupRunning || _timeLimitManager.UnlimitedTime())
+                    return;
+
+                var remaining = _timeLimitManager.TimeRemaining();
+                // A GG1 "extend map" result moved the end: vote again when the new end comes near
+                if (remaining > _config.MapChooser.TriggerSecondsBeforeEnd)
+                    _started = false;
+                else if (remaining > 0)
+                    Start();
+            }, TimerFlags.REPEAT | TimerFlags.STOP_ON_MAPCHANGE);
+        }
+
         private void Start()
         {
-            if (_started)
+            // MatchZy picks the next map of a series itself. While the map changes a vote is refused, and it isn't counted as
+            // started: the change can still fail.
+            if (_started || MatchZyMatch.Series || _mapChooser.ChangeUnderWay)
                 return;
 
             _started = true;
+
+            // An admin picked the next map or mode already, which goes first (ServerManager.TriggerRotation)
+            if (_mapChooser.NextMapChosen())
+                return;
 
             // ModeVote "random": the end of this map changes to a random mode, so a map vote would be for nothing
             if (_mapChooser.RandomModeDue())
@@ -99,10 +131,7 @@ namespace GameModeManager.Integrations.GG1MapChooser
         public void OnAutoVoteCommand(CCSPlayerController? player, CommandInfo command)
         {
             if (bool.TryParse(command.ArgByIndex(1), out bool enabled))
-            {
-                _autoVote = enabled;
-                _mapChooser.SetRoundVote(enabled);
-            }
+                _mapChooser.SetAutoVote(enabled);
         }
 
         [CommandHelper(minArgs: 1, usage: "<true|false>", whoCanExecute: CommandUsage.SERVER_ONLY)]
@@ -149,22 +178,8 @@ namespace GameModeManager.Integrations.GG1MapChooser
 
         private HookResult OnRoundStart(EventRoundStart @event, GameEventInfo info)
         {
-            // One check per second while the map has a time limit
-            if (_timer == null && _config.MapChooser.TriggerSecondsBeforeEnd > 0)
-            {
-                _timer = _plugin?.AddTimer(1.0f, () =>
-                {
-                    if (!_autoVote || _gameRules.WarmupRunning || _timeLimitManager.UnlimitedTime())
-                        return;
-
-                    var remaining = _timeLimitManager.TimeRemaining();
-                    // A GG1 "extend map" result moved the end: vote again when the new end comes near
-                    if (remaining > _config.MapChooser.TriggerSecondsBeforeEnd)
-                        _started = false;
-                    else if (remaining > 0)
-                        Start();
-                }, TimerFlags.REPEAT | TimerFlags.STOP_ON_MAPCHANGE);
-            }
+            _mapChooser.ApplyRoundVote();
+            WatchTimeLimit();
             return HookResult.Continue;
         }
 
@@ -178,16 +193,24 @@ namespace GameModeManager.Integrations.GG1MapChooser
             return HookResult.Continue;
         }
 
+        // Arms race moves players up the weapons by their kills, so the leader is whoever has the most. Read a frame later, so
+        // this kill is counted whichever order the game updates the stats and sends the event in.
         private HookResult OnPlayerDeath(EventPlayerDeath @event, GameEventInfo info)
         {
-            if (!_autoVote || _started || !ArmsRace || _config.MapChooser.TriggerKillsBeforeEnd <= 0 || _gameRules.WarmupRunning)
+            if (!_mapChooser.AutoVote || _started || !ArmsRace || _config.MapChooser.TriggerKillsBeforeEnd <= 0 || _gameRules.WarmupRunning)
                 return HookResult.Continue;
 
-            var leader = PlayerExtensions.ValidPlayers(true).OrderByDescending(p => p.Score).FirstOrDefault();
-            if (leader?.ActionTrackingServices?.MatchStats?.Kills >= _config.MapChooser.TriggerKillsBeforeEnd)
-                Server.NextFrame(Start);
-
+            Server.NextFrame(() =>
+            {
+                var kills = PlayerExtensions.ValidPlayers(true).Select(p => p.ActionTrackingServices?.MatchStats?.Kills ?? 0);
+                if (LeaderReached(kills, _config.MapChooser.TriggerKillsBeforeEnd))
+                    Start();
+            });
             return HookResult.Continue;
         }
+
+        // Whether the most kills anyone has reached the trigger. Not the top scorer's kills: the score also counts assists
+        // and other points, so the top scorer can have fewer kills than the leader.
+        internal static bool LeaderReached(IEnumerable<int> kills, int needed) => needed > 0 && kills.Any(count => count >= needed);
     }
 }

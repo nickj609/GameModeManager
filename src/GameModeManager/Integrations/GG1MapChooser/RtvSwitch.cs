@@ -14,15 +14,13 @@ namespace GameModeManager.Integrations.GG1MapChooser
     {
         // Define class dependencies
         private Config _config = new();
-        private PlayerMenu _playerMenu;
         private PluginState _pluginState;
         private StringLocalizer _localizer;
 
         // Define class constructor
-        public RtvSwitch(PluginState pluginState, PlayerMenu playerMenu, StringLocalizer localizer)
+        public RtvSwitch(PluginState pluginState, StringLocalizer localizer)
         {
             _localizer = localizer;
-            _playerMenu = playerMenu;
             _pluginState = pluginState;
         }
 
@@ -36,29 +34,19 @@ namespace GameModeManager.Integrations.GG1MapChooser
         public void OnLoad(Plugin plugin)
         {
             plugin.AddCommand("css_mapvote_rtv", "RTV for this mode. Usage: css_mapvote_rtv <true|false>", OnModeRtvCommand);
-            plugin.AddCommandListener("say", OnChat, HookMode.Pre);
-            plugin.AddCommandListener("say_team", OnChat, HookMode.Pre);
-            plugin.AddCommandListener("rtv", OnCommand, HookMode.Pre);
-            plugin.AddCommandListener("css_rtv", OnCommand, HookMode.Pre);
-            plugin.AddCommandListener("nominate", OnNominate, HookMode.Pre);
-            plugin.AddCommandListener("css_nominate", OnNominate, HookMode.Pre);
-            plugin.AddCommandListener("yd", OnNominate, HookMode.Pre);
+            plugin.Listen("say", OnChat);
+            plugin.Listen("say_team", OnChat);
+            plugin.Listen("rtv", OnCommand);
+            plugin.Listen("css_rtv", OnCommand);
+            plugin.Listen("nominate", OnNominate);
+            plugin.Listen("css_nominate", OnNominate);
+            plugin.Listen("yd", OnNominate);
         }
 
         // Define class methods
         public void ResetForMode()
         {
-            SetInMode(true);
-        }
-
-        // !game has an RTV row only while it's on
-        private void SetInMode(bool enabled)
-        {
-            if (_pluginState.Game.RtvInMode == enabled)
-                return;
-
-            _pluginState.Game.RtvInMode = enabled;
-            _playerMenu.Load();
+            _pluginState.Game.RtvInMode = true;
         }
 
         // Define command handlers
@@ -66,7 +54,7 @@ namespace GameModeManager.Integrations.GG1MapChooser
         public void OnModeRtvCommand(CCSPlayerController? player, CommandInfo command)
         {
             if (bool.TryParse(command.ArgByIndex(1), out bool enabled))
-                SetInMode(enabled);
+                _pluginState.Game.RtvInMode = enabled;
         }
 
         private HookResult OnChat(CCSPlayerController? player, CommandInfo command)
@@ -94,10 +82,11 @@ namespace GameModeManager.Integrations.GG1MapChooser
 
         private HookResult Refuse(CCSPlayerController? player, string titleKey, string message)
         {
-            if (_pluginState.Game.RtvEnabled(_config) || player == null || !player.IsValid)
+            bool series = MatchZyMatch.Series;
+            if ((_pluginState.Game.RtvEnabled(_config) && !series) || player == null || !player.IsValid)
                 return HookResult.Continue;
 
-            PlayerFeedback.Send(player, _localizer, titleKey, MenuNotice.Warning, message);
+            PlayerFeedback.Send(player, _localizer, titleKey, MenuNotice.Warning, series ? "vote.series" : message);
             return HookResult.Handled;
         }
     }

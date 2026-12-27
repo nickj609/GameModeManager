@@ -111,7 +111,7 @@ namespace GameModeManager.Modes
         // A yes/no vote on one mode, with a random vote on top for admins
         private IMenu? CreateVoteMenu(Action<CCSPlayerController>? back, bool randomVote)
         {
-            IMenu? menu = MenuFactory.Api?.GetMenu(back != null ? _localizer.Localize("admin.start-vote") : _localizer.Localize("admin.start-vote"), back);
+            IMenu? menu = MenuFactory.Api?.GetMenu(_localizer.Localize("admin.start-vote"), back);
             if (randomVote)
             {
                 MenuActions.Add(menu, _localizer.Localize("admin.random-vote"), (player, option) =>
@@ -158,7 +158,8 @@ namespace GameModeManager.Modes
             foreach (IMode mode in _pluginState.Game.Modes.Values.Where(_mapChooser.InVotes))
             {
                 bool fits = _mapChooser.FitsPlayers(mode);
-                string label = fits ? mode.Name : $"{mode.Name} · {_localizer.Localize("mode.players", _mapChooser.PlayerRange(mode))}";
+                string players = _mapChooser.PlayerRange(mode);
+                string label = fits ? mode.Name : MenuActions.WithNote(mode.Name, _localizer.Localize("mode.players", players), players);
                 MenuActions.Add(menu, label, (p, option) =>
                 {
                     MenuFactory.Api?.CloseMenu(p);
@@ -174,7 +175,13 @@ namespace GameModeManager.Modes
 
         public void ChangeMode(Caller caller, IMode mode)
         {
-            Server.PrintToChatAll(_localizer.LocalizeWithPrefix("changemode.message", caller.Name, mode.Name));
+            // Refused while the map already changes, before anyone is told the mode changes
+            if (_serverManager.MapChanging)
+            {
+                PlayerFeedback.Send(caller, _localizer, "notify.mode", MenuNotice.Warning, "general.validation.map-changing");
+                return;
+            }
+            PlayerFeedback.ChatAll(_localizer, "changemode.message", caller.Name, mode.Name);
             PlayerFeedback.Notify(caller, _localizer, "notify.mode", MenuNotice.Success, "admin.done.changemode", mode.Name);
             _serverManager.ChangeMode(mode);
         }
@@ -196,7 +203,7 @@ namespace GameModeManager.Modes
             if (_pluginState.Game.CurrentMode.Equals(mode))
                 PlayerFeedback.Send(caller, _localizer, "notify.mode", MenuNotice.Warning, "general.validation.current");
             else if (!_mapChooser.SetNextMode(mode))
-                PlayerFeedback.Send(caller, _localizer, "notify.mode", MenuNotice.Warning, "admin.vote-unavailable");
+                PlayerFeedback.Send(caller, _localizer, "notify.mode", MenuNotice.Warning, _mapChooser.WhyNotNext, mode.Name);
             else
                 if (!_nextMapAnnouncer.Announces())   // The announcement to everyone tells the admin too
                     PlayerFeedback.Send(caller, _localizer, "notify.mode", MenuNotice.Success, "admin.done.nextmode", mode.Name);
@@ -221,7 +228,7 @@ namespace GameModeManager.Modes
                 return;
 
             if (!_mapChooser.StartModeVote(player))
-                PlayerFeedback.Send(player, _localizer, "notify.mode", MenuNotice.Warning, "admin.vote-unavailable");
+                PlayerFeedback.Send(player, _localizer, "notify.mode", MenuNotice.Warning, _mapChooser.WhyNoVote);
         }
     }
 }

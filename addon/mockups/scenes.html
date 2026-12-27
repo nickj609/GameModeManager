@@ -87,7 +87,7 @@ var scenes={
 wasd:{h:'Panorama WASD',p:'Move with W and S, select with D or E, go back with A and close with R.',
  m:'<div class="pm"><div class="band">Game Modes</div><div class="rows">'+rows(['Change mode','Set next mode','Start vote'],1)+'</div><div class="div"></div><div class="page"><span>&lsaquo;</span><span>1 / 1</span><span>&rsaquo;</span></div>'+keys+'</div>'},
 mouse:{h:'Panorama mouse',p:'Click rows with the mouse. Long lists use the page buttons, and rows that open another page have an arrow.',
- m:'<div class="pm"><div class="band">Change map</div><div class="ic back">&lsaquo;</div><div class="ic x">&times;</div><div class="rows">'+rows(['Random map','de_dust2','de_inferno','de_mirage','de_nuke'],0)+'</div><div class="div"></div><div class="page"><span>&lsaquo;</span><span>1 / 3</span><span>&rsaquo;</span></div><div class="pad"></div></div>'},
+ m:'<div class="pm"><div class="band">Change map</div><div class="ic back">&lsaquo;</div><div class="ic x">&times;</div><div class="rows">'+rows(['de_dust2','de_inferno','de_mirage','de_nuke','de_overpass'],0)+'</div><div class="div"></div><div class="page"><span>&lsaquo;</span><span>1 / 3</span><span>&rsaquo;</span></div><div class="pad"></div></div>'},
 digits:{h:'Panorama number keys',p:'The same panel, driven by the number keys. Press 1 to 6 to pick, 8 for back, 9 for next and 0 to exit.',
  m:'<div class="pm"><div class="band">Maps</div><div class="rows">'+['Change map','Set next map','Start vote'].map(function(t,i){return '<div class="row"><span><span class="num">'+(i+1)+'</span>'+t+'</span><span class="chev">&rsaquo;</span></div>'}).join('')+'</div><div class="div"></div><div class="page"><span>&lsaquo;</span><span>1 / 1</span><span>&rsaquo;</span></div>'+digitKeys+'</div>'},
 csgo:{h:'CS:GO style',p:'The classic number key menu. Press 1 to 7 to pick, 8 for back, 9 for next and 0 to exit.',
@@ -108,7 +108,7 @@ admin:{h:'Admin panel',p:'CS2-SimpleAdmin on its own panel, in red so admin tool
  m:'<div class="sa"><div class="hd"><div class="brand">ADMIN MENU</div><div class="pc">1 / 2</div></div><div class="tl"><div class="cr">Main &rsaquo; Manage game &rsaquo;</div><div class="tt">Rotation</div></div><div class="list">'+
   '<div class="rw"><span>Map rotation</span><div class="pill on">ON</div></div>'+
   '<div class="rw"><span>Mode rotation</span><div class="pill off">OFF</div></div>'+
-  '<div class="rw"><span>Change mode every</span><div class="val">4 map(s)</div><div class="ar">&rsaquo;</div></div>'+
+  '<div class="rw"><span>Maps per mode</span><div class="val">4</div><div class="ar">&rsaquo;</div></div>'+
   '<div class="rw"><span>Mode change</span><div class="val">Random mode</div><div class="ar">&rsaquo;</div></div>'+
   '<div class="rw"><span>Count skipped maps</span><div class="pill off">OFF</div></div>'+
   '<div class="rw"><span>RTV / Nominate</span><div class="pill on">ON</div></div>'+

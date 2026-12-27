@@ -1,6 +1,5 @@
 // Included libraries
 using MenuManager;
-using System.Reflection;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using Microsoft.Extensions.Logging;
@@ -54,12 +53,12 @@ namespace GameModeManager.Integrations.SimpleAdmin
                                 Act(q, logged, () => _settingMenus.StartValueVote(q, valueSetting, index));
                                 return;
                             }
-                            Call("LogCommand", c => c.Length == 2 && c[1].ParameterType == typeof(string), q, logged);
+                            LogCommand(q, logged);
                             // A value that leaves sv_cheats on asks first; one that needs a restart asks after; "Not now" comes back to this page
                             _settingMenus.ConfirmCheats(q, valueSetting.Name, _settingStates.TurnsOnCheats(valueSetting, index), () =>
                             {
-                                if (!_settingMenus.SetValue(q, valueSetting, index, ReopenSettings(group), fromAdminPanel: true))
-                                    ReopenSettings(group)(q);
+                                _settingMenus.SetValue(q, valueSetting, index, fromAdminPanel: true);
+                                ReopenSettings(group)(q);
                             }, ReopenSettings(group), fromAdminPanel: true);
                         }, active == index);
                     }
@@ -84,11 +83,11 @@ namespace GameModeManager.Integrations.SimpleAdmin
                         }
 
                         // The page opens again with the new state, so several can be changed in one go, like the rotation page
-                        Call("LogCommand", q => q.Length == 2 && q[1].ParameterType == typeof(string), p, logged);
+                        LogCommand(p, logged);
                         _settingMenus.ConfirmCheats(p, setting.DisplayName, enable && _settingStates.TurnsOnCheats(setting), () =>
                         {
-                            if (!_settingMenus.ChangeSetting(p, setting, enable, ReopenSettings(group), fromAdminPanel: true))
-                                ReopenSettings(group)(p);
+                            _settingMenus.ChangeSetting(p, setting, enable, fromAdminPanel: true);
+                            ReopenSettings(group)(p);
                         }, ReopenSettings(group), fromAdminPanel: true);
                     }, !SettingMenus.CanChange(setting, enable) || !vote && !SettingMenus.Allowed(player, SettingMenus.PermissionOf(setting)));
                 }
@@ -119,14 +118,14 @@ namespace GameModeManager.Integrations.SimpleAdmin
                         run();
                     });
             }
-            Call("OpenMenu", c => c.Length == 2, page, player);
+            OpenMenu(page, player);
             return true;
         }
 
         // Opens the settings page again, with the new state
         private Action<CCSPlayerController> ReopenSettings(string group)
         {
-            return player => Call("OpenMenu", c => c.Length == 2, InLanguage(c => SettingListMenu(c, false, group))(player), player);
+            return player => OpenMenu(InLanguage(c => SettingListMenu(c, false, group))(player), player);
         }
 
         // A setting whose state isn't known, or is mixed: enable and disable

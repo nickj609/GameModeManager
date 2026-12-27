@@ -2,6 +2,7 @@
 using MenuManager;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
+using Microsoft.Extensions.Logging;
 using GameModeManager.Shared.Models;
 using CounterStrikeSharp.API.Modules.Admin;
 using CounterStrikeSharp.API.Modules.Commands;
@@ -20,16 +21,20 @@ namespace GameModeManager.Modes
         private ServerManager _serverManager;
         private Config _config = new Config();
         private MapChooserBridge _mapChooser;
+        private StoreLegs _storeLegs;
         private RtvSwitch _rtvSwitch;
         private GameModeEvents _events;
         private AdminPanel _adminPanel;
-
+        private ILogger<ModeCommands> _logger;
+        private readonly HashSet<string> _unknownModes = new(StringComparer.OrdinalIgnoreCase); // Names css_gamemode already warned about
 
         // Define class constructor
-        public ModeCommands(AdminPanel adminPanel, RtvSwitch rtvSwitch, PluginState pluginState, StringLocalizer localizer, ServerManager serverManager, ModeMenus modeMenus, MapMenus mapMenus, MapChooserBridge mapChooser, GameModeEvents events)
+        public ModeCommands(AdminPanel adminPanel, RtvSwitch rtvSwitch, StoreLegs storeLegs, PluginState pluginState, StringLocalizer localizer, ServerManager serverManager, ModeMenus modeMenus, MapMenus mapMenus, MapChooserBridge mapChooser, GameModeEvents events, ILogger<ModeCommands> logger)
         {
+            _logger = logger;
             _adminPanel = adminPanel;
             _rtvSwitch = rtvSwitch;
+            _storeLegs = storeLegs;
             _events = events;
             _mapChooser = mapChooser;
             _mapMenus = mapMenus;
@@ -52,9 +57,9 @@ namespace GameModeManager.Modes
             {
                 plugin.AddCommand("css_mode", "Changes the game mode.", OnModeCommand);
                 // Before SharpTimer's !mode, while it's loaded
-                plugin.AddCommandListener("say", OnChatBeforeOthers, HookMode.Pre);
-                plugin.AddCommandListener("say_team", OnChatBeforeOthers, HookMode.Pre);
-                plugin.AddCommandListener("css_mode", OnModeBeforeOthers, HookMode.Pre);
+                plugin.Listen("say", OnChatBeforeOthers);
+                plugin.Listen("say_team", OnChatBeforeOthers);
+                plugin.Listen("css_mode", OnModeBeforeOthers);
             }
 
             if (_config.Commands.Modes)
@@ -90,11 +95,19 @@ namespace GameModeManager.Modes
 
                         // RTV is on unless this mode's cfg says otherwise
                         _rtvSwitch.ResetForMode();
+                        _storeLegs.Reset();
+
+                        // GG1's extend and round-win votes are what GG1MapChooser.json says, unless this mode's cfg says otherwise
+                        _mapChooser.ResetVoteOptions();
 
                         // !maps lists this mode's maps
                         _mapMenus.Load();
                     }
                 }
+                // A mode cfg naming a mode that isn't in the list (Kus's awp.cfg says "Awp Only", the default list "Awp") leaves
+                // the current mode as it was: its maps, votes and next rotation. Said once per name, since every map runs it.
+                else if (_unknownModes.Add(command.ArgByIndex(1)))
+                    _logger.LogWarning("css_gamemode \"{Name}\" isn't a mode in GameModes.List, so the current mode stays {Mode}. Use the same name in the mode's cfg and the list.", command.ArgByIndex(1), _pluginState.Game.CurrentMode.Name);
             }
         }
 
@@ -162,6 +175,13 @@ namespace GameModeManager.Modes
 
         private void ChangeMode(CCSPlayerController? player, List<string> args, Action<string, object[]> warn)
         {
+            // Refused while the map already changes, before anyone is told the mode changes
+            if (_serverManager.MapChanging)
+            {
+                warn("general.validation.map-changing", Array.Empty<object>());
+                return;
+            }
+
             var (_mode, _mapName) = FindMode(args);
             if (_mode == null)
             {
@@ -173,7 +193,7 @@ namespace GameModeManager.Modes
             {
                 if (player != null)
                 {
-                    Server.PrintToChatAll(_localizer.LocalizeWithPrefix("changemode.message", player.PlayerName, _mode.Name));
+                    PlayerFeedback.ChatAll(_localizer, "changemode.message", player.PlayerName, _mode.Name);
                     PlayerFeedback.Notify(player, _localizer, "notify.mode", MenuNotice.Success, "admin.done.changemode", _mode.Name);
                 }
 
@@ -190,7 +210,7 @@ namespace GameModeManager.Modes
 
             if (player != null)
             {
-                Server.PrintToChatAll(_localizer.LocalizeWithPrefix("changemode.map-message", player.PlayerName, _mode.Name, _map.DisplayName));
+                PlayerFeedback.ChatAll(_localizer, "changemode.map-message", player.PlayerName, _mode.Name, _map.DisplayName);
                 PlayerFeedback.Notify(player, _localizer, "notify.mode", MenuNotice.Success, "admin.done.changemode-map", _mode.Name, _map.DisplayName);
             }
 
@@ -202,7 +222,7 @@ namespace GameModeManager.Modes
         {
             // Maps that aren't from the workshop have the ID -1
             bool _isId = long.TryParse(name, out long _workshopId) && _workshopId > 0;
-            return mode.Maps.FirstOrDefault(map =>
+            return mode.MapSet.FirstOrDefault(map =>
                 map.Name.Equals(name, StringComparison.OrdinalIgnoreCase) ||
                 map.DisplayName.Equals(name, StringComparison.OrdinalIgnoreCase) ||
                 (_isId && map.WorkshopId == _workshopId));

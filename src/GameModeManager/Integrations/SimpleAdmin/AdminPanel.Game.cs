@@ -1,6 +1,5 @@
 // Included libraries
 using MenuManager;
-using System.Reflection;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using Microsoft.Extensions.Logging;
@@ -33,10 +32,7 @@ namespace GameModeManager.Integrations.SimpleAdmin
                 AddOption(menu, mode.Name, p => Act(p, command, () =>
                 {
                     if (schedule)
-                    {
-                        Server.ExecuteCommand(command); // A server command
-                        PlayerFeedback.Send(p, _localizer, "notify.warmup", MenuNotice.Success, "admin.warmup-scheduled", mode.Name);
-                    }
+                        WarmupMenus.Schedule(p, _localizer, mode);
                     else
                         p.ExecuteClientCommandFromServer(command);
                 }));
@@ -52,20 +48,15 @@ namespace GameModeManager.Integrations.SimpleAdmin
 
             AddToggle(menu, "admin.rotation-maps", _pluginState.Game.RotationsEnabled, () => _pluginState.Game.RotationsEnabled = !_pluginState.Game.RotationsEnabled);
             AddToggle(menu, "admin.rotation-modes", rotation.ModeRotation, () => rotation.ModeRotation = !rotation.ModeRotation);
-            AddValue(menu, "admin.rotation-interval", _localizer.Localize("admin.rotation-map-count", rotation.ModeInterval),
-                new[] { 1, 2, 3, 4, 5, 6, 8, 10 }, maps => _localizer.Localize("admin.rotation-map-count", maps), () => rotation.ModeInterval, maps => rotation.ModeInterval = maps);
+            AddValue(menu, "admin.rotation-interval", rotation.ModeInterval.ToString(),
+                new[] { 1, 2, 3, 4, 5, 6, 8, 10 }, maps => maps.ToString(), () => rotation.ModeInterval, maps => rotation.ModeInterval = maps);
 
             // 0 = a random mode, 1 = a vote on modes. Applies from the next map, which is when GG1's pool is set.
             Func<int, string> modeVote = choice => _localizer.Localize(choice == 1 ? "admin.rotation-mode-vote-vote" : "admin.rotation-mode-vote-random");
             AddValue(menu, "admin.rotation-mode-vote", modeVote(rotation.VoteForMode ? 1 : 0), new[] { 0, 1 }, modeVote,
                 () => rotation.VoteForMode ? 1 : 0, choice => rotation.ModeVote = choice == 1 ? "vote" : "random");
             AddToggle(menu, "admin.rotation-count-skipped", rotation.CountSkippedMaps, () => rotation.CountSkippedMaps = !rotation.CountSkippedMaps);
-            AddToggle(menu, "admin.rtv", _config.MapChooser.Rtv, () =>
-            {
-                // !game has an RTV row only while it's on
-                _config.MapChooser.Rtv = !_config.MapChooser.Rtv;
-                _playerMenu.Load();
-            });
+            AddToggle(menu, "admin.rtv", _config.MapChooser.Rtv, () => _config.MapChooser.Rtv = !_config.MapChooser.Rtv);
             AddToggle(menu, "admin.rotation-empty", rotation.WhenServerEmpty, () => rotation.WhenServerEmpty = !rotation.WhenServerEmpty);
             AddValue(menu, "admin.rotation-empty-time", _localizer.Localize("admin.rotation-minutes", rotation.CustomTimeLimit / 60),
                 new[] { 5, 10, 15, 20, 30, 60 }, minutes => _localizer.Localize("admin.rotation-minutes", minutes), () => rotation.CustomTimeLimit / 60, minutes => rotation.CustomTimeLimit = minutes * 60);
@@ -108,8 +99,9 @@ namespace GameModeManager.Integrations.SimpleAdmin
 
         private void ReopenRotation(CCSPlayerController player, string change)
         {
-            Call("LogCommand", p => p.Length == 2 && p[1].ParameterType == typeof(string), player, $"rotation {change}");
-            Call("OpenMenu", p => p.Length == 2, InLanguage(RotationMenu)(player), player);
+            _rotationManager.OnSettingsChanged();
+            LogCommand(player, $"rotation {change}");
+            OpenMenu(InLanguage(RotationMenu)(player), player);
         }
     }
 }

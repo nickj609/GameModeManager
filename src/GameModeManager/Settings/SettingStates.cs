@@ -45,6 +45,7 @@ namespace GameModeManager.Settings
         private readonly Dictionary<string, (bool On, DateTime Until)> _expected = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, (int Index, DateTime Until)> _expectedValues = new(StringComparer.OrdinalIgnoreCase);
         private bool _warned;
+        private Batch? _batch;
 
         // What one cfg file sets, with the files it runs
         private class Checks
@@ -52,6 +53,25 @@ namespace GameModeManager.Settings
             public Dictionary<string, string> ConVars = new(StringComparer.OrdinalIgnoreCase);
             public Dictionary<string, bool> Plugins = new(StringComparer.OrdinalIgnoreCase); // Name or file name, loaded
             public bool LeavesCheatsOn; // The last sv_cheats it sets (through exec too) is 1: cheats stay on for everyone
+        }
+
+        // Open while every setting is read in one go (the web panel's status): each ConVar's value and CounterStrikeSharp's
+        // plugin list are read once, not for each file that sets them. Nothing can change them in between, as it all runs
+        // in one call on the game thread. ConVars aren't kept any longer: a plugin a setting loads or unloads adds or
+        // removes its own, and CounterStrikeSharp can give a removed one's index to another.
+        public sealed class Batch : IDisposable
+        {
+            private readonly SettingStates? _owner;
+            internal readonly Dictionary<string, string?> ConVars = new(StringComparer.Ordinal);
+            internal List<LoadedPlugins.Info>? Plugins;
+
+            internal Batch(SettingStates? owner) => _owner = owner;
+
+            public void Dispose()
+            {
+                if (_owner != null)
+                    _owner._batch = null;
+            }
         }
 
         // Load config
@@ -190,6 +210,14 @@ namespace GameModeManager.Settings
             _expectedValues[setting.Name] = (index, DateTime.UtcNow.AddSeconds(ExpectSeconds));
         }
 
+        // For reading many settings at once, until it's disposed. One already open stays the one used.
+        public Batch ReadOnce()
+        {
+            if (_batch != null)
+                return new Batch(null);
+            return _batch = new Batch(this);
+        }
+
         // A setting whose files set nothing that can be checked is really an action: says so once, at the first map
         private void WarnAboutActions()
         {
@@ -217,12 +245,12 @@ namespace GameModeManager.Settings
                 if (others.Count > 0 && others.All(other => other.ConVars.TryGetValue(name, out string? otherValue) && SameValue(otherValue, value)))
                     continue;
 
-                ConVar? conVar = ConVar.Find(name);
-                if (conVar == null)
+                string? current = Current(name);
+                if (current == null)
                     continue; // A command, or a plugin's ConVar while it isn't loaded
 
                 checkedCount++;
-                if (SameValue(conVar.StringValue, value))
+                if (SameValue(current, value))
                     matched++;
             }
 
@@ -237,6 +265,17 @@ namespace GameModeManager.Settings
                     matched++;
             }
             return checkedCount == 0 ? null : (double)matched / checkedCount;
+        }
+
+        // A ConVar's value now, or null when there's no ConVar by that name. Once a batch.
+        private string? Current(string name)
+        {
+            if (_batch != null && _batch.ConVars.TryGetValue(name, out string? known))
+                return known;
+
+            string? value = ConVar.Find(name)?.StringValue;
+            _batch?.ConVars.TryAdd(name, value);
+            return value;
         }
 
         // Define file reading methods
@@ -291,7 +330,7 @@ namespace GameModeManager.Settings
             else if (name.Equals("css_plugins", StringComparison.OrdinalIgnoreCase) && words.Count > 2)
             {
                 string action = words[1].ToLowerInvariant();
-                string plugin = words[2].EndsWith(".dll", StringComparison.OrdinalIgnoreCase) ? Path.GetFileNameWithoutExtension(words[2]) : words[2];
+                string plugin = LoadedPlugins.NameIn(words[2]);
                 if (action is "load" or "start")
                     checks.Plugins[plugin] = true;
                 else if (action is "unload" or "stop")
@@ -368,12 +407,17 @@ namespace GameModeManager.Settings
         }
 
         // Define plugin list methods
-        // null when CounterStrikeSharp's plugin list can't be read: plugin lines are then skipped
+        // null when CounterStrikeSharp's plugin list can't be read: plugin lines are then skipped. Once a batch.
         private List<LoadedPlugins.Info>? LoadedPluginList()
         {
+            if (_batch?.Plugins is { } read)
+                return read;
             try
             {
-                return LoadedPlugins.Read();
+                List<LoadedPlugins.Info>? plugins = LoadedPlugins.Read();
+                if (_batch != null)
+                    _batch.Plugins = plugins;
+                return plugins;
             }
             catch (Exception error)
             {

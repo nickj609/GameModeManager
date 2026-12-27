@@ -58,7 +58,7 @@ namespace GameModeManager.Actions
             if (Frozen)
             {
                 Stop();
-                Server.PrintToChatAll(_localizer.LocalizeWithPrefix("freeze.off-message", admin));
+                PlayerFeedback.ChatAll(_localizer, "freeze.off-message", admin);
                 return;
             }
 
@@ -69,8 +69,11 @@ namespace GameModeManager.Actions
                 PlayerExtensions.FreezePlayers(); // Players who spawned since
                 _gameRules.HoldRoundClock(Tick);
             }, TimerFlags.REPEAT | TimerFlags.STOP_ON_MAPCHANGE);
-            Server.PrintToChatAll(_localizer.LocalizeWithPrefix("freeze.on-message", admin));
+            PlayerFeedback.ChatAll(_localizer, "freeze.on-message", admin);
         }
+
+        // Called from Plugin.Unload: the next load wouldn't know anyone is frozen
+        public void Unload() => Stop();
 
         private void Stop()
         {

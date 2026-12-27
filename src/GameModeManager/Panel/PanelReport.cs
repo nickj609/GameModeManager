@@ -21,12 +21,15 @@ namespace GameModeManager.Panel
         private AdminPanel _adminPanel;
         private PanelData _data;
         private PanelCountries _countries;
+        private ModeCfgs _modeCfgs;
         private Config _config = new();
         private string _version = "";
+        private HashSet<string>? _assemblies;   // The names of the assemblies loaded, as Loaded last found them
+        private DateTime _assembliesAt;
 
         // Define class constructor
         public PanelReport(PluginState pluginState, SettingStates settingStates, MapChooserBridge mapChooser, VoteService voteService,
-            GameRules gameRules, ActionMenus actionMenus, AdminPanel adminPanel, PanelData data, PanelCountries countries)
+            GameRules gameRules, ActionMenus actionMenus, AdminPanel adminPanel, PanelData data, PanelCountries countries, ModeCfgs modeCfgs)
         {
             _pluginState = pluginState;
             _settingStates = settingStates;
@@ -37,6 +40,7 @@ namespace GameModeManager.Panel
             _adminPanel = adminPanel;
             _data = data;
             _countries = countries;
+            _modeCfgs = modeCfgs;
         }
 
         // Load config
@@ -51,12 +55,22 @@ namespace GameModeManager.Panel
             _version = plugin.ModuleVersion;
         }
 
+        // Define on map start behavior
+        // What's installed and loaded is looked at again at the first status of each map
+        public void OnMapStart(string mapName)
+        {
+            _assemblies = null;
+            PanelPlugins.Forget();
+        }
+
         // Define class methods
         public string GmmVersion => _version;
 
         public PanelStatus Build(string? consoleProblem)
         {
             var game = _pluginState.Game;
+            // Every setting is read here, so each ConVar and the plugin list are asked for once
+            using SettingStates.Batch batch = _settingStates.ReadOnce();
             var status = new PanelStatus
             {
                 GmmVersion = _version,
@@ -69,7 +83,14 @@ namespace GameModeManager.Panel
                 VoteInProgress = _voteService.InProgress || _mapChooser.VoteInProgress(),
                 Votes = Votes(),
                 Modes = game.Modes.Values.OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase)
-                    .Select(m => new PanelMode { Name = m.Name, DisplayName = m.Name, Maps = m.Maps.Select(map => map.Name).ToList(), DefaultMap = m.DefaultMap?.Name }).ToList(),
+                    .Select(m => new PanelMode
+                    {
+                        Name = m.Name,
+                        DisplayName = m.Name,
+                        Maps = m.MapSet.Select(map => map.Name).ToList(),
+                        DefaultMap = m.DefaultMap?.Name,
+                        Rules = _modeCfgs.Of(m.Name)?.Rules
+                    }).ToList(),
                 Maps = game.Maps.Values.OrderBy(m => m.DisplayName, StringComparer.OrdinalIgnoreCase)
                     .Select(m => new PanelItem { Name = m.Name, DisplayName = m.DisplayName }).ToList(),
                 Settings = game.Settings.Values.Where(s => !SettingMenus.Hidden(s)).OrderBy(s => s.DisplayName, StringComparer.OrdinalIgnoreCase)
@@ -106,10 +127,10 @@ namespace GameModeManager.Panel
                     Practice = MatchZyMatch.Practice,
                     Veto = MatchZyMatch.Veto,
                     ReadyUp = MatchZyMatch.ReadyUp,
-                    Paused = MatchZyMatch.Paused,
-                    KnifeRound = MatchZyMatch.KnifeRound,
-                    Playout = MatchZyMatch.Playout,
-                    Whitelist = MatchZyMatch.Whitelist
+                    Paused = MatchZyMatch.Paused ?? _gameRules.MatchPaused,
+                    KnifeRound = MatchZyMatch.KnifeRound ?? false,
+                    Playout = MatchZyMatch.Playout ?? false,
+                    Whitelist = MatchZyMatch.Whitelist ?? false
                 } : null,
                 Console = new PanelConsoleInfo { Available = consoleProblem == null, Reason = consoleProblem },
                 Integrations = Integrations(),
@@ -120,7 +141,7 @@ namespace GameModeManager.Panel
                     .Select(p => new PanelRosterEntry
                     {
                         SteamId = p.AuthorizedSteamID!.SteamId64.ToString(),
-                        Name = p.PlayerName,
+                        Name = PanelProtocol.Plain(p.PlayerName, 128),
                         Team = PanelServerData.TeamName(p.TeamNum),
                         Score = p.Score,
                         Kills = p.ActionTrackingServices?.MatchStats.Kills ?? 0,
@@ -133,15 +154,38 @@ namespace GameModeManager.Panel
             return status;
         }
 
-        // Whether an admin can start a vote now, and why not: the vote service's own rules
-        private PanelVotes Votes()
+        private PanelVotes Votes() => VotesNow(
+            blocked: _voteService.Blocked(),
+            mapChooser: _mapChooser.Available,
+            series: MatchZyMatch.Series,
+            running: _voteService.InProgress || _mapChooser.VoteInProgress(),
+            changing: _mapChooser.ChangeUnderWay,
+            nextPicked: _mapChooser.NextMapChosen(),
+            maps: _pluginState.Game.CurrentMode.MapSet.Count);
+
+        // Whether an admin can start a vote now, and why not. A yes/no vote goes by the vote service's own rules
+        // (VoteService.Blocked): one can still change the map or mode after the next one is picked. The random map vote is
+        // GG1MapChooser's (MapMenus.StartVote), so the config's rules for player votes don't hold it back, as in game.
+        internal static PanelVotes VotesNow(string? blocked, bool mapChooser, bool series, bool running, bool changing, bool nextPicked, int maps)
         {
-            string? why = !_config.Votes.Enabled ? "Player votes are turned off in GameModeManager's config (Votes.Enabled)."
-                : _voteService.InProgress || _mapChooser.VoteInProgress() ? "A vote is running."
-                : _mapChooser.NextMapChosen() ? "The next map is already picked."
-                : !_config.Votes.AllowInWarmup && (_gameRules.WarmupRunning || _pluginState.Game.WarmupRunning) ? "Votes are off during warmup."
+            const string Series = "Not available during a match series.", Running = "A vote is running.", Changing = "The map is already changing.";
+            string? why = blocked switch
+            {
+                null => null,
+                "general.validation.disabled" => "Player votes are turned off in GameModeManager's config (Votes.Enabled).",
+                "vote.series" => Series,
+                "general.validation.map-changing" => Changing,
+                "general.validation.warmup" => "Votes are off during warmup.",
+                _ => Running
+            };
+            string? random = !mapChooser ? "GG1MapChooser isn't loaded."
+                : series ? Series
+                : running ? Running
+                : changing ? Changing
+                : nextPicked ? "The next map is already picked."
+                : maps < 2 ? "This mode only has one map."
                 : null;
-            return new PanelVotes { CanStart = why == null, Unavailable = why };
+            return new PanelVotes { CanStart = why == null, Unavailable = why, CanStartRandom = random == null, RandomUnavailable = random };
         }
 
         private PanelWarmup Warmup()
@@ -163,8 +207,7 @@ namespace GameModeManager.Panel
         {
             if (MatchZyMatch.Loaded)
                 return "MatchZy runs its own warmup and ready-up: use its Match controls.";
-            bool armsRace = ConVar.Find("game_mode")?.GetPrimitiveValue<int>() == 0 && ConVar.Find("game_type")?.GetPrimitiveValue<int>() == 1;
-            return armsRace ? "Arms Race has no warmup." : null;
+            return GameRules.ArmsRace ? "Arms Race has no warmup." : null;
         }
 
         private PanelRotation Rotation()
@@ -208,14 +251,16 @@ namespace GameModeManager.Panel
         private List<PanelIntegration> Integrations()
         {
             PanelIntegration Item(string name, bool found, string detail = "") => new() { Name = name, Found = found, Detail = detail };
+            // What a plugin update turned off (see Common/PluginBinding.cs), else nothing
+            static string Off(PluginBinding? members) => members is { Complete: false } ? members.Status() : "";
             return new List<PanelIntegration>
             {
                 Item("PanoramaMenuManager", MenuFactory.Api != null, MenuFactory.Api != null ? "" : "menus are off"),
-                Item("GG1MapChooser", _mapChooser.Available, _mapChooser.MapChooserAssembly?.GetName().Version?.ToString() ?? "no map votes"),
-                Item("PMM_GG1MapChooser", Loaded("PMM_GG1MapChooser")),
-                Item("CS2-SimpleAdmin", _adminPanel.Active, _adminPanel.Active ? "Game Modes section added" : ""),
-                Item("PMM_SimpleAdmin", Loaded("PMM_SimpleAdmin")),
-                Item("MatchZy", MatchZyMatch.Loaded),
+                Item("GG1MapChooser", _mapChooser.Available, _mapChooser.MapChooserMembers?.Status() ?? "no map votes"),
+                Item("PMM_GG1MapChooser", Loaded("PMM_GG1MapChooser"), Off(_mapChooser.VotePanelMembers)),
+                Item("CS2-SimpleAdmin", _adminPanel.Active, _adminPanel.Active ? "Game Modes section added" : Off(SimpleAdminLink.Members())),
+                Item("PMM_SimpleAdmin", Loaded("PMM_SimpleAdmin"), Off(SimpleAdminArrows.Members())),
+                Item("MatchZy", MatchZyMatch.Loaded, Off(MatchZyMatch.Members())),
                 Item("SharpTimer", SharpTimerPlugin.Loaded)
             };
         }
@@ -260,8 +305,20 @@ namespace GameModeManager.Panel
         // A menu row's flag, as SettingMenus.Allowed reads it: empty means @css/cvar
         private static string Flag(string? permission) => string.IsNullOrWhiteSpace(permission) ? SettingMenus.DefaultPermission : permission;
 
-        // By assembly name, as css_gmm_status finds the bridges
-        private static bool Loaded(string assembly) => AppDomain.CurrentDomain.GetAssemblies().Any(a => a.GetName().Name == assembly);
+        // By assembly name, as css_gmm_status finds the bridges. Naming every loaded assembly takes a while on a server (hundreds
+        // of them), so one scan answers for a minute, or until the next map.
+        private bool Loaded(string assembly)
+        {
+            if (_assemblies == null || DateTime.UtcNow - _assembliesAt > TimeSpan.FromMinutes(1))
+            {
+                _assemblies = AssemblyNames();
+                _assembliesAt = DateTime.UtcNow;
+            }
+            return _assemblies.Contains(assembly);
+        }
+
+        internal static HashSet<string> AssemblyNames() =>
+            AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetName().Name).OfType<string>().ToHashSet();
 
         private static string Applies(SettingApplies applies) => applies switch
         {

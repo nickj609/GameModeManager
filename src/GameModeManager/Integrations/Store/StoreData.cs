@@ -24,15 +24,15 @@ namespace GameModeManager.Integrations.Store
         public override string? ProbeTable => _setup.Players;
         public override List<PanelDataList> Lists { get; } = new();   // Nothing for staff: players use their own
 
-        // What the page sells: looks, kept once bought. Not offered: custom models (playerskin, customweapon), and what changes
+        // What the page sells: looks, kept once bought, agents among them. Not offered: weapon models (customweapon), and what changes
         // the game or is used up on the spot (weapon, health, armor, speed, gravity, godmode, respawn, bunnyhop ...)
         private static readonly HashSet<string> Types = new(StringComparer.Ordinal)
         {
-            "trail", "grenadetrail", "tracer", "smoke", "coloredskin", "equipment", "wings", "chatcolor", "namecolor", "scoretag", "chattag"
+            "trail", "grenadetrail", "tracer", "smoke", "coloredskin", "equipment", "wings", "playerskin", "chatcolor", "namecolor", "scoretag", "chattag"
         };
 
         private sealed record Setup(string Players, string Items, string Equipped, bool Selling, double SellRatio, string FreeFlag);
-        private sealed record Item(string Id, string Name, string Category, string Type, int Price, string Team, long Lasts, bool VipOnly, bool Hidden, string Flag, List<string> Gates, string Value);
+        private sealed record Item(string Id, string Name, string Category, string Type, int Price, string Team, long Lasts, bool VipOnly, bool Hidden, string Flag, List<string> Gates, string Value, string Image);
         private sealed record Mine(long Credits, bool Here, bool? Vip, bool OwnsAll, List<StoreLink.Owned> Items, List<string> Equipped, Dictionary<string, string?> Earn);
 
         private volatile Setup _setup = new("store_players", "store_items", "store_equipments", true, 0, "");
@@ -59,7 +59,7 @@ namespace GameModeManager.Integrations.Store
                 Setting(config, "VipFlag") ?? "");
             _earning = ReadEarning(config);
             if (StoreLink.Api() is not { } api)
-                return (null, $"{Name}'s API can't be reached. Check that shared/StoreApi is installed.");
+                return (null, StoreLink.Problem() ?? $"{Name}'s API can't be reached. Check that shared/StoreApi is installed.");
             return PluginDatabase.FromConnectionString(StoreLink.Database(api)) is { } database ? (database, null) : (null, $"{Name} has no database yet. Set it in {file}.");
         }
 
@@ -99,13 +99,17 @@ namespace GameModeManager.Integrations.Store
                 try
                 {
                     var parameters = new Dictionary<string, object?> { ["@steamid"] = ulong.Parse(steamId) };
-                    async Task<List<Dictionary<string, string?>>> Rows(string table, string columns) =>
-                        (await database.PageAsync($"SELECT {columns} FROM `{table}` WHERE SteamID = @steamid LIMIT @limit OFFSET @offset",
-                            $"SELECT COUNT(*) FROM `{table}` WHERE SteamID = @steamid", parameters, 1, 500, (_, value) => Convert.ToString(value, CultureInfo.InvariantCulture), stop)).Rows;
-                    var credits = await Rows(setup.Players, "Credits AS credits");
-                    // Never expires: the year 1, which not every database can turn into a time
-                    var owned = await Rows(setup.Items, "UniqueId AS id, Price AS price, IF(DateOfExpiration > '2000-01-01', DATE_FORMAT(DateOfExpiration, '%Y-%m-%d %H:%i:%s'), '') AS until");
-                    var equipped = await Rows(setup.Equipped, "UniqueId AS id");
+                    // The three reads share one budget: the panel waits for one answer
+                    var (credits, owned, equipped) = await PluginDatabase.WithinBudgetAsync(async within =>
+                    {
+                        async Task<List<Dictionary<string, string?>>> Rows(string table, string columns) =>
+                            (await database.PageAsync($"SELECT {columns} FROM `{table}` WHERE SteamID = @steamid LIMIT @limit OFFSET @offset",
+                                null, parameters, 1, 500, (_, value) => Convert.ToString(value, CultureInfo.InvariantCulture), within)).Rows;
+                        // Never expires: the year 1, which not every database can turn into a time
+                        return (await Rows(setup.Players, "Credits AS credits"),
+                            await Rows(setup.Items, "UniqueId AS id, Price AS price, IF(DateOfExpiration > '2000-01-01', DATE_FORMAT(DateOfExpiration, '%Y-%m-%d %H:%i:%s'), '') AS until"),
+                            await Rows(setup.Equipped, "UniqueId AS id"));
+                    }, stop);
                     reply(Page(seen, free, new Mine(long.TryParse(credits.FirstOrDefault()?["credits"], out long has) ? has : 0, false, vip, ownsAll,
                         owned.Select(o => new StoreLink.Owned(o["id"] ?? "", int.TryParse(o["price"], out int price) ? price : 0,
                             DateTime.TryParse(o["until"], CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime until) ? until : DateTime.MinValue)).ToList(),
@@ -180,7 +184,7 @@ namespace GameModeManager.Integrations.Store
 
         // Who may buy items marked "viponly": VIPs (by Store.VipFlag, or one of VIPCore's), and staff, who rank above them
         public static bool IsVip(CCSPlayerController player, string flag) =>
-            (flag.Length > 0 && AdminManager.PlayerHasPermissions(player, flag)) || IsStaff(new SteamID(player.SteamID), flag) || StoreLink.VipCoreVip(player);
+            (flag.Length > 0 && AdminManager.PlayerHasPermissions(player, flag)) || IsStaff(new SteamID(player.SteamID), flag) || VipCoreLink.IsVip(player);
 
         // Any of CounterStrikeSharp's admin flags besides the perks. Another plugin's own flag may be just a perk
         private static bool IsStaff(SteamID id, string vipFlag) =>
@@ -239,6 +243,7 @@ namespace GameModeManager.Integrations.Store
                     ["lasts"] = item.Lasts > 0 ? item.Lasts.ToString(CultureInfo.InvariantCulture) : "",
                     ["viponly"] = item.VipOnly ? "yes" : "",
                     ["value"] = item.Value,
+                    ["image"] = item.Image,
                     ["owned"] = given ? "free" : has != null ? "yes" : "",
                     ["on"] = mine.Equipped.Contains(item.Id) && (given || has != null) ? "yes" : "",
                     ["sell"] = !given && has != null ? SellsFor(has)?.ToString(CultureInfo.InvariantCulture) ?? "" : "",
@@ -278,6 +283,8 @@ namespace GameModeManager.Integrations.Store
                 string name = entry.Name.Trim('*', ' '), flag = Value("flag");
                 List<string> needs = flag.Length > 0 ? gates.Append(flag).ToList() : gates;
                 string side = Value("team") switch { "2" or "Terrorist" => "T", "3" or "CounterTerrorist" => "CT", _ => team };
+                if (side.Length == 0 && Value("type") == "playerskin")
+                    side = Value("slot") switch { "2" => "T", "3" => "CT", _ => "" };   // An agent's team is its slot
                 if (!entry.Value.TryGetProperty("uniqueid", out _))
                 {
                     Walk(entry.Value, category.Length > 0 ? category : name, side, needs, items);
@@ -291,9 +298,11 @@ namespace GameModeManager.Integrations.Store
                 // each time. Nothing for an item with a particle or model of its own
                 string value = type is "chattag" ? Value("color") + Value("value")
                     : type is "scoretag" or "chatcolor" or "namecolor" ? Value("value")
-                    : type is "equipment" or "wings" ? "" : Value("color") is { Length: > 0 } color ? color : Value("model").Length > 0 ? "" : "random";
+                    : type is "equipment" or "wings" or "playerskin" ? "" : Value("color") is { Length: > 0 } color ? color : Value("model").Length > 0 ? "" : "random";
+                // An agent's picture, when WeaponPaints has one for its model
+                string image = type == "playerskin" ? WeaponPaints.WeaponPaintsData.AgentPicture(Value("model")) : "";
                 items.Add(new Item(id, name, category, type, price, side, long.TryParse(Value("expiration"), out long lasts) ? lasts : 0,
-                    Yes(entry.Value, "viponly"), Yes(entry.Value, "hide"), flag, needs, value.Length <= 64 ? value : ""));
+                    Yes(entry.Value, "viponly"), Yes(entry.Value, "hide"), flag, needs, value.Length <= 64 ? value : "", image.Length <= 256 ? image : ""));
             }
         }
 

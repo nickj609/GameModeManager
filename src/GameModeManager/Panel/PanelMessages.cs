@@ -17,6 +17,41 @@ namespace GameModeManager.Panel
         {
             DefaultIgnoreCondition = JsonIgnoreCondition.Never
         };
+
+        // A name or a chat line as the panel and the log show it: no control characters (a colour code or a line break would
+        // fake another log line or chat line) and no bidirectional overrides (which make a name read as something else), trimmed
+        // and cut at max
+        public static string Plain(string? text, int max)
+        {
+            if (string.IsNullOrEmpty(text))
+                return "";
+            var plain = new System.Text.StringBuilder(Math.Min(text.Length, max));
+            foreach (char c in text)
+            {
+                if (!char.IsControl(c) && c is not (>= '\u202A' and <= '\u202E') and not (>= '\u2066' and <= '\u2069'))
+                    plain.Append(c);
+            }
+            string trimmed = plain.ToString().Trim();
+            if (trimmed.Length <= max)
+                return trimmed;
+            int cut = char.IsHighSurrogate(trimmed[max - 1]) ? max - 1 : max;   // Not half an emoji
+            return trimmed[..cut].TrimEnd();
+        }
+    }
+
+    // The link's first message. Allow: Panel.Allow's groups, or "all" (2.7.0+), so the panel turns off what this server
+    // would refuse instead of sending it; an older agent sends none, and the panel takes it as all
+    public sealed class PanelHello
+    {
+        public string Type { get; set; } = "hello";
+        public int Protocol { get; set; } = PanelProtocol.Version;
+        public string Server { get; set; } = "";
+        public string GmmVersion { get; set; } = "";
+        public string CssVersion { get; set; } = "";
+        public List<string> Allow { get; set; } = new() { PanelAllow.All };
+
+        public static string Json(string server, string gmmVersion, string cssVersion, PanelAllow allow) =>
+            JsonSerializer.Serialize(new PanelHello { Server = server, GmmVersion = gmmVersion, CssVersion = cssVersion, Allow = allow.ForHello() }, PanelProtocol.Json);
     }
 
     public sealed class PanelCommand
@@ -29,6 +64,9 @@ namespace GameModeManager.Panel
         public string AdminName { get; set; } = "";
 
         public string Arg(string key) => Args.TryGetValue(key, out string? value) ? value : "";
+
+        // All but the four that only read: refused while the map changes (PanelAgent). A method, so it isn't sent as JSON
+        public bool ChangesTheGame() => Name is not ("query" or "skins" or "store" or "whois");
     }
 
     public sealed class PanelResult
@@ -43,6 +81,9 @@ namespace GameModeManager.Panel
 
         public static PanelResult Done(string message) => new() { Ok = true, Message = message };
         public static PanelResult Refused(string message) => new() { Ok = false, Message = message };
+
+        // A command that threw: answered, so the panel doesn't wait 15 s and say it timed out
+        public static PanelResult Failed() => Refused("GameModeManager couldn't do that. The server's log says why.");
     }
 
     // What GameModeManager's menus ask after a setting change, for the panel to ask too
@@ -124,6 +165,7 @@ namespace GameModeManager.Panel
         public bool Available { get; set; }
         public string? Reason { get; set; }
         public string? Database { get; set; }                // WeaponPaints, K4-System: which database it is, so the panel sees which servers share it
+        public string? ServerKey { get; set; }               // CS2-SimpleAdmin: this server as its database names it ("ip:port"), matched with a ban's origin
         public List<PanelDataList> Lists { get; set; } = new();
     }
 
@@ -187,6 +229,7 @@ namespace GameModeManager.Panel
     {
         public List<string> Maps { get; set; } = new();
         public string? DefaultMap { get; set; }         // The map a change to this mode goes to (its DefaultMap), or null
+        public Dictionary<string, string>? Rules { get; set; } // The rules its cfgs set, as ConVars (ModeCfg.RuleConVars); null while they aren't known
     }
 
     public sealed class PanelSetting : PanelItem
@@ -212,6 +255,8 @@ namespace GameModeManager.Panel
     {
         public bool CanStart { get; set; }
         public string? Unavailable { get; set; }
+        public bool CanStartRandom { get; set; }
+        public string? RandomUnavailable { get; set; }
     }
 
     public sealed class PanelWarmup

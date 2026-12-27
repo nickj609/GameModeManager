@@ -1,4 +1,6 @@
 // Included libraries
+using System.Collections;
+using System.Reflection;
 using CounterStrikeSharp.API.Core;
 using Microsoft.Extensions.Logging;
 
@@ -75,7 +77,7 @@ namespace GameModeManager
         public int Cooldown { get; set; } = 60; // Seconds before the same player can start another vote
         public bool AllowSpectators { get; set; } = false; // Spectators can vote (and count towards the percentage)
         public bool AllowInWarmup { get; set; } = false; // Allows votes during warmup
-        public string NativeTitleToken { get; set; } = ""; // Native panel title for setting votes, from platform_english.txt on every player's PC. Empty = setting votes use the menu. Maps and modes always use "Change current level to X?"
+        public string? NativeTitleToken { get; set; } = ""; // Native panel title for setting votes, from platform_english.txt on every player's PC. Empty = setting votes use the menu. Maps and modes always use "Change current level to X?"
         public bool NativeQuestions { get; set; } = false; // !vote questions on the F1/F2 panel too (needs NativeTitleToken). false = the menu
     }
 
@@ -159,7 +161,7 @@ namespace GameModeManager
         public int Weekly { get; set; } = 500;
     }
 
-    // The optional GameModeManager web panel (a separate program; see its docs/setup.md). This server connects out to it over a
+    // The optional GameModeManager web panel (a separate program; its wiki's Installation page sets it up). This server connects out to it over a
     // WebSocket, so no port is opened here. The token and Cloudflare Access keys are in SecretsFile, never in this file.
     public class PanelSettings
     {
@@ -167,13 +169,14 @@ namespace GameModeManager
         public string Url { get; set; } = "wss://agent.example.com/agent"; // The panel's agent address (its Cloudflare Tunnel hostname)
         public string ServerName { get; set; } = "Production"; // Shown in the panel's log; the token decides which server this is
         public string SecretsFile { get; set; } = "panel-secrets.json"; // Next to this file: { "Token", "AccessClientId", "AccessClientSecret" }. Keep it out of git
-        public bool Console { get; set; } = true; // The panel's console (panel admins and @css/rcon admins), through this server's own RCON on 127.0.0.1 (needs -usercon and rcon_password)
+        public bool Console { get; set; } = false; // The panel's console (panel admins and @css/rcon admins), through this server's own RCON on 127.0.0.1. Off unless turned on here; also needs -usercon and rcon_password
         public string PublicAddress { get; set; } = ""; // ip:port players connect to (the panel's Connect button). Empty: net_public_adr or ip and hostport, when public
         public bool PluginData { get; set; } = true; // The panel's Moderation page: read CS2-SimpleAdmin's own database (bans, mutes, warnings), read only, with its own settings
         public bool DatabaseTls { get; set; } = false; // PluginData: only read the database over an encrypted connection. false: encrypted when the database offers it
         public bool SkinPicker { get; set; } = true; // The panel's Skins page (off in the panel until its owner turns it on): players pick their own WeaponPaints skins. Needs PluginData, and writes to WeaponPaints' own database (the signed-in player's rows only). Valve bans the login tokens of servers that give players items they don't own
         public bool Store { get; set; } = true; // The panel's Store page (off in the panel until its owner turns it on): players use their own cs2-store credits and items. Needs PluginData
         public bool Countries { get; set; } = true; // The panel's "Player countries": each player's country, looked up on this server from their IP in DB-IP's free database (downloaded monthly next to this plugin). Only the two-letter country code is sent; IP addresses never leave the server
+        public List<string> Allow { get; set; } = new() { "all" }; // What the panel may do on this server, on top of each admin's flags: "all", or groups (maps, settings, actions, warmup, rounds, rotation, matchzy, server, plugins, moderation, console, lists, skins, store). Others are refused; the status and roles are always read
     }
 
     // Define game mode settings
@@ -238,10 +241,45 @@ namespace GameModeManager
         public GameModeSettings GameModes { get; set; } = new();
         public StoreSettings Store { get; set; } = new();
         public PanelSettings Panel { get; set; } = new();
+        private const int DefaultCustomTimeLimit = 600;
+
+        // The first setting that is null but can't be ("Votes.Style", "GameModes.List[2].Name"), or null when there's none
+        internal static string? EmptySetting(object section, string path)
+        {
+            var nullability = new NullabilityInfoContext();
+            foreach (PropertyInfo property in section.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(p => p.CanWrite && p.GetIndexParameters().Length == 0))
+            {
+                string name = path + property.Name;
+                object? value = property.GetValue(section);
+                if (value == null)
+                {
+                    if (!property.PropertyType.IsValueType && nullability.Create(property).ReadState == NullabilityState.NotNull)
+                        return name;
+                    continue;
+                }
+                IEnumerable<(object? Value, string Name)> parts = value is string || property.PropertyType.IsValueType ? Enumerable.Empty<(object?, string)>()
+                    : value is IEnumerable list ? list.Cast<object?>().Select((item, index) => (item, $"{name}[{index}]")) : new[] { ((object?)value, name) };
+                foreach (var (part, partName) in parts)
+                {
+                    if (part == null)
+                        return partName;
+                    if (part.GetType().Assembly == typeof(Config).Assembly && EmptySetting(part, partName + ".") is string empty)
+                        return empty;
+                }
+            }
+            return null;
+        }
 
         // The checks that only need the config itself. tools/ConfigCheck runs these on Kus's config.
         public void Validate(ILogger logger)
         {
+            // "Votes": null, or a section left empty, would end in an error that names nothing
+            if (EmptySetting(this, "") is string empty)
+            {
+                logger.LogError("Invalid: {Setting} in GameModeManager.json is null. Give it a value, or take it out to use the default.", empty);
+                throw new Exception($"Invalid: {empty} is null.");
+            }
+
             // Maps settings
             if (String.IsNullOrEmpty(Maps.Default))
             {
@@ -313,10 +351,11 @@ namespace GameModeManager
                     Rotation.ModeRotation = false;
                 }
             }
-            if (Rotation.CustomTimeLimit < 0)
+            // 0 seconds would rotate an empty server every frame. Only the empty server's rotation uses it, so it's a warning.
+            if (Rotation.CustomTimeLimit <= 0)
             {
-                logger.LogError("Invalid: Rotation CustomTimeLimit cannot be negative.");
-                throw new Exception("Invalid: Rotation CustomTimeLimit cannot be negative.");
+                logger.LogWarning("Rotation CustomTimeLimit {Value} isn't above 0: using {Default} seconds.", Rotation.CustomTimeLimit, DefaultCustomTimeLimit);
+                Rotation.CustomTimeLimit = DefaultCustomTimeLimit;
             }
             if (Rotation.ModeInterval <= 0)
             {
@@ -378,6 +417,12 @@ namespace GameModeManager
                 logger.LogError("Invalid: Warmup Time cannot be negative.");
                 throw new Exception("Invalid: Warmup Time cannot be negative.");
             }
+            // 0 would end ready-up with nobody ready, over 100 never. css_warmup_ready takes 1 to 100 as well.
+            if (Warmup.ReadyPercent < 1 || Warmup.ReadyPercent > 100)
+            {
+                logger.LogWarning("Warmup ReadyPercent {Value} isn't from 1 to 100: using 100.", Warmup.ReadyPercent);
+                Warmup.ReadyPercent = 100;
+            }
 
             // Config version check
             if (Version < 12)
@@ -400,23 +445,31 @@ namespace GameModeManager
             // Settings added since the file was written show up in it, with their defaults
             ConfigUpgrade.Run(ModuleName, _config, Logger);
 
-            // Game Settings
-            if (_config.Settings.Enabled && !Directory.Exists(Path.Combine(PluginState.GameController.ConfigDirectory, _config.Settings.Folder)))
-            {
-                Logger.LogError($"Cannot find 'Settings Folder': {PluginState.GameController.SettingsDirectory}");
-                throw new Exception($"Cannot find 'Settings Folder': {PluginState.GameController.SettingsDirectory}");
-            }
+            // Game Settings: a missing folder is made, so the plugin still loads (with no settings until it has cfgs)
+            if (_config.Settings.Enabled)
+                ConfigFiles.EnsureSettingsFolder(Path.Combine(PluginState.GameController.ConfigDirectory, _config.Settings.Folder), Logger);
 
-            // Game mode settings
-            if (File.Exists(Path.Join(PluginState.GameController.GameDirectory, _config.GameModes.MapGroupFile)))
+            // Game mode settings: every mode is built from this file's map groups, so there's no running without it. Nothing
+            // safe to fall back on: with no map groups there'd be no modes, and GG1's map pools would be written empty.
+            string mapGroupFile = Path.Join(PluginState.GameController.GameDirectory, _config.GameModes.MapGroupFile);
+            if (!File.Exists(mapGroupFile))
             {
-                _config.GameModes.MapGroupFile = Path.Join(PluginState.GameController.GameDirectory, _config.GameModes.MapGroupFile);
+                Logger.LogError("Can't find the map group file {File}. GameModeManager can't load without it: it builds its modes from that file's map groups. Add the file there, or set GameModes.MapGroupFile in GameModeManager.json to your map group file (a path in the csgo folder).", mapGroupFile);
+                throw new Exception($"Can't find the map group file {mapGroupFile}");
             }
-            else
+            // The same for a file with a typo in it: going on would leave a server with no modes. Some typos near its top still
+            // parse, but as a file without map groups.
+            try
             {
-                Logger.LogError($"Cannot find map group file: {_config.GameModes.MapGroupFile}");
-                throw new Exception($"Cannot find map group file: {_config.GameModes.MapGroupFile}");
+                if (MapGroupFile.Parse(File.ReadAllText(mapGroupFile))?.Any(group => group.Maps is { Count: > 0 }) != true)
+                    throw new InvalidDataException("no \"mapgroups\" block with maps in it was found.");
             }
+            catch (Exception ex)
+            {
+                Logger.LogError("Can't read the map group file {File}: {Message} Look for a missing quote or brace near your last change. GameModeManager can't load without its map groups.", mapGroupFile, ex.Message);
+                throw new Exception($"Can't read the map group file {mapGroupFile}: {ex.Message}");
+            }
+            _config.GameModes.MapGroupFile = mapGroupFile;
 
             // Set config
             Config = _config;

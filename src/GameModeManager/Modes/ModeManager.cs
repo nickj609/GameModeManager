@@ -2,7 +2,7 @@
 using CounterStrikeSharp.API;
 using Microsoft.Extensions.Logging;
 using GameModeManager.Shared.Models;
-using Timer = CounterStrikeSharp.API.Modules.Timers.Timer;
+using CounterStrikeSharp.API.Modules.Timers;
 
 // Declare namespace
 namespace GameModeManager.Modes
@@ -11,6 +11,7 @@ namespace GameModeManager.Modes
     public class ModeManager : IPluginDependency<Plugin, Config>
     {
         // Define class dependencies
+        private Plugin? _plugin;
         private PluginState _pluginState;
         private MapGroupManager _mapGroupManager;
         private ILogger<ModeManager> _logger;
@@ -30,20 +31,28 @@ namespace GameModeManager.Modes
             _config = config;
         }
 
+        // Loaded mid-map, this map's settings cfg ran when it started, and a restart would end the match being played
         public void OnMapStart(string map)
         {
-            string _modeConfig = PluginExtensions.RemoveCfgExtension(_pluginState.Game.CurrentMode.Config);
-            string _settingsConfig = $"{_modeConfig}_settings.cfg";
-
-            new Timer(.5f, () =>
+            IMode _mode = _pluginState.Game.CurrentMode;
+            if (_pluginState.ResumingMap)
             {
-                Server.ExecuteCommand($"exec {_settingsConfig}");
+                RoundStartHook.Resume(_mode);
+                return;
+            }
+
+            _plugin?.AddTimer(.5f, () =>
+            {
+                Server.ExecuteCommand($"exec {RoundStartHook.SettingsConfig(_mode)}");
+                RoundStartHook.Reset(_mode);
                 Server.ExecuteCommand("mp_restartgame 1");
-            });
+            }, TimerFlags.STOP_ON_MAPCHANGE);
         }
 
         public void OnLoad(Plugin plugin)
         {
+            _plugin = plugin;
+
             // The modes are built from the map groups: load them now if MapGroupManager hasn't yet
             _mapGroupManager.Load();
 
@@ -96,6 +105,10 @@ namespace GameModeManager.Modes
                 _pluginState.Game.CurrentMode = currentMode;
             else
                 _logger.LogWarning($"Cannot find mode {_config.GameModes.Default.Name} in mode list.");
+
+            // The game only says "couldn't exec" in the console, and players would vote for a mode that changes nothing
+            if (WarmupSnapshot.MissingConfigs(_pluginState.Game.Modes.Values, WarmupSnapshot.ReadCfg) is { Count: > 0 } missing)
+                _logger.LogWarning("The cfg of these modes isn't in csgo/cfg, so choosing them only changes the map: {Modes}", string.Join(", ", missing));
         }
     }
 }
