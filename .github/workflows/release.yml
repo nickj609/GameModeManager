@@ -42,7 +42,7 @@ jobs:
           fetch-tags: true
           persist-credentials: false
 
-      # GameModeManager.csproj references MenuManagerApi from this sibling folder. Same version as the server repo. By commit,
+      # GameModeManager.csproj references MenuManagerApi from this sibling folder. Same version as the bundled one. By commit,
       # as it's built into the published zip and a tag can be moved: git rev-list -n1 <tag> in that repo gives a new one
       - name: Checkout PanoramaMenuManager
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

@@ -4,7 +4,7 @@ Players need a few files for the menus, the vote panel and the admin panel. They
 This page is for changing how it looks: other colors, icons or map pictures. That takes your own copy, because an addon can't be changed from the server.
 
 ## What you can change
-These are in GameModeManager's [`addon`](https://github.com/nickj609/GameModeManager/tree/main/addon) folder. The first three are added to the end of the plugins' own styles, so a rule there wins.
+Everything is in the [GameModeManager repository](https://github.com/nickj609/GameModeManager). These files are in its [`addon`](https://github.com/nickj609/GameModeManager/tree/main/addon) folder. The first three are added to the end of the plugins' own styles, so a rule there wins.
 
 | File | Changes |
 | --- | --- |
@@ -23,23 +23,24 @@ The MOTD and rules pages aren't in this addon. They're [MOTDManager](https://git
 
 ## What you need
 - Windows, with CS2 and its **Workshop Tools**: in Steam, right-click Counter-Strike 2, then Properties > DLC, and tick Counter-Strike 2 Workshop Tools.
-- These folders beside each other:
-
-  | Folder | For |
-  | --- | --- |
-  | [GameModeManager](https://github.com/nickj609/GameModeManager) | The theme and the build script |
-  | [cs2-modded-bisect-server](https://github.com/nickj609/cs2-modded-bisect-server) | The plugin versions to build for (`plugins.yaml`), the vote panel's texts and the script for the map pictures |
-
-- The release zips of [PanoramaMenuManager](https://github.com/RRimmer/PanoramaMenuManagerCS2/releases), [PMM_GG1MapChooser](https://github.com/RRimmer/PMM-GG1MapChooser/releases) and [PMM_SimpleAdmin](https://github.com/RRimmer/PMM_SimpleAdmin/releases) in your Downloads folder, not unpacked. Take the versions your server runs.
+- The GameModeManager repository on your PC: on [its page](https://github.com/nickj609/GameModeManager), **Code > Download ZIP** and unpack it, or clone it. It has the theme and the scripts, which aren't in the release zip.
+- The release zips of [PanoramaMenuManager](https://github.com/RRimmer/PanoramaMenuManagerCS2/releases), [PMM_GG1MapChooser](https://github.com/RRimmer/PMM-GG1MapChooser/releases) and [PMM_SimpleAdmin](https://github.com/RRimmer/PMM_SimpleAdmin/releases) in your Downloads folder, not unpacked. The versions the theme is made for are at the top of `tools/addon-common.ps1`.
 
 ## Make the map pictures
 CS2 has pictures of its own maps. The ones of Workshop maps come from Steam, and an addon only has those made on the PC that builds it. So do this before your first build, also if you only change a color:
 
-1. Copy `gamemodes_server.txt`, `GameModeManager.json` and `PMM_GG1MapChooser.json` from your server's `csgo` folder over the same files in cs2-modded-bisect-server's `game\csgo`, so the script knows your maps and modes.
+1. Copy these files from your server into one folder on your PC, for example `C:\my-server`. They tell the script your maps and modes:
+
+   | File | Where it is in the server's `csgo` folder |
+   | --- | --- |
+   | `gamemodes_server.txt` | In `csgo` itself |
+   | `GameModeManager.json` | `addons/counterstrikesharp/configs/plugins/GameModeManager` |
+   | `PMM_GG1MapChooser.json` | `addons/counterstrikesharp/configs/plugins/PMM_GG1MapChooser` |
+
 2. Open PowerShell in the GameModeManager folder and run:
 
    ```powershell
-   powershell -ExecutionPolicy Bypass -File ..\cs2-modded-bisect-server\bisect\build-menu-images.ps1
+   powershell -ExecutionPolicy Bypass -File tools\build-menu-images.ps1 -ServerFiles C:\my-server
    ```
 
    The pictures go in `%USERPROFILE%\Documents\CS2\addon-images`, where the build finds them. To use your own for a map, replace its file in `maps` there with a PNG of 400 x 225 pixels.
@@ -60,11 +61,10 @@ It makes the addon in CS2's `csgo_addons` folders and compiles it. It uploads no
 | --- | --- |
 | `-AddonName` | The addon's name in Workshop Tools: letters, numbers and `_`. `cs2_modded_menus` when left out |
 | `-ZipFolder` | Where the release zips are, if not in Downloads |
-| `-AnyVersion` | Takes the newest zips instead of the versions in `plugins.yaml` |
-| `-ServerRepo` | Where cs2-modded-bisect-server is, if not beside GameModeManager |
+| `-AnyVersion` | Takes the newest zips instead of the versions the theme is made for |
 | `-CS2Path` | CS2's folder, if the script doesn't find it |
 
-If it says that a plugin's file "has changed", that zip is a version the theme wasn't made for. Use the version in `plugins.yaml`.
+If it says that a plugin's file "has changed", that zip is a version the theme wasn't made for. Use the version in `tools/addon-common.ps1`.
 
 ## Upload it
 1. In Steam, start CS2 with **Launch Counter-Strike 2 Workshop Tools** and open your addon.
@@ -84,4 +84,4 @@ The map previews and the plugins' files belong to their authors, so credit them 
 2. GameModeManager adds that ID to MultiAddonManager at each map start. If you list addons yourself, in `mm_extra_addons` in `cfg/multiaddonmanager/multiaddonmanager.cfg`, put yours there and take `3831211166` out.
 3. Restart the server. Players get the addon when they join, and a new version of it when they join again.
 
-Your copy doesn't update itself. After an update of PanoramaMenuManager, PMM_GG1MapChooser or PMM_SimpleAdmin, build and upload it again.
+Your copy doesn't update itself. After an update of PanoramaMenuManager, PMM_GG1MapChooser or PMM_SimpleAdmin, build and upload it again. `tools\check-addon.ps1 -WorkshopId <your ID>` lists what's out of date.
