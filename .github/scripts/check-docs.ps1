@@ -1,16 +1,54 @@
 # Checks the Markdown pages people read (README, CONTRIBUTING, docs/): every table row has as many cells as its header, every
-# link to a file in the repository finds it, and every ```json example can be read. A "|" inside a cell has to be written "\|",
-# in `code` too: without it GitHub cuts the row there, and the command table shows half a command.
+# link to a file, a wiki page or a heading in this repository finds it, and every ```json example can be read. A "|" inside a cell
+# has to be written "\|", in `code` too: without it GitHub cuts the row there, and the command table shows half a command.
+# Links to other sites aren't checked.
 # Run from anywhere:  .github/scripts/check-docs.ps1
 # Runs on Windows PowerShell 5.1 and PowerShell 7.
 
 $ErrorActionPreference = "Stop"
 $repo = (Resolve-Path ([IO.Path]::Combine($PSScriptRoot, "..", ".."))).Path
+$site = "https://github.com/nickj609/GameModeManager"
 $problems = New-Object Collections.Generic.List[string]
+$headings = @{}
 
 function Get-CellCount([string]$row) {
     $inner = $row.Trim() -replace '^\|', '' -replace '(?<!\\)\|$', ''
     return [regex]::Matches($inner, '(?<!\\)\|').Count + 1
+}
+
+# The #names GitHub gives a page's headings: small letters, spaces as "-", other marks left out, "-1" on the second of a name
+function Get-Anchors([string]$path) {
+    if ($headings.ContainsKey($path)) { return $headings[$path] }
+    $names = New-Object Collections.Generic.List[string]
+    $inFence = $false
+    foreach ($line in [IO.File]::ReadAllLines($path)) {
+        if ($line -match '^\s*```') { $inFence = -not $inFence; continue }
+        if ($inFence -or $line -notmatch '^#{1,6}\s+(.+?)\s*#*$') { continue }
+        $text = $Matches[1] -replace '\[([^\]]*)\]\([^)]*\)', '$1'
+        $name = ([regex]::Replace($text.ToLowerInvariant(), '[^\p{L}\p{M}\p{N}\p{Pc}\- ]', '')) -replace ' ', '-'
+        $unique = $name
+        for ($n = 1; $names.Contains($unique); $n++) { $unique = "$name-$n" }
+        $names.Add($unique)
+    }
+    $headings[$path] = $names
+    return $names
+}
+
+# Null when the link finds its file (and heading), else what's missing
+function Get-LinkProblem([string]$link, [string]$page) {
+    $target, $anchor = $link -split '#', 2
+    $target = [Uri]::UnescapeDataString($target)
+    if ($target -eq "") { $file = $page }
+    elseif ($target.StartsWith("$site/wiki/")) { $file = [IO.Path]::Combine($repo, "docs", "wiki", $target.Substring("$site/wiki/".Length)) }
+    elseif ($target -match "^$([regex]::Escape($site))/(?:blob|raw|tree)/main/(.+)$") { $file = Join-Path $repo $Matches[1] }
+    elseif ($target -match '^[a-z]+:') { return $null }
+    else { $file = Join-Path ([IO.Path]::GetDirectoryName($page)) $target }
+
+    # On the wiki a page links to another by its name, without .md
+    if (Test-Path -LiteralPath "$file.md") { $file = "$file.md" }
+    if (-not (Test-Path -LiteralPath $file)) { return "no file for the link $link" }
+    if ($anchor -and $file -like "*.md" -and -not (Get-Anchors (Resolve-Path -LiteralPath $file).Path).Contains([Uri]::UnescapeDataString($anchor))) { return "no heading for the link $link" }
+    return $null
 }
 
 $pages = @(Get-ChildItem $repo -Filter *.md) + @(Get-ChildItem (Join-Path $repo "docs") -Filter *.md -Recurse)
@@ -48,17 +86,17 @@ foreach ($page in $pages) {
         }
         else { $cells = 0 }
 
-        foreach ($link in [regex]::Matches($line, '\]\((?!https?:|mailto:|#)([^)#\s]+(?:\([^)]*\))?[^)#\s]*)')) {
-            $target = [Uri]::UnescapeDataString($link.Groups[1].Value)
-            # On the wiki a page links to another by its name, without .md
-            $found = Join-Path $page.DirectoryName $target
+        # Links and pictures. A link in `code` is an example
+        $text = [regex]::Replace($line, '`[^`]*`', '')
+        foreach ($link in [regex]::Matches($text, '\]\(<?([^()\s<>]*(?:\([^()]*\)[^()\s<>]*)*)>?\)')) {
             $links++
-            if (-not (Test-Path -LiteralPath $found) -and -not (Test-Path -LiteralPath "$found.md")) { $problems.Add("${name}:$($i + 1): no file for the link $target") }
+            $problem = Get-LinkProblem $link.Groups[1].Value $page.FullName
+            if ($problem) { $problems.Add("${name}:$($i + 1): $problem") }
         }
     }
 }
 
-Write-Host "Docs checked: $($pages.Count) pages, $tables tables, $links links to files, $examples json examples"
+Write-Host "Docs checked: $($pages.Count) pages, $tables tables, $links links, $examples json examples"
 if ($problems.Count -gt 0) {
     $problems | ForEach-Object { Write-Host "  $_" }
     exit 1

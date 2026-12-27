@@ -24,7 +24,7 @@ The build writes the release's layout to `src/GameModeManager/bin/Release/`. Pul
 | `check-menu-labels.ps1` | Menu rows fit 24 characters in every language |
 | `check-integrations.ps1` | The members GameModeManager uses in other plugins and CounterStrikeSharp are still there |
 | `check-bundle.ps1` | The bundled plugins' files are the recorded ones |
-| `check-docs.ps1` | Tables, links and examples in the docs |
+| `check-docs.ps1` | Tables, links (to headings too) and examples in the docs |
 
 Most of the plugin needs a game server. Say in the pull request what you tried on one, on which map and mode, or that you couldn't.
 
