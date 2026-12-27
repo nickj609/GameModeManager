@@ -106,8 +106,9 @@ namespace GameModeManager.Integrations.GG1MapChooser
 
         private void Start()
         {
-            // MatchZy picks the next map of a series itself
-            if (_started || MatchZyMatch.Series)
+            // MatchZy picks the next map of a series itself. While the map changes a vote is refused, and it isn't counted as
+            // started: the change can still fail.
+            if (_started || MatchZyMatch.Series || _mapChooser.ChangeUnderWay)
                 return;
 
             _started = true;

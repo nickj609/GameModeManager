@@ -210,6 +210,25 @@ namespace GameModeManager.Votes
             PlayerFeedback.ChatAll(_localizer, "vote.map-vote-started");
         }
 
+        // Why no vote can start now, whoever asks: the text for the caller, or null when one can. The web panel's Vote buttons go
+        // by it too (PanelReport). The caller's own cooldown and the players here are looked at when a vote is asked for (CanStart).
+        public string? Blocked() => Blocked(
+            enabled: _config.Votes.Enabled,
+            running: _vote != null || _nativeVote.Active,
+            mapVote: _mapChooser.VoteInProgress(),
+            series: MatchZyMatch.Series,
+            changing: _serverManager.MapChanging,
+            warmup: !_config.Votes.AllowInWarmup && (_gameRules.WarmupRunning || _pluginState.Game.WarmupRunning));
+
+        internal static string? Blocked(bool enabled, bool running, bool mapVote, bool series, bool changing, bool warmup) =>
+            !enabled ? "general.validation.disabled"
+            : running ? "vote.in-progress"
+            : mapVote ? "vote.map-vote-in-progress"
+            : series ? "vote.series" // MatchZy runs the match: its maps, and what changes in it, are the match's
+            : changing ? "general.validation.map-changing" // A change the vote passed would be refused and its result lost
+            : warmup ? "general.validation.warmup"
+            : null;
+
         // Tells the caller why when a vote can't start. A web panel caller has no player, so the "can you vote" check is skipped.
         private bool CanStart(Caller caller, out List<CCSPlayerController> voters)
         {
@@ -217,36 +236,9 @@ namespace GameModeManager.Votes
             if (caller.Player != null && !caller.Player.ReallyValid())
                 return false;
 
-            if (!_config.Votes.Enabled)
+            if (Blocked() is string why)
             {
-                PlayerFeedback.Send(caller, _localizer, "notify.vote", MenuNotice.Warning, "general.validation.disabled");
-                return false;
-            }
-            if (_vote != null || _nativeVote.Active)
-            {
-                PlayerFeedback.Send(caller, _localizer, "notify.vote", MenuNotice.Warning, "vote.in-progress");
-                return false;
-            }
-            if (_mapChooser.VoteInProgress())
-            {
-                PlayerFeedback.Send(caller, _localizer, "notify.vote", MenuNotice.Warning, "vote.map-vote-in-progress");
-                return false;
-            }
-            // MatchZy runs the match: its maps, and what changes in it, are the match's
-            if (MatchZyMatch.Series)
-            {
-                PlayerFeedback.Send(caller, _localizer, "notify.vote", MenuNotice.Warning, "vote.series");
-                return false;
-            }
-            // While the map changes, a change the vote passed would be refused and its result lost
-            if (_serverManager.MapChanging)
-            {
-                PlayerFeedback.Send(caller, _localizer, "notify.vote", MenuNotice.Warning, "general.validation.map-changing");
-                return false;
-            }
-            if (!_config.Votes.AllowInWarmup && (_gameRules.WarmupRunning || _pluginState.Game.WarmupRunning))
-            {
-                PlayerFeedback.Send(caller, _localizer, "notify.vote", MenuNotice.Warning, "general.validation.warmup");
+                PlayerFeedback.Send(caller, _localizer, "notify.vote", MenuNotice.Warning, why);
                 return false;
             }
             if (_lastStarted.TryGetValue(caller.SteamId, out var last))

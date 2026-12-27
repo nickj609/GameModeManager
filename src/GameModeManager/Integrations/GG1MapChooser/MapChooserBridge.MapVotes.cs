@@ -78,12 +78,26 @@ namespace GameModeManager.Integrations.GG1MapChooser
             Server.ExecuteCommand($"ggmap {map.Name}");
         }
 
-        // GG1 answers nothing, so what it would refuse is refused here: a vote running, or a map its list doesn't have (another
-        // mode's, or any map while the pool is only modes). Without a pool of GameModeManager's, what GG1 has isn't known.
-        // In a MatchZy series too: MatchZy changes to its own next map, and GG1 forgets the pick there.
+        // A map change under way, by GameModeManager (ServerManager's hold and countdown) or by GG1
+        public bool ChangeUnderWay => _pluginState.Game.MapHeld || _pluginState.Game.CountdownRunning || _gg1.MapChanging() == true;
+
+        // Why no next map or mode can be set, and no vote on one started, now: the text for the admin, or null when nothing's in
+        // the way. In a MatchZy series MatchZy changes to its own next map, and while the map changes GG1 drops the pick, or
+        // forgets it on the new map.
+        private string? Blocked() => Blocked(Available, MatchZyMatch.Series, VoteInProgress(), ChangeUnderWay);
+
+        internal static string? Blocked(bool available, bool series, bool vote, bool changing) =>
+            !available ? "admin.no-map-chooser"
+            : series ? "vote.series"
+            : vote ? "admin.vote-unavailable"
+            : changing ? "general.validation.map-changing"
+            : null;
+
+        // GG1 answers nothing, so what it would refuse is refused here: also a map its list doesn't have (another mode's, or any
+        // map while the pool is only modes). Without a pool of GameModeManager's, what GG1 has isn't known.
         public bool SetNextMap(IMap map)
         {
-            if (!Available || MatchZyMatch.Series || VoteInProgress() || _activePool?.ContainsKey(map.Name) == false)
+            if (Blocked() != null || _activePool?.ContainsKey(map.Name) == false)
                 return false;
 
             Server.ExecuteCommand($"setnextmap {map.Name}");
@@ -92,15 +106,16 @@ namespace GameModeManager.Integrations.GG1MapChooser
         }
 
         // Why SetNextMap or SetNextMode said no: the text for the admin, with the map or mode as {0}
-        public string WhyNotNext => !Available ? "admin.no-map-chooser" : MatchZyMatch.Series ? "vote.series" : VoteInProgress() ? "admin.vote-unavailable" : "admin.not-next";
+        public string WhyNotNext => Blocked() ?? "admin.not-next";
 
         // Why StartMapVote or StartModeVote said no
-        public string WhyNoVote => !Available ? "admin.no-map-chooser" : MatchZyMatch.Series ? "vote.series" : "admin.vote-unavailable";
+        public string WhyNoVote => Blocked() ?? "admin.vote-unavailable";
 
-        // Starts GG1's vote for the next map (changes at the end of the map), unless one ran or is running, or MatchZy runs a series
+        // Starts GG1's vote for the next map (changes at the end of the map), unless one ran or is running, MatchZy runs a series,
+        // or the map is changing
         public bool StartMapVote()
         {
-            if (!Available || MatchZyMatch.Series || VoteInProgress() || NextMapChosen() || (ModesOnly ? ActivePoolMaps < 2 : _pluginState.Game.CurrentMode.MapSet.Count < 2))
+            if (Blocked() != null || NextMapChosen() || (ModesOnly ? ActivePoolMaps < 2 : _pluginState.Game.CurrentMode.MapSet.Count < 2))
                 return false;
 
             _logger.LogInformation(ModesOnly ? "Starting GG1MapChooser end-of-map vote on modes" : "Starting GG1MapChooser end-of-map vote");

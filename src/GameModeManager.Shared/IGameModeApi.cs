@@ -91,13 +91,15 @@ public interface IGameModeControl
 
     /// <summary>
     /// The map the current one changes to at its end. False when it isn't one of the current mode's maps, GG1MapChooser isn't
-    /// loaded, its vote is running, or a MatchZy series is on (MatchZy picks the maps). Only the last two pass by themselves.
+    /// loaded, its vote is running, the map is already changing, or a MatchZy series is on (MatchZy picks the maps). Only the
+    /// last three pass by themselves.
     /// </summary>
     bool SetNextMap(IMap map);
 
     /// <summary>
     /// The mode the current map changes to at its end. False when it's the current mode or has no maps, GG1MapChooser isn't
-    /// loaded, its vote is running, or a MatchZy series is on (MatchZy picks the maps). Only the last two pass by themselves.
+    /// loaded, its vote is running, the map is already changing, or a MatchZy series is on (MatchZy picks the maps). Only the
+    /// last three pass by themselves.
     /// </summary>
     bool SetNextMode(IMode mode);
 
