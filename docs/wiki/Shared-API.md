@@ -58,9 +58,9 @@ public interface IGameModeControl
     void ChangeMode(IMode mode);
     void ChangeMap(IMap map, int delay);
 
-    // The map or mode the current one changes to at its end. False while GG1MapChooser's vote is running or a MatchZy
-    // series is on: these pass, so try again later. Also false when GG1MapChooser isn't loaded, the map isn't one of the
-    // current mode's, or the mode is the current one or has no maps.
+    // The map or mode the current one changes to at its end. False while GG1MapChooser's vote is running, the map is
+    // already changing or a MatchZy series is on: these pass, so try again later. Also false when GG1MapChooser isn't
+    // loaded, the map isn't one of the current mode's, or the mode is the current one or has no maps.
     bool SetNextMap(IMap map);
     bool SetNextMode(IMode mode);
 

@@ -155,26 +155,36 @@ namespace GameModeManager.Panel
         }
 
         private PanelVotes Votes() => VotesNow(
-            enabled: _config.Votes.Enabled,
+            blocked: _voteService.Blocked(),
             mapChooser: _mapChooser.Available,
             series: MatchZyMatch.Series,
             running: _voteService.InProgress || _mapChooser.VoteInProgress(),
+            changing: _mapChooser.ChangeUnderWay,
             nextPicked: _mapChooser.NextMapChosen(),
-            warmup: !_config.Votes.AllowInWarmup && (_gameRules.WarmupRunning || _pluginState.Game.WarmupRunning),
             maps: _pluginState.Game.CurrentMode.MapSet.Count);
 
-        // Whether an admin can start a vote now, and why not: the vote service's own rules for a yes/no vote. The random map
-        // vote is GG1MapChooser's (MapMenus.StartVote), so the config's rules for player votes don't hold it back, as in game.
-        internal static PanelVotes VotesNow(bool enabled, bool mapChooser, bool series, bool running, bool nextPicked, bool warmup, int maps)
+        // Whether an admin can start a vote now, and why not. A yes/no vote goes by the vote service's own rules
+        // (VoteService.Blocked): one can still change the map or mode after the next one is picked. The random map vote is
+        // GG1MapChooser's (MapMenus.StartVote), so the config's rules for player votes don't hold it back, as in game.
+        internal static PanelVotes VotesNow(string? blocked, bool mapChooser, bool series, bool running, bool changing, bool nextPicked, int maps)
         {
-            string? both = series ? "Not available during a match series."
-                : running ? "A vote is running."
-                : nextPicked ? "The next map is already picked."
-                : null;
-            string? why = !enabled ? "Player votes are turned off in GameModeManager's config (Votes.Enabled)."
-                : both ?? (warmup ? "Votes are off during warmup." : null);
+            const string Series = "Not available during a match series.", Running = "A vote is running.", Changing = "The map is already changing.";
+            string? why = blocked switch
+            {
+                null => null,
+                "general.validation.disabled" => "Player votes are turned off in GameModeManager's config (Votes.Enabled).",
+                "vote.series" => Series,
+                "general.validation.map-changing" => Changing,
+                "general.validation.warmup" => "Votes are off during warmup.",
+                _ => Running
+            };
             string? random = !mapChooser ? "GG1MapChooser isn't loaded."
-                : both ?? (maps < 2 ? "This mode only has one map." : null);
+                : series ? Series
+                : running ? Running
+                : changing ? Changing
+                : nextPicked ? "The next map is already picked."
+                : maps < 2 ? "This mode only has one map."
+                : null;
             return new PanelVotes { CanStart = why == null, Unavailable = why, CanStartRandom = random == null, RandomUnavailable = random };
         }
 

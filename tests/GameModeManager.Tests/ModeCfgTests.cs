@@ -10,22 +10,43 @@ public sealed class ModeCfgTests
 
     private static string? Rule(string name, string config, Dictionary<string, string> files) => Read(config, files)!.Rules.GetValueOrDefault(name);
 
-    // Each cfg runs over the one before it: server.cfg, the game's own for the game type, the mode's, then its settings
+    // Each cfg runs over the one before it: the mode's, which runs before the map loads, then the map load's server.cfg and the
+    // game's own for the game type, then the mode's settings
     [Fact]
     public void TheLastCfgWins()
     {
         var files = new Dictionary<string, string>
         {
-            ["server.cfg"] = "mp_maxrounds 1; mp_buytime 1; mp_startmoney 1; sv_gravity 800",
-            ["gamemode_competitive.cfg"] = "mp_maxrounds 2; mp_buytime 2; mp_startmoney 2",
-            ["gamemode_competitive_server.cfg"] = "mp_buytime 3",
-            ["comp.cfg"] = "game_type 0\ngame_mode 1\nmp_startmoney 4",
+            ["comp.cfg"] = "game_type 0\ngame_mode 1\nmp_maxrounds 1; mp_buytime 1; mp_startmoney 1; sv_gravity 400; mp_free_armor 1",
+            ["server.cfg"] = "mp_maxrounds 2; mp_buytime 2; mp_startmoney 2; sv_gravity 800",
+            ["gamemode_competitive.cfg"] = "mp_maxrounds 3; mp_buytime 3; mp_startmoney 3",
+            ["gamemode_competitive_server.cfg"] = "mp_buytime 4",
         };
         Dictionary<string, string> rules = Read("comp.cfg", files)!.Rules;
-        Assert.Equal(new Dictionary<string, string> { ["mp_maxrounds"] = "2", ["mp_buytime"] = "3", ["mp_startmoney"] = "4", ["sv_gravity"] = "800" }, rules);
+        Assert.Equal(new Dictionary<string, string> { ["mp_maxrounds"] = "3", ["mp_buytime"] = "4", ["mp_startmoney"] = "3", ["mp_free_armor"] = "1", ["sv_gravity"] = "800" }, rules);
 
         files["comp_settings.cfg"] = "mp_startmoney 16000";
         Assert.Equal("16000", Rule("mp_startmoney", "comp", files));   // And a mode's Config can leave out .cfg
+    }
+
+    // What the mode's cfg leaves for the map start or later comes after the map load's cfgs
+    [Theory]
+    [InlineData("exec_after_map_start")]
+    [InlineData("exec_after_delay 5")]
+    public void WhatTheModeLeavesForLaterComesAfterTheMapLoad(string later)
+    {
+        var files = new Dictionary<string, string> { ["comp.cfg"] = $"game_type 0; game_mode 1\n{later} \"mp_maxrounds 9\"", ["server.cfg"] = "mp_maxrounds 2" };
+        Assert.Equal("9", Rule("mp_maxrounds", "comp.cfg", files));
+    }
+
+    // Only one command runs at each round's start, and RoundStartHook gives the mode's own back after server.cfg's
+    [Fact]
+    public void TheModesOwnRoundStartStays()
+    {
+        var files = new Dictionary<string, string> { ["a.cfg"] = "exec_after_round_start \"mp_maxrounds 9\"", ["server.cfg"] = "exec_after_round_start \"mp_maxrounds 5\"" };
+        Assert.Equal("9", Rule("mp_maxrounds", "a.cfg", files));
+        files["a.cfg"] = "mp_maxrounds 1";
+        Assert.Equal("5", Rule("mp_maxrounds", "a.cfg", files));
     }
 
     // Kus's modes run gamemode_casual.cfg at the start of their settings cfg, then the same settings cfgs again after it
@@ -82,7 +103,7 @@ public sealed class ModeCfgTests
     [Fact]
     public void TheGamesOwnCfgsAreKnownWithoutTheirFiles()
     {
-        var files = new Dictionary<string, string> { ["a.cfg"] = "game_type 0; game_mode 6", ["b.cfg"] = "game_type 1; game_mode 0; exec gamemode_retakecasual.cfg" };
+        var files = new Dictionary<string, string> { ["a.cfg"] = "game_type 0; game_mode 6", ["b.cfg"] = "game_type 1; game_mode 0", ["b_settings.cfg"] = "exec gamemode_retakecasual.cfg" };
         Assert.Equal("0.67", Rule("mp_roundtime", "a.cfg", files));
         Assert.Equal("weapon_glock", Rule("mp_t_default_secondary", "b.cfg", files));
         Assert.Equal("1", Rule("mp_buy_anywhere", "b.cfg", files));
@@ -102,7 +123,8 @@ public sealed class ModeCfgTests
     {
         var files = new Dictionary<string, string>
         {
-            ["comp.cfg"] = $"game_type 0; game_mode {gameMode}\ncss_plugins load \"plugins/disabled/MatchZy/MatchZy.dll\"\nmp_maxrounds 7" + (start != null ? $"\nmatchzy_autostart_mode {start}" : ""),
+            ["comp.cfg"] = $"game_type 0; game_mode {gameMode}\ncss_plugins load \"plugins/disabled/MatchZy/MatchZy.dll\"" + (start != null ? $"\nmatchzy_autostart_mode {start}" : ""),
+            ["comp_settings.cfg"] = "mp_maxrounds 7",
             ["MatchZy/live.cfg"] = "mp_maxrounds 30\nexec MatchZy/live_override.cfg",
             ["MatchZy/live_override.cfg"] = "mp_maxrounds 24",
             ["MatchZy/live_wingman.cfg"] = "mp_maxrounds 16",
@@ -125,13 +147,26 @@ public sealed class ModeCfgTests
     {
         var files = new Dictionary<string, string>
         {
-            ["server.cfg"] = "css_plugins load AlwaysOn",
+            ["server.cfg"] = "css_plugins load AlwaysOn\nexec_after_map_start \"css_plugins load AlsoOn\"",
             ["surf.cfg"] = "exec unload_plugins.cfg\ncss_plugins load \"plugins/disabled/SharpTimer/SharpTimer.dll\"\ncss_plugins load plugins\\disabled\\Tags\\Tags.dll\ncss_plugins start disabled/WeaponSpeed\n"
                 + "css_plugins load Gone\nexec_after_delay 1 css_plugins unload Gone\n// css_plugins load Quake\nexec surf_settings.cfg",
             ["surf_settings.cfg"] = "css_plugins load \"plugins/disabled/SharpTimer/SharpTimer.dll\"",
             ["unload_plugins.cfg"] = "css_plugins unload \"MatchZy\"",
         };
         Assert.Equal(new[] { "SharpTimer", "Tags", "WeaponSpeed" }, Read("surf.cfg", files)!.Plugins.Order());
+    }
+
+    // CounterStrikeSharp unloads and loads it again, and doesn't load one that isn't loaded
+    [Theory]
+    [InlineData("reload")]
+    [InlineData("restart")]
+    public void AReloadedPluginStaysTheModes(string action)
+    {
+        var files = new Dictionary<string, string> { ["surf.cfg"] = $"css_plugins load plugins/disabled/SharpTimer/SharpTimer.dll\ncss_plugins {action} SharpTimer\ncss_plugins {action} AlwaysOn" };
+        Assert.Equal(new[] { "SharpTimer" }, Read("surf.cfg", files)!.Plugins);
+
+        files["surf.cfg"] += "\ncss_plugins stop SharpTimer";
+        Assert.Empty(Read("surf.cfg", files)!.Plugins);
     }
 
     // A mode whose cfg isn't there changes only the map: nothing is known of its rules
