@@ -114,9 +114,9 @@ namespace GameModeManager
             }
         }
 
-        // The mode, the modes before it, the rotation count, RTV, the scheduled warmup and its MinPlayers and Ready, map
-        // rotation on or off, and the time limit, as the last load left them on this map. Without them (a first load mid-map, or
-        // another map since) the config's default mode stands until the next change.
+        // The mode, the modes before it, the rotation count, RTV, the scheduled warmup and its MinPlayers and Ready, store agents'
+        // legs, map rotation on or off, and the time limit, as the last load left them on this map. Without them (a first load
+        // mid-map, or another map since) the config's default mode stands until the next change.
         private void ResumeMap(string map)
         {
             ReloadState? saved = ReloadState.Read(StateFile, Logger);
@@ -147,6 +147,8 @@ namespace GameModeManager
                     _mapChooser.SetAutoVote(autoVote);
                 if (saved.MapVoteExtend is { } extend)
                     _mapChooser.SetExtendInVote(extend);
+                if (saved.StoreLegsHidden)
+                    _storeLegs.Hide();
                 Logger.LogInformation("Loaded on {Map}: the mode is still {Mode}.", map, mode.Name);
             }
             else
@@ -194,6 +196,7 @@ namespace GameModeManager
                 WarmupReadyPercent = new(_pluginState.Game.WarmupReadyPercent, Config.Warmup.ReadyPercent),
                 MapVoteAuto = _mapChooser.AutoVoteSet,
                 MapVoteExtend = _mapChooser.ExtendSet,
+                StoreLegsHidden = _storeLegs.Hidden,
                 TimeLimit = keepTimeLimit ? _timeLimitManager.Save() : null,
             }.Save(StateFile, Logger);
         }

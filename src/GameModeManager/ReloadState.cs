@@ -8,10 +8,10 @@ namespace GameModeManager
 {
     // Define class
     // What GameModeManager knows of the game that the server doesn't: the mode (a map can be in several), the modes played
-    // before it, how far mode rotation has got, what the mode's cfg set for RTV and the warmup, whether map rotation is on, and
-    // the time limit counting down. Saved when the plugin unloads, and read when it loads on the same map (css_plugins reload
-    // or load, or a new DLL copied in): CounterStrikeSharp fires no map start then, and the config's defaults would say Casual
-    // on a Surf map. Used once, then deleted.
+    // before it, how far mode rotation has got, what the mode's cfg set for RTV, the warmup and store agents' legs, whether map
+    // rotation is on, and the time limit counting down. Saved when the plugin unloads, and read when it loads on the same map
+    // (css_plugins reload or load, or a new DLL copied in): CounterStrikeSharp fires no map start then, and the config's defaults
+    // would say Casual on a Surf map. Used once, then deleted.
     public sealed class ReloadState
     {
         // Define class properties
@@ -38,6 +38,9 @@ namespace GameModeManager
         // What the mode's cfg set for map votes (css_mapvote_auto, css_mapvote_extend), null when it didn't
         public bool? MapVoteAuto { get; set; }
         public bool? MapVoteExtend { get; set; }
+
+        // The mode's cfg hides store agents' legs (css_store_hidelegs). The unload gives the store its own values back
+        public bool StoreLegsHidden { get; set; }
 
         // The time limit counting down, and what it wrote over mp_timelimit; null when there's none
         public TimeLimitSave? TimeLimit { get; set; }

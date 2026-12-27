@@ -1,4 +1,5 @@
 using GameModeManager.Integrations.Store;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace GameModeManager.Tests.Integrations;
 
@@ -25,5 +26,17 @@ public class StoreLegsTests
         Assert.Equal("1", hidden["disable_leg"]);
         Assert.False(unset.ContainsKey("disable_leg"));
         Assert.Empty(changed);
+    }
+
+    // What an unload saves for the next load on the same map, with or without the store
+    [Fact]
+    public void RemembersWhatTheModeSet()
+    {
+        var legs = new StoreLegs(NullLogger<StoreLegs>.Instance);
+        Assert.False(legs.Hidden);
+        legs.Hide();
+        Assert.True(legs.Hidden);
+        legs.Reset();   // Another mode
+        Assert.False(legs.Hidden);
     }
 }

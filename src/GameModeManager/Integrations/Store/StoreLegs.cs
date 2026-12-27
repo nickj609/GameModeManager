@@ -26,6 +26,9 @@ namespace GameModeManager.Integrations.Store
         private const string LegsKey = "disable_leg";
         private readonly List<(Dictionary<string, string> Item, string? Value)> _changed = new();   // With the value to put back
 
+        // What this mode's cfg set, for the next load on this map (ReloadState): the cfg doesn't run again
+        public bool Hidden { get; private set; }
+
         // Define on load behavior
         public void OnLoad(Plugin plugin)
         {
@@ -36,7 +39,23 @@ namespace GameModeManager.Integrations.Store
         // A new mode starts with the store's own values. Also called from Plugin.Unload
         public void Reset()
         {
+            Hidden = false;
             Show(_changed);
+        }
+
+        // Applies from each player's next spawn. Without cs2-store there's nothing to hide
+        public void Hide()
+        {
+            Hidden = true;
+            try
+            {
+                if (StoreLink.Api() is { } api)
+                    Hide(StoreLink.ItemsOfType(api, AgentType), _changed);
+            }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                _logger.LogWarning("[Store] css_store_hidelegs: {Message}", (error.InnerException ?? error).Message);
+            }
         }
 
         // Skips the items that hide them already, so a second call changes nothing and forgets nothing
@@ -65,27 +84,15 @@ namespace GameModeManager.Integrations.Store
         }
 
         // Define command handlers
-        // Applies from each player's next spawn. Without cs2-store there's nothing to hide
         [CommandHelper(minArgs: 1, usage: "<true|false>", whoCanExecute: CommandUsage.SERVER_ONLY)]
         public void OnHideLegsCommand(CCSPlayerController? player, CommandInfo command)
         {
             if (!bool.TryParse(command.ArgByIndex(1), out bool hide))
                 return;
-            if (!hide)
-            {
+            if (hide)
+                Hide();
+            else
                 Reset();
-                return;
-            }
-
-            try
-            {
-                if (StoreLink.Api() is { } api)
-                    Hide(StoreLink.ItemsOfType(api, AgentType), _changed);
-            }
-            catch (Exception error) when (error is not OutOfMemoryException)
-            {
-                _logger.LogWarning("[Store] css_store_hidelegs: {Message}", (error.InnerException ?? error).Message);
-            }
         }
     }
 }
