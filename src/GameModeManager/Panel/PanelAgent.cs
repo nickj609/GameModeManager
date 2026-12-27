@@ -199,7 +199,7 @@ namespace GameModeManager.Panel
         }
 
         // Define class methods
-        // panel-secrets.json next to GameModeManager.json: never in the main config, which the server repo keeps in git
+        // panel-secrets.json next to GameModeManager.json: never in the main config, which people share and keep in git
         private PanelSecrets? ReadSecrets()
         {
             string root = new FileInfo(typeof(BasePlugin).Assembly.Location).Directory!.Parent!.FullName;

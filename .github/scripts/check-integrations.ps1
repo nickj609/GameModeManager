@@ -2,7 +2,7 @@
 # update can't break it unnoticed. The members are listed in src/GameModeManager (Common/PluginContracts.cs names each
 # plugin's list); tools/IntegrationCheck reads the DLLs as metadata and checks them the way the plugin does at load.
 # With no options it checks the bundled plugins and the CounterStrikeSharp package GameModeManager builds against.
-#   -Server <addons/counterstrikesharp>  Every plugin on a server, or a copy of its folder (the server repo's game/csgo/...)
+#   -Server <addons/counterstrikesharp>  Every plugin on a server, or a copy of its folder
 #   -Css <CounterStrikeSharp.API.dll>     Another CounterStrikeSharp, such as a new release's
 # Runs on Windows PowerShell 5.1 and PowerShell 7.
 param(

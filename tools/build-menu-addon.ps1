@@ -1,13 +1,12 @@
 # Builds the client Workshop addon that PanoramaMenuManager and its bridges need, from their release zips.
 # Creates the addon in CS2's csgo_addons folders, copies the panorama files, adds the MODE badge color and compiles.
 # Safe to run again: it replaces only the panorama files below. Publishing stays manual, in Workshop Tools.
-# The theme is in GameModeManager's addon folder. The vote title tokens and the plugin versions to pack come from the server
-# repo (plugins.yaml), so the addon matches the plugins the server runs. The map pictures are bisect\build-menu-images.ps1's.
+# The theme is in the addon folder, and the plugin versions it's made for in addon-common.ps1. The map pictures are
+# build-menu-images.ps1's.
 #
 #   .\build-menu-addon.ps1
 #   .\build-menu-addon.ps1 -AddonName cs2_modded_menus -ZipFolder "$env:USERPROFILE\Downloads"
-#   .\build-menu-addon.ps1 -ServerRepo ..\..\cs2-modded-bisect-server
-#   .\build-menu-addon.ps1 -AnyVersion      The newest zips, to try a version the server repo doesn't have yet
+#   .\build-menu-addon.ps1 -AnyVersion      The newest zips, to try a version the theme isn't made for yet
 
 [CmdletBinding()]
 param(
@@ -15,22 +14,15 @@ param(
     [string]$AddonName = "cs2_modded_menus",
     [string]$ZipFolder = (Join-Path $env:USERPROFILE "Downloads"),
     [string]$CS2Path,
-    # Beside this repo when left out
-    [string]$ServerRepo,
     [switch]$AnyVersion
 )
 
 $ErrorActionPreference = "Stop"
-# The theme and footers in GameModeManager, the pictures and tokens in the server repo
-$addonDir = Join-Path (Split-Path -Parent $PSScriptRoot) "addon"
-# Not a default above: Windows PowerShell has no $PSScriptRoot there yet when the script runs with -File, as the guide does
-if (-not $ServerRepo) { $ServerRepo = Join-Path $PSScriptRoot "..\..\cs2-modded-bisect-server" }
-if (-not (Test-Path (Join-Path $ServerRepo "scripts\Visuals-Common.ps1"))) { throw "No server repo at $ServerRepo. Pass -ServerRepo." }
-$ServerRepo = (Resolve-Path $ServerRepo).Path
+. (Join-Path $PSScriptRoot "addon-common.ps1")
+$addonDir = Join-Path $script:GmmRepo "addon"
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
-# Define the zips to take panorama files from: the version in plugins.yaml, or with -AnyVersion the newest
-$zipPatterns = @("MenuManagerCS2-*.zip", "PMM_GG1MapChooser-*.zip", "PMM_SimpleAdmin-*.zip")
+# Where the zips have their panorama files
 $zipPrefix = "Content-addonmanager/panorama/"
 
 # Define the files the addon must end up with
@@ -90,19 +82,10 @@ if (-not (Test-Path $addonInfo) -or (Select-String -LiteralPath $addonInfo -Patt
 
 # Copy the panorama files out of each zip. Some zips store paths with backslashes, so read the entries directly.
 $contentRoot = [IO.Path]::GetFullPath($contentDir).TrimEnd('\') + '\'
-$pluginsFile = Join-Path $ServerRepo "plugins.yaml"
-foreach ($pattern in $zipPatterns) {
-    $zips = @(Get-ChildItem -Path $ZipFolder -Filter $pattern -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending)
-    if (-not $AnyVersion) {
-        # "version: MenuManagerCS2-1.3.01" is MenuManagerCS2-1.3.01-cssharp377.zip, not -1.3.010 or -1.3.01.2
-        $line = Select-String -LiteralPath $pluginsFile -Pattern "^\s*version:\s*($([regex]::Escape($pattern.Replace('*.zip', '')))\S+)" | Select-Object -First 1
-        if (-not $line) { Stop-WithError "No version for $pattern in $pluginsFile. Pass -AnyVersion to use the newest zip." }
-        $version = $line.Matches[0].Groups[1].Value
-        $zips = @($zips | Where-Object { $_.Name -match "^$([regex]::Escape($version))(?!\d|\.\d)" })
-        if ($zips.Count -eq 0) { Stop-WithError "No $version zip in $ZipFolder, the version the server repo has. Download it, or pass -ZipFolder or -AnyVersion." }
-    }
-    $zip = $zips | Select-Object -First 1
-    if (-not $zip) { Stop-WithError "No $pattern in $ZipFolder. Download it (see docs) or pass -ZipFolder." }
+foreach ($name in $script:AddonPlugins.Keys) {
+    $version = if ($AnyVersion) { "" } else { $script:AddonPlugins[$name] }
+    $zip = Get-PluginZip $ZipFolder $name $version
+    if (-not $zip) { Stop-WithError "No $name-$(if ($version) { $version } else { '*' }) zip in $ZipFolder. Download it from its releases page, or pass -ZipFolder$(if ($version) { ' or -AnyVersion' })." }
 
     $copied = 0
     $archive = [IO.Compression.ZipFile]::OpenRead($zip.FullName)
@@ -205,13 +188,13 @@ Write-Host "  Applied the menu theme"
 
 # Carry the vote title tokens to players, for Votes.NativeTitleToken. Valve's uploader only packs resource/overviews, so this
 # needs CS2 Workshop Manager, which reads publish_rules.txt. Compiling doesn't touch it, so it goes straight in the game folder.
-$tokens = Join-Path $ServerRepo "game\csgo\resource\platform_english.txt"
+$tokens = Join-Path $script:GmmRepo "bundle\csgo\resource\platform_english.txt"
 New-Item -ItemType Directory -Force -Path (Join-Path $gameDir "resource") | Out-Null
 Copy-Item -LiteralPath $tokens -Destination (Join-Path $gameDir "resource\platform_english.txt") -Force
 [IO.File]::WriteAllText((Join-Path $contentDir "publish_rules.txt"), "`"publish_rules`"`r`n{`r`n`t`"include`"`t`"resource/platform_english.txt`"`r`n}`r`n", $utf8)
 Write-Host "  Added the vote title tokens"
 
-# Add the pictures from the server repo's bisect\build-menu-images.ps1: map files, then a CSS class for each map and mode, as the bridge names them.
+# Add build-menu-images.ps1's pictures: map files, then a CSS class for each map and mode, as the bridge names them.
 # The compiler only takes a PNG through a file:// reference in CSS, and builds it along with that stylesheet.
 $imageFiles = @()
 
@@ -226,7 +209,7 @@ foreach ($picture in $ownPictures) {
 }
 Write-Host "  Added $($ownPictures.Count) icon(s)"
 
-$imagesDir = Join-Path $env:USERPROFILE "Documents\CS2\addon-images"
+$imagesDir = $script:AddonImages
 $manifestPath = Join-Path $imagesDir "images.json"
 if (Test-Path $manifestPath) {
     $images = [IO.File]::ReadAllText($manifestPath, [Text.Encoding]::UTF8) | ConvertFrom-Json
@@ -248,7 +231,7 @@ if (Test-Path $manifestPath) {
     Write-Host "  Added $(@($images.maps.PSObject.Properties).Count) map picture(s)"
 }
 else {
-    Write-Host "  Building without map pictures, so Workshop maps and modes have none in votes. To add them, run the server repo's bisect\build-menu-images.ps1 first." -ForegroundColor Yellow
+    Write-Host "  Building without map pictures, so Workshop maps and modes have none in votes. To add them, run tools\build-menu-images.ps1 first." -ForegroundColor Yellow
 }
 
 # BEGIN vote footers
@@ -326,8 +309,7 @@ if ($missing.Count -gt 0 -or $exitCode -ne 0) {
     Stop-WithError "Compile failed (exit code $exitCode). Not written: $($missing -join ', ')"
 }
 
-. (Join-Path $ServerRepo "scripts\Visuals-Common.ps1")
-Write-Stamp $script:AddonStamp (Get-AddonInputsHash $ServerRepo)
+Write-Stamp $script:AddonStamp (Get-AddonInputsHash)
 Write-Host "[OK] Addon '$AddonName' is built: $($sourceFiles.Count) files and $($imageFiles.Count) pictures compiled to $gameDir" -ForegroundColor Green
 Write-Host ""
 Write-Host "Next, publish it by hand:" -ForegroundColor Cyan

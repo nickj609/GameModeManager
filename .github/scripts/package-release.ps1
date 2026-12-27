@@ -1,6 +1,6 @@
 # Builds GameModeManager and packs the release zip: GameModeManager_v<version>.zip with addons/ and cfg/ at its root, and
 # its LICENSE and THIRD-PARTY-NOTICES.txt there and in the plugin folder.
-# Used by .github/workflows/release.yml and by the server repo's bisect/test-build.ps1, so a test build is the same
+# Used by .github/workflows/release.yml and for a build to try on a test server, so a test build is the same
 # package as a release. Prints the zip's path as its last line. Runs on Windows PowerShell 5.1 and PowerShell 7.
 
 param(
