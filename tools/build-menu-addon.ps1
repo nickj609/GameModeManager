@@ -16,7 +16,8 @@ param(
     [string]$AddonName = "cs2_modded_menus",
     [string]$ZipFolder = (Join-Path $env:USERPROFILE "Downloads"),
     [string]$CS2Path,
-    [string]$ServerRepo = (Join-Path $PSScriptRoot "..\..\cs2-modded-bisect-server"),
+    # Beside this repo when left out
+    [string]$ServerRepo,
     [switch]$AnyVersion,
     # For MOTDManager's pages. Beside this repo when left out, and without it the addon is built without them
     [string]$MotdRepo,
@@ -27,6 +28,8 @@ param(
 $ErrorActionPreference = "Stop"
 # The theme and footers in GameModeManager, the pictures and tokens in the server repo
 $addonDir = Join-Path (Split-Path -Parent $PSScriptRoot) "addon"
+# Not a default above: Windows PowerShell has no $PSScriptRoot there yet when the script runs with -File, as the guide does
+if (-not $ServerRepo) { $ServerRepo = Join-Path $PSScriptRoot "..\..\cs2-modded-bisect-server" }
 if (-not (Test-Path (Join-Path $ServerRepo "scripts\Visuals-Common.ps1"))) { throw "No server repo at $ServerRepo. Pass -ServerRepo." }
 $ServerRepo = (Resolve-Path $ServerRepo).Path
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -284,6 +287,9 @@ if (Test-Path $manifestPath) {
     [IO.File]::AppendAllText((Join-Path $contentDir "panorama\styles\custom_game\pmm_mapvote_maps.css"), "`r`n" + $classes.ToString(), $utf8)
     Write-Host "  Added $(@($images.maps.PSObject.Properties).Count) map picture(s)"
 }
+else {
+    Write-Host "  Building without map pictures, so Workshop maps and modes have none in votes. To add them, run the server repo's bisect\build-menu-images.ps1 first." -ForegroundColor Yellow
+}
 
 # BEGIN vote footers
 # Keycaps on the vote, nominate and settings panels, for the WASD and number key styles, from what each panel's text hint says.
@@ -367,4 +373,4 @@ Write-Host ""
 Write-Host "Next, publish it by hand:" -ForegroundColor Cyan
 Write-Host "  1. In Steam, launch CS2 with Launch Counter-Strike 2 Workshop Tools and open '$AddonName'."
 Write-Host "  2. Use the tools' Workshop upload, then set visibility to Unlisted on the item's Steam page."
-Write-Host "  3. Add the ID from the item's URL to mm_extra_addons in game\csgo\cfg\multiaddonmanager\multiaddonmanager.cfg."
+Write-Host "  3. For a new item, put the ID from its URL in WorkshopAddon in GameModeManager.json, instead of the one there."
