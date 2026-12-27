@@ -245,7 +245,7 @@ namespace GameModeManager.Panel
         private void OnCommand(PanelCommand command)
         {
             // Panel.Allow, the owner's limit: refused here, so it never reaches the game thread. Logged, as a refused command
-            // can be the first sign of a leaked token
+            // can be the first sign that someone broke into the panel
             if (!_allow.Allows(command.Name))
             {
                 string group = PanelAllow.GroupOf(command.Name) ?? command.Name;

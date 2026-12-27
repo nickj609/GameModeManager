@@ -3,8 +3,9 @@ namespace GameModeManager.Panel
 {
     // Define class
     // Panel.Allow: the groups of commands this server takes from the panel. The panel checks each admin's flags before it sends
-    // a command; this is the server owner's own limit on top, so a leaked server token or a panel bug can't do more here than
-    // the owner allows (unload plugins, add admins, run the console). "all", the default, takes every command, as before.
+    // a command; this is the server owner's own limit on top, so a panel that has a bug or was broken into can't do more here
+    // than the owner allows (unload plugins, add admins, run the console). It's no limit for a leaked server token: that only
+    // lets someone pose as this server (SECURITY.md). "all", the default, takes every command, as before.
     // The status and whois (the panel's roles) always go.
     public sealed class PanelAllow
     {
