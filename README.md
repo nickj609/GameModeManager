@@ -14,7 +14,7 @@ GameModeManager simplifies server administration for Counter-Strike 2 by providi
 - **Settings and actions from your own cfg files**: on/off settings, settings with a choice of values (Round time, Bot count), and one-off actions (Add bot CT, Swap teams). A comment header names and groups them, and each menu shows what's on now. Settings that need a restart or the next round offer to apply now, and ones that turn `sv_cheats` on ask first.
 - **Rounds page**: pause and unpause, team timeouts, and replaying or going back to a round from the game's backups.
 - **Works with [MatchZy](https://github.com/shobhit-pathak/MatchZy) and SharpTimer**: a `!matchzy` menu, MatchZy's own pause and restore during a match, and settings that would clash are hidden while it's loaded.
-- **Works with [MOTDManager](https://github.com/nickj609/MOTDManager)**: your welcome message and rules in a window like the old MOTD, with a row for each page in `!game` and text for just one mode.
+- **Works with [MOTDManager](https://github.com/nickj609/MOTDManager)**: your welcome message and rules in a window like the old MOTD, with a row for each page in `!game` and text for just one mode. It's a plugin of its own, not in the zip (optional).
 - **Customizable rotation** of maps and game modes, with mode schedules.
 - **Player voting** for settings and game modes.
 - **Per-mode map pools** for [GG1MapChooser](https://github.com/ssypchenko/GG1MapChooser): RTV, nominate and map votes only offer the current mode's maps.
@@ -43,7 +43,7 @@ For creating menus, this plugin utilizes the [PanoramaMenuManager](https://githu
 Lastly, a special thanks to the [CS2 Rock The Vote plugin by Abnerfs](https://github.com/abnerfs/cs2-rockthevote). The plugin's use of the dependency injection framework served as the core architecture for the development of this plugin.
 
 ## Menus
-GameModeManager's menus use [PanoramaMenuManager](https://github.com/RRimmer/PanoramaMenuManagerCS2), so they look like part of the game. Each player picks the style they like by typing `!menu`, and the server remembers it. Players don't need to install anything: the game downloads the menu files when they join.
+GameModeManager's menus use [PanoramaMenuManager](https://github.com/RRimmer/PanoramaMenuManagerCS2), so they look like part of the game. Each player picks the style they like by typing `!menu`, and the server remembers it. Players don't need to install anything: the game downloads the menu files when they join. To change the colors, icons or map pictures, build [your own Workshop addon](https://github.com/nickj609/GameModeManager/wiki/Workshop-Addon).
 
 | Panorama WASD | Panorama mouse |
 | :-: | :-: |

@@ -584,9 +584,9 @@ Messages to everyone stay in chat.
 [MOTDManager](https://github.com/nickj609/MOTDManager) shows your own pages in the game, like the old MOTD window: a welcome message, your server's rules, or anything else. It's an optional plugin of its own, not in GameModeManager's zip, and there's nothing to set here. With both installed:
 - **`!game`** has a row for each page, with its first command.
 - **Text for one mode:** a heading like `## Timer commands [Surf, Bhop]` in a page only shows in those modes. MOTDManager follows GameModeManager's modes on its own, so use the names from `GameModes.List`.
-- **Workshop addon:** GameModeManager's (`3831211166`) already contains MOTDManager's default pages, so players need no other one.
+- **Workshop addon:** MOTDManager has its own, `3863923166`. Add it to MultiAddonManager, as MOTDManager's README says. GameModeManager's (`3831211166`) only has the menus.
 
-To customize it, change the pages' text in the `.md` files, and the colors, commands and when they open in `MOTDManager.json`, both in `configs/plugins/MOTDManager/`. MOTDManager's README and wiki explain them. Your own banner needs your own [Workshop addon](Workshop-Addon), built with the MOTDManager repository beside GameModeManager's: without it, the addon has no pages.
+To customize it, change the pages' text in the `.md` files, and the colors, commands and when they open in `MOTDManager.json`, both in `configs/plugins/MOTDManager/`. MOTDManager's README and wiki explain them. Your own banner needs your own copy of MOTDManager's addon: see [its guide](https://github.com/nickj609/MOTDManager/wiki/Workshop-Addon).
 
 # Store Settings
 Extras for [cs2-store](https://github.com/schwarper/cs2-store). They work with or without the web panel.

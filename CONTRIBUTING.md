@@ -28,7 +28,7 @@ The build writes the release's layout to `src/GameModeManager/bin/Release/`. Pul
 
 Most of the plugin needs a game server. Say in the pull request what you tried on one, on which map and mode, or that you couldn't.
 
-The menus' look is the Workshop addon, built on Windows with `tools/build-menu-addon.ps1`: see [Workshop Addon](docs/wiki/Workshop-Addon.md). Clone [MOTDManager](https://github.com/nickj609/MOTDManager) beside this repository too, or the addon is built without its pages.
+The menus' look is the Workshop addon, built on Windows with `tools/build-menu-addon.ps1`: see [Workshop Addon](docs/wiki/Workshop-Addon.md).
 
 ## Code
 * **Folders are features** (`Votes/`, `Warmup/`, `Rotation/`), each with its logic, commands and menus. Code that uses another plugin goes in `Integrations/<Plugin>/`, and shared helpers in `Common/`.

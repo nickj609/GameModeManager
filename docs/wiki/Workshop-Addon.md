@@ -19,7 +19,7 @@ The maps' pictures aren't in that folder: you [make them](#make-the-map-pictures
 
 Panorama's CSS isn't quite a browser's: many properties are missing or have other names. Change a little at a time, and look at it in the game.
 
-The text and pages of the MOTD and rules window come from [MOTDManager](https://github.com/nickj609/MOTDManager), and need no addon of your own. Its look and banners do: see its Workshop addon guide.
+The MOTD and rules pages aren't in this addon. They're [MOTDManager](https://github.com/nickj609/MOTDManager)'s, an optional plugin with a Workshop item of its own and [its own guide](https://github.com/nickj609/MOTDManager/wiki/Workshop-Addon).
 
 ## What you need
 - Windows, with CS2 and its **Workshop Tools**: in Steam, right-click Counter-Strike 2, then Properties > DLC, and tick Counter-Strike 2 Workshop Tools.
@@ -29,7 +29,6 @@ The text and pages of the MOTD and rules window come from [MOTDManager](https://
   | --- | --- |
   | [GameModeManager](https://github.com/nickj609/GameModeManager) | The theme and the build script |
   | [cs2-modded-bisect-server](https://github.com/nickj609/cs2-modded-bisect-server) | The plugin versions to build for (`plugins.yaml`), the vote panel's texts and the script for the map pictures |
-  | [MOTDManager](https://github.com/nickj609/MOTDManager) (optional) | The MOTD and rules pages. Without it, the script builds the addon without them and says so |
 
 - The release zips of [PanoramaMenuManager](https://github.com/RRimmer/PanoramaMenuManagerCS2/releases), [PMM_GG1MapChooser](https://github.com/RRimmer/PMM-GG1MapChooser/releases) and [PMM_SimpleAdmin](https://github.com/RRimmer/PMM_SimpleAdmin/releases) in your Downloads folder, not unpacked. Take the versions your server runs.
 
@@ -63,8 +62,6 @@ It makes the addon in CS2's `csgo_addons` folders and compiles it. It uploads no
 | `-ZipFolder` | Where the release zips are, if not in Downloads |
 | `-AnyVersion` | Takes the newest zips instead of the versions in `plugins.yaml` |
 | `-ServerRepo` | Where cs2-modded-bisect-server is, if not beside GameModeManager |
-| `-MotdRepo` | Where MOTDManager is, if not beside GameModeManager |
-| `-BannerFolder` | Your own banners for MOTDManager's pages: `<name>.png`, 1624 x 290. MOTDManager's `addon/banners` when left out |
 | `-CS2Path` | CS2's folder, if the script doesn't find it |
 
 If it says that a plugin's file "has changed", that zip is a version the theme wasn't made for. Use the version in `plugins.yaml`.
@@ -87,4 +84,4 @@ The map previews and the plugins' files belong to their authors, so credit them 
 2. GameModeManager adds that ID to MultiAddonManager at each map start. If you list addons yourself, in `mm_extra_addons` in `cfg/multiaddonmanager/multiaddonmanager.cfg`, put yours there and take `3831211166` out.
 3. Restart the server. Players get the addon when they join, and a new version of it when they join again.
 
-Your copy doesn't update itself. After an update of PanoramaMenuManager, PMM_GG1MapChooser, PMM_SimpleAdmin or MOTDManager, build and upload it again.
+Your copy doesn't update itself. After an update of PanoramaMenuManager, PMM_GG1MapChooser or PMM_SimpleAdmin, build and upload it again.

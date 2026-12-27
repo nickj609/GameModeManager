@@ -16,7 +16,7 @@ To get started, make sure all of the following prerequisites are met:
 4. Set up `GameModeManager.json`, which that start made. Restart, or run `css_plugins reload GameModeManager`, after changing it.
 5. Run `css_gmm_status` in the server console. It shows anything that's missing.
 
-For more information regarding the configuration of this plugin, see [Configuration](https://github.com/nickj609/GameModeManager/wiki/Configuration), [Languages](https://github.com/nickj609/GameModeManager/wiki/Languages), and [Shared API](https://github.com/nickj609/GameModeManager/wiki/Shared-API). Updating from an older version, or using the web panel? See [Upgrading](https://github.com/nickj609/GameModeManager/wiki/Upgrading).
+For more information regarding the configuration of this plugin, see [Configuration](https://github.com/nickj609/GameModeManager/wiki/Configuration), [Languages](https://github.com/nickj609/GameModeManager/wiki/Languages), and [Shared API](https://github.com/nickj609/GameModeManager/wiki/Shared-API). To change the menus' colors, icons or map pictures, see [Workshop Addon](https://github.com/nickj609/GameModeManager/wiki/Workshop-Addon). Updating from an older version, or using the web panel? See [Upgrading](https://github.com/nickj609/GameModeManager/wiki/Upgrading).
 
 # Need Help?
 If you have a question, check out our [FAQ](https://github.com/nickj609/GameModeManager/wiki/FAQ-(Frequently-Asked-Questions)) and if you still need help, [create a new issue](https://github.com/nickj609/GameModeManager/issues/new/choose). 
